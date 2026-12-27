@@ -1,0 +1,184 @@
+<?php
+/**
+ * Notiz-Detailseite
+ * Aufruf: note.php?id=<id>  oder  note.php?gid=<Gramps-ID>
+ *
+ * Zeigt den vollstaendigen Notiztext sowie alle Objekte, an die die
+ * Notiz gebunden ist (via note_links bzw. notes.person_id).
+ */
+require_once __DIR__ . '/includes/functions.php';
+require_once __DIR__ . '/includes/detail_helpers.php';
+require_login();
+require_once __DIR__ . '/includes/crud_form.php';
+crud_edit_mode('notes', $_GET['id'] ?? $_GET['gid'] ?? '', 'note.php');
+
+$note = null;
+if (!empty($_GET['id'])) {
+    $note = dt_fetch(db(), 'notes', ['id' => (int)$_GET['id']]);
+} elseif (!empty($_GET['gid'])) {
+    $note = dt_fetch(db(), 'notes', ['gramps_id' => $_GET['gid']]);
+}
+if (!$note) {
+    dt_not_found(L('type.note'), 'list.php?type=notes', L('note.back_to_list'));
+}
+
+$nid = (int)$note['id'];
+
+/** Zielobjekt einer Notiz-Verknuepfung als Link bauen */
+function note_target_link(string $refType, int $refId): string
+{
+    $map = [
+        'person'     => ['people',     'person.php',     'type.person'],
+        'family'     => ['families',   'family.php',     'type.family'],
+        'event'      => ['events',     'event.php',      'type.event'],
+        'place'      => ['places',     'place.php',      'type.place'],
+        'citation'   => ['citations',  'citation.php',   'type.citation'],
+        'source'     => ['sources',    'source.php',     'type.source'],
+        'repository' => ['repositories','repository.php','type.repository'],
+        'media'      => ['media',      'media.php',      'type.media'],
+        'note'       => ['notes',      'note.php',       'type.note'],
+    ];
+    if (!isset($map[$refType])) {
+        return e($refType . ' #' . $refId);
+    }
+    [$table, $script, $labelKey] = $map[$refType];
+    $labelTpl = L($labelKey) . ' %s';
+
+    // Anzeigename je Typ ermitteln
+    $nameCol = match ($refType) {
+        'person'     => null, // eigener SELECT unten
+        'family', 'event', 'citation' => 'gramps_id',
+        'place', 'repository'         => 'name',
+        'source', 'media'             => 'title',
+        'note'                        => 'gramps_id',
+    };
+
+    if ($refType === 'person') {
+        $stmt = db()->prepare('SELECT prefix, given_name, surname FROM people WHERE id = ?');
+        $stmt->execute([$refId]);
+        $row = $stmt->fetch();
+        $name = $row ? trim($row['prefix'] . ' ' . $row['given_name'] . ' ' . $row['surname']) : L('type.person') . ' #' . $refId;
+    } else {
+        $stmt = db()->prepare("SELECT `{$nameCol}` FROM `{$table}` WHERE id = ?");
+        $stmt->execute([$refId]);
+        $val  = $stmt->fetchColumn();
+        $name = $val !== false && $val !== '' && $val !== null
+            ? sprintf($labelTpl, $val)
+            : sprintf($labelTpl, '#' . $refId);
+    }
+
+    return '<a href="' . e($script) . '?id=' . $refId . '">' . e($name) . '</a>';
+}
+
+// Verknuepfte Objekte via note_links
+$stmt = db()->prepare(
+    'SELECT ref_type, ref_id FROM note_links WHERE note_id = ? ORDER BY ref_type, ref_id'
+);
+$stmt->execute([$nid]);
+$links = $stmt->fetchAll();
+
+// Fallback: direkt zugeordnete Person (aeltere Importe / manuelle Daten)
+$directPerson = null;
+if ($note['person_id']) {
+    $stmt = db()->prepare('SELECT id, prefix, given_name, surname FROM people WHERE id = ?');
+    $stmt->execute([(int)$note['person_id']]);
+    $directPerson = $stmt->fetch() ?: null;
+}
+
+// Attribute, URLs, Tags
+$stmt = db()->prepare("SELECT * FROM attributes WHERE ref_type = 'note' AND ref_id = ? ORDER BY attr_type");
+$stmt->execute([$nid]);
+$attrs = $stmt->fetchAll();
+
+$stmt = db()->prepare("SELECT * FROM urls WHERE ref_type = 'note' AND ref_id = ?");
+$stmt->execute([$nid]);
+$urls = $stmt->fetchAll();
+
+$stmt = db()->prepare(
+    'SELECT t.name, t.color FROM tag_links tl JOIN tags t ON t.id = tl.tag_id
+      WHERE tl.ref_type = "note" AND tl.ref_id = ?'
+);
+$stmt->execute([$nid]);
+$tags = $stmt->fetchAll();
+
+$page_title = L('type.note') . ' ' . $note['gramps_id'];
+$active     = 'notes';
+include __DIR__ . '/includes/header.php';
+?>
+
+<?= dt_back_link('list.php?type=notes', L('note.back_to_list')) ?>
+<?= crud_saved_note() ?>
+
+<div class="card profile-head">
+    <div class="profile-info">
+        <?= crud_edit_button('note.php', (int)$note['id']) ?>
+        <h2 style="margin:0 0 4px"><?= e(L('type.note')) ?> <?= e($note['gramps_id']) ?></h2>
+        <p style="margin:0 0 10px;color:var(--text-dim);font-size:13px">
+            <?= e($note['gramps_id']) ?>
+            <?= $note['note_type'] ? ' · ' . e(L('col.type')) . ': ' . e($note['note_type']) : '' ?>
+        </p>
+
+        <?php if ($tags): ?>
+            <p style="margin:0 0 10px">
+                <?php foreach ($tags as $t): ?>
+                    <span class="tag-chip" <?= $t['color'] ? 'style="background:' . e($t['color']) . '"' : '' ?>><?= e($t['name']) ?></span>
+                <?php endforeach; ?>
+            </p>
+        <?php endif; ?>
+
+        <h4 style="margin:14px 0 6px;font-size:14px"><?= e(L('col.text')) ?></h4>
+        <p style="margin:0;white-space:pre-line;font-size:14px"><?= e($note['text']) ?></p>
+    </div>
+</div>
+
+<div class="grid">
+    <div>
+        <?php if ($links || $directPerson): ?>
+            <div class="card">
+                <h3><?= e(L('note.linked')) ?></h3>
+                <ul class="item-list">
+                <?php foreach ($links as $l): ?>
+                    <li><span class="item-main"><span class="item-title"><?= note_target_link($l['ref_type'], (int)$l['ref_id']) ?></span></span></li>
+                <?php endforeach; ?>
+                <?php if ($directPerson && !in_array('person', array_column($links, 'ref_type'), true)): ?>
+                    <li><span class="item-main"><span class="item-title">
+                        <?= dt_person_link((int)$directPerson['id'], trim($directPerson['prefix'] . ' ' . $directPerson['given_name'] . ' ' . $directPerson['surname'])) ?>
+                    </span></span></li>
+                <?php endif; ?>
+                </ul>
+            </div>
+        <?php else: ?>
+            <div class="card">
+                <h3><?= e(L('note.linked')) ?></h3>
+                <p style="color:var(--text-dim);margin:0"><?= e(L('note.no_links')) ?></p>
+            </div>
+        <?php endif; ?>
+    </div>
+
+    <div>
+        <?php if ($attrs): ?>
+            <div class="card">
+                <h3><?= e(L('common.attributes')) ?></h3>
+                <table class="profile-meta">
+                <?php foreach ($attrs as $a): ?>
+                    <tr><th><?= e($a['attr_type']) ?></th><td><?= e($a['attr_value']) ?></td></tr>
+                <?php endforeach; ?>
+                </table>
+            </div>
+        <?php endif; ?>
+
+        <?php if ($urls): ?>
+            <div class="card">
+                <h3><?= e(L('common.weblinks')) ?></h3>
+                <ul style="margin:0;padding-left:18px;font-size:13px">
+                <?php foreach ($urls as $u): ?>
+                    <li><a href="<?= e($u['href']) ?>" target="_blank" rel="noopener"><?= e($u['description'] ?: $u['href']) ?></a>
+                        <?php if ($u['link_type']): ?> <small>(<?= e($u['link_type']) ?>)</small><?php endif; ?></li>
+                <?php endforeach; ?>
+                </ul>
+            </div>
+        <?php endif; ?>
+    </div>
+</div>
+
+<?php include __DIR__ . '/includes/footer.php'; ?>

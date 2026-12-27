@@ -1,0 +1,233 @@
+<?php
+/**
+ * Installationsassistent: einmal im Browser aufrufen.
+ * Schritt 1: Hauptsprache wählen
+ * Schritt 2: MySQL-Verbindung konfigurieren, testen und installieren
+ *            (legt Datenbank + Tabellen an, Benutzer admin/admin,
+ *             schreibt die Verbindungsdaten in config.php)
+ *
+ * WICHTIG: nach der Installation diese Datei löschen!
+ */
+require_once __DIR__ . '/includes/functions.php';
+start_session();
+
+// Gewählte Sprache übernehmen (?l=xx bzw. verstecktes POST-Feld)
+$wantLang = (string)($_GET['l'] ?? $_POST['l'] ?? '');
+if ($wantLang !== '' && isset(lang_available()[$wantLang])) {
+    $_SESSION['lang'] = $wantLang;
+    setcookie('lang', $wantLang, time() + 60 * 60 * 24 * 365, '/', '', !empty($_SERVER['HTTPS']), true);
+}
+$lang = current_lang();
+
+$step   = (string)($_GET['step'] ?? $_POST['step'] ?? 'lang');
+$action = (string)($_POST['action'] ?? '');
+$posted = $_SERVER['REQUEST_METHOD'] === 'POST';
+
+// Formularwerte; Defaults aus config.php
+$fHost = trim($posted ? (string)($_POST['db_host'] ?? DB_HOST) : DB_HOST);
+$fPort = trim($posted ? (string)($_POST['db_port'] ?? DB_PORT) : DB_PORT);
+$fName = trim($posted ? (string)($_POST['db_name'] ?? DB_NAME) : DB_NAME);
+$fUser = trim($posted ? (string)($_POST['db_user'] ?? DB_USER) : DB_USER);
+$fPass = $posted ? (string)($_POST['db_pass'] ?? DB_PASS) : DB_PASS;
+
+/** Verbindungsdaten in config.php schreiben */
+function install_write_config(array $c): bool
+{
+    $p = __DIR__ . '/config.php';
+    $txt = @file_get_contents($p);
+    if ($txt === false) {
+        return false;
+    }
+    $map = ['DB_HOST' => 'host', 'DB_PORT' => 'port', 'DB_NAME' => 'name', 'DB_USER' => 'user', 'DB_PASS' => 'pass'];
+    $new = preg_replace_callback(
+        "/define\('(DB_HOST|DB_PORT|DB_NAME|DB_USER|DB_PASS)',\s*'[^']*'\);/",
+        function ($m) use ($map, $c) {
+            $v = str_replace(['\\', "'"], ['\\\\', "\\'"], $c[$map[$m[1]]]);
+            return "define('" . $m[1] . "', '" . $v . "');";
+        },
+        $txt
+    );
+    if ($new === null || $new === $txt) {
+        return false;
+    }
+    return @file_put_contents($p, $new) !== false;
+}
+
+$messages  = [];
+$hasError  = false;
+$installed = false;
+
+if ($step === 'config' && $posted && in_array($action, ['test', 'install'], true)) {
+    try {
+        // Verbindung mit den eingegebenen Daten aufbauen
+        $pdo = new PDO(
+            sprintf('mysql:host=%s;port=%s;charset=%s', $fHost, $fPort, DB_CHARSET),
+            $fUser,
+            $fPass,
+            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
+        );
+        $serverVersion = (string)$pdo->query('SELECT VERSION()')->fetchColumn();
+
+        if ($action === 'test') {
+            $messages[] = e(L('install.connection_ok', $serverVersion));
+        } else {
+            // 1) Datenbank anlegen
+            $pdo->exec('CREATE DATABASE IF NOT EXISTS `' . $fName . '` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+            $messages[] = e(L('install.db_exists', $fName));
+
+            // 2) Schema einspielen
+            $pdo->exec('USE `' . $fName . '`');
+            $sql = file_get_contents(__DIR__ . '/sql/schema.sql');
+            if ($sql === false) {
+                throw new RuntimeException(L('install.schema_unreadable'));
+            }
+            // Einzelne Anweisungen ausführen (Kommentare/Leerzeilen entfernen)
+            $sql = preg_replace('/^\s*--.*$/m', '', $sql);
+            foreach (array_filter(array_map('trim', explode(';', $sql))) as $statement) {
+                $pdo->exec($statement);
+            }
+            $messages[] = e(L('install.tables_created'));
+
+            // 3) Standard-Benutzer admin/admin anlegen
+            $stmt = $pdo->prepare('SELECT COUNT(*) c FROM users WHERE username = ?');
+            $stmt->execute(['admin']);
+            if ((int)$stmt->fetch()['c'] === 0) {
+                $stmt = $pdo->prepare(
+                    'INSERT INTO users (username, password_hash, display_name, role) VALUES (?, ?, ?, ?)'
+                );
+                $stmt->execute(['admin', password_hash('admin', PASSWORD_DEFAULT), 'Administrator', 'admin']);
+                $messages[] = e(L('install.user_created'));
+            } else {
+                $messages[] = e(L('install.user_exists'));
+            }
+
+            $installed = true;
+
+            // 4) Gewählte Sprache als Website-Standardsprache uebernehmen
+            try {
+                setting_set('default_lang', $lang);
+                $messages[] = e(L('install.lang_default_set', lang_available()[$lang]));
+            } catch (Throwable $t) {
+                // nicht kritisch: Installer laeuft sonst weiter
+            }
+
+            // 5) config.php aktualisieren, falls sich etwas geändert hat
+            if ($fHost !== DB_HOST || $fPort !== (string)DB_PORT || $fName !== DB_NAME
+                || $fUser !== DB_USER || $fPass !== DB_PASS) {
+                $messages[] = install_write_config(
+                    ['host' => $fHost, 'port' => $fPort, 'name' => $fName, 'user' => $fUser, 'pass' => $fPass]
+                )
+                    ? e(L('install.config_saved'))
+                    : '<span style="color:#c62828">' . e(L('install.config_not_writable')) . '</span>';
+            }
+        }
+    } catch (Throwable $t) {
+        $hasError = true;
+        $messages[] = '<span style="color:#c62828">' . e(L('install.error', $t->getMessage())) . '</span>';
+    }
+}
+?>
+<!DOCTYPE html>
+<html lang="<?= e($lang) ?>">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><?= e(L('install.title')) ?> &middot; <?= e(SITE_NAME) ?></title>
+<link rel="stylesheet" href="assets/css/style.css?v=<?= filemtime(__DIR__ . '/assets/css/style.css') ?>">
+</head>
+<body class="login-body">
+<div class="login-card" style="text-align:left">
+    <h1 style="text-align:center"><?= e(L('install.title')) ?></h1>
+
+    <?php if ($messages): ?>
+        <ul style="line-height:1.8">
+            <?php foreach ($messages as $m): ?><li><?= $m ?></li><?php endforeach; ?>
+        </ul>
+    <?php endif; ?>
+
+    <?php if ($step === 'lang'): ?>
+        <!-- Schritt 1: Hauptsprache wählen -->
+        <form method="get" action="install.php">
+            <input type="hidden" name="step" value="config">
+            <div class="field">
+                <?php
+                // "Sprache wählen" in allen verfügbaren Sprachen anzeigen
+                $chooseAll = [];
+                foreach (array_keys(lang_available()) as $c) {
+                    $dict = lang_dict($c);
+                    $chooseAll[] = $dict['install.choose_language'] ?? L('install.choose_language');
+                }
+                ?>
+                <label for="l"><?= e(implode(' · ', $chooseAll)) ?></label>
+                <div style="display:flex;align-items:center;gap:8px">
+                    <?php $curFlag = lang_flag_file($lang); ?>
+                    <?php if ($curFlag !== ''): ?>
+                        <img id="inst-flag" src="assets/img/flags/<?= e($curFlag) ?>" width="27" height="18" alt=""
+                             onerror="this.style.display='none'"
+                             style="border:1px solid rgba(0,0,0,.25);border-radius:2px">
+                    <?php else: ?>
+                        <img id="inst-flag" src="" alt="" style="display:none">
+                    <?php endif; ?>
+                    <select id="l" name="l" style="flex:1;padding:8px"
+                            onchange="var i=document.getElementById('inst-flag'),f={'de':'de','en':'gb'};i.src='assets/img/flags/'+(f[this.value]||this.value)+'.svg';">
+                        <?php foreach (lang_available() as $code => $name): ?>
+                            <option value="<?= e($code) ?>"<?= $code === $lang ? ' selected' : '' ?>><?= e($name) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+            </div>
+            <button type="submit" class="btn"><?= e(L('install.continue')) ?></button>
+        </form>
+
+    <?php else: ?>
+        <!-- Schritt 2: MySQL-Verbindung konfigurieren -->
+        <form method="post" action="install.php">
+            <input type="hidden" name="step" value="config">
+            <input type="hidden" name="l" value="<?= e($lang) ?>">
+            <p class="login-hint"><?= e(L('install.db_config_hint')) ?></p>
+            <div class="field">
+                <label for="db_host"><?= e(L('install.db_host')) ?></label>
+                <input type="text" id="db_host" name="db_host" required value="<?= e($fHost) ?>">
+            </div>
+            <div class="field">
+                <label for="db_port"><?= e(L('install.db_port')) ?></label>
+                <input type="text" id="db_port" name="db_port" required value="<?= e($fPort) ?>">
+            </div>
+            <div class="field">
+                <label for="db_user"><?= e(L('install.db_user')) ?></label>
+                <input type="text" id="db_user" name="db_user" required value="<?= e($fUser) ?>">
+            </div>
+            <div class="field">
+                <label for="db_pass"><?= e(L('install.db_pass')) ?></label>
+                <input type="password" id="db_pass" name="db_pass" value="<?= e($fPass) ?>">
+            </div>
+            <div class="field">
+                <label for="db_name"><?= e(L('install.db_name')) ?></label>
+                <input type="text" id="db_name" name="db_name" required value="<?= e($fName) ?>">
+            </div>
+            <div style="display:flex;gap:8px;margin-top:8px">
+                <button type="submit" name="action" value="test" class="btn" style="flex:1">
+                    <?= e(L('install.test_connection')) ?>
+                </button>
+                <button type="submit" name="action" value="install" class="btn" style="flex:1">
+                    <?= e(L('install.run_install')) ?>
+                </button>
+            </div>
+        </form>
+
+        <?php if ($installed && !$hasError): ?>
+            <p style="margin-top:16px">
+                <a class="btn" href="login.php" style="display:inline-block;width:100%;text-align:center">
+                    <?= e(L('install.continue_to_login')) ?>
+                </a>
+            </p>
+            <p class="login-hint"><?= e(L('install.delete_hint')) ?></p>
+        <?php endif; ?>
+
+        <p class="login-hint">
+            <a href="install.php?step=lang&l=<?= e($lang) ?>">&larr; <?= e(L('install.back')) ?> &middot; <?= e(L('install.choose_language')) ?></a>
+        </p>
+    <?php endif; ?>
+</div>
+</body>
+</html>

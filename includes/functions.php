@@ -1,0 +1,718 @@
+<?php
+/**
+ * Hilfsfunktionen: Datenbankverbindung, Auth, Render-Helfer.
+ */
+require_once __DIR__ . '/../config.php';
+
+/** PDO-Verbindung (Singleton) */
+function db(): PDO
+{
+    static $pdo = null;
+    if ($pdo === null) {
+        $dsn = sprintf('mysql:host=%s;port=%s;dbname=%s;charset=%s',
+            DB_HOST, DB_PORT, DB_NAME, DB_CHARSET);
+        $pdo = new PDO($dsn, DB_USER, DB_PASS, [
+            PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_EMULATE_PREPARES   => false,
+        ]);
+    }
+    return $pdo;
+}
+
+/** Session starten (einmalig) */
+function start_session(): void
+{
+    if (session_status() === PHP_SESSION_NONE) {
+        session_start();
+    }
+}
+
+/** Ist der angemeldet? */
+function is_logged_in(): bool
+{
+    start_session();
+    return !empty($_SESSION['user_id']);
+}
+
+/** Zugriff nur fuer angemeldete Benutzer */
+function require_login(): void
+{
+    if (!is_logged_in()) {
+        header('Location: login.php');
+        exit;
+    }
+}
+
+/** Angemeldeter Benutzer (oder null) */
+function current_user(): ?array
+{
+    start_session();
+    if (empty($_SESSION['user_id'])) {
+        return null;
+    }
+    static $user = false;
+    if ($user === false) {
+        $stmt = db()->prepare('SELECT id, username, display_name, role FROM users WHERE id = ?');
+        $stmt->execute([$_SESSION['user_id']]);
+        $user = $stmt->fetch() ?: null;
+    }
+    return $user;
+}
+
+/** HTML-sicher ausgeben */
+function e(?string $s): string
+{
+    return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
+}
+
+// ---------- Mehrsprachigkeit ----------
+
+/** Verfügbare Sprachen: code => Anzeigename */
+function lang_available(): array
+{
+    return ['de' => 'Deutsch', 'en' => 'English'];
+}
+
+/** Dateiname der Länderflagge (ohne Pfad) für eine Sprache, '' falls keine Datei existiert */
+function lang_flag_file(string $code): string
+{
+    $map = ['de' => 'de', 'en' => 'gb'];
+    $name = $map[$code] ?? $code;
+    return is_file(__DIR__ . '/../assets/img/flags/' . $name . '.svg') ? $name . '.svg' : '';
+}
+
+/** Aktuelle Sprache:
+ *  Session > gemerkte Benutzersprache (DB) > Cookie > Website-Standardsprache > Deutsch */
+function current_lang(): string
+{
+    static $lang = null;
+    if ($lang !== null) {
+        return $lang;
+    }
+    start_session();
+    $l = (string)($_SESSION['lang'] ?? '');
+    if (!isset(lang_available()[$l])) {
+        $u = current_user();
+        if ($u !== null) {
+            $ul = user_get_lang((int)$u['id']);
+            if ($ul !== null && isset(lang_available()[$ul])) {
+                $l = $ul;
+            }
+        }
+    }
+    if (!isset(lang_available()[$l])) {
+        $l = (string)($_COOKIE['lang'] ?? '');
+    }
+    if (!isset(lang_available()[$l])) {
+        $def = setting_get('default_lang', 'de');
+        $l = isset(lang_available()[$def]) ? $def : 'de';
+    }
+    return $lang = $l;
+}
+
+/** Gespeicherte Sprache eines Benutzers (oder null; legt die Spalte "lang" bei Bedarf an) */
+function user_get_lang(int $uid): ?string
+{
+    global $_user_lang_cache;
+    static $colOk = null;
+    if ($colOk === null) {
+        try {
+            db()->query('SELECT lang FROM users LIMIT 0');
+            $colOk = true;
+        } catch (Throwable $t) {
+            try {
+                db()->exec('ALTER TABLE users ADD COLUMN lang VARCHAR(5) NULL DEFAULT NULL');
+                $colOk = true;
+            } catch (Throwable $t2) {
+                $colOk = false;
+            }
+        }
+        $_user_lang_cache = [];
+    }
+    if ($colOk !== true) {
+        return null;
+    }
+    if (!is_array($_user_lang_cache)) {
+        $_user_lang_cache = [];
+    }
+    if (!array_key_exists($uid, $_user_lang_cache)) {
+        $st = db()->prepare('SELECT lang FROM users WHERE id = ?');
+        $st->execute([$uid]);
+        $v = $st->fetchColumn();
+        $_user_lang_cache[$uid] = ($v === false || $v === null || $v === '') ? null : (string)$v;
+    }
+    return $_user_lang_cache[$uid];
+}
+
+/** Sprache eines Benutzers dauerhaft speichern */
+function user_save_lang(int $uid, string $l): void
+{
+    user_get_lang($uid); // Spalte sicherstellen
+    global $_user_lang_cache;
+    try {
+        db()->prepare('UPDATE users SET lang = ? WHERE id = ?')->execute([$l, $uid]);
+        if (is_array($_user_lang_cache)) {
+            $_user_lang_cache[$uid] = $l;
+        }
+    } catch (Throwable $t) {
+        // nicht kritisch
+    }
+}
+
+/** Website-Einstellung lesen (Tabelle "settings"; leer/Default, falls Tabelle fehlt) */
+function setting_get(string $key, string $default = ''): string
+{
+    global $_settings_cache;
+    if (!is_array($_settings_cache)) {
+        $_settings_cache = [];
+        try {
+            foreach (db()->query('SELECT skey, svalue FROM settings') as $r) {
+                $_settings_cache[$r['skey']] = $r['svalue'];
+            }
+        } catch (Throwable $t) {
+            // Tabelle noch nicht vorhanden (z. B. vor der Installation)
+        }
+    }
+    return $_settings_cache[$key] ?? $default;
+}
+
+/** Website-Einstellung schreiben (legt die Tabelle bei Bedarf an) */
+function setting_set(string $key, string $value): void
+{
+    db()->exec('CREATE TABLE IF NOT EXISTS settings (skey VARCHAR(64) PRIMARY KEY, svalue TEXT NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE utf8mb4_unicode_ci');
+    db()->prepare('REPLACE INTO settings (skey, svalue) VALUES (?, ?)')->execute([$key, $value]);
+    global $_settings_cache;
+    $_settings_cache = null;
+}
+
+/** Sprachdatei laden (cache) */
+function lang_dict(string $l): array
+{
+    static $dicts = [];
+    if (!isset($dicts[$l])) {
+        $file = __DIR__ . '/../lang/' . $l . '.php';
+        $dicts[$l] = is_file($file) ? (array)require $file : [];
+    }
+    return $dicts[$l];
+}
+
+/** Übersetzten Text holen; %s-Platzhalter werden mit den Argumenten gefüllt.
+ *  Fehlt der Schlüssel, wird Deutsch versucht, dann der Schlüssel selbst. */
+function L(string $key, string ...$args): string
+{
+    $s = lang_dict(current_lang())[$key] ?? lang_dict('de')[$key] ?? $key;
+    return $args ? vsprintf($s, $args) : $s;
+}
+
+/** Darf der aktuelle Benutzer Inhalte bearbeiten/pflelegen? */
+function is_editor(): bool
+{
+    $u = current_user();
+    return $u !== null && in_array($u['role'], ['admin', 'editor'], true);
+}
+
+/** Zugriff nur fuer Redakteure (admin/editor) */
+function require_editor(): void
+{
+    if (!is_editor()) {
+        http_response_code(403);
+        echo e(L('common.no_access')) . ' <a href="javascript:history.back()">' . e(L('common.back')) . '</a>';
+        exit;
+    }
+}
+
+/** CSRF-Token (einmalig pro Sitzung) */
+function csrf_token(): string
+{
+    start_session();
+    if (empty($_SESSION['csrf_token'])) {
+        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+    }
+    return $_SESSION['csrf_token'];
+}
+
+/** CSRF-Pruefung fuer POST-Formulare */
+function csrf_check(): void
+{
+    start_session();
+    $sent = $_POST['csrf_token'] ?? '';
+    if (empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $sent)) {
+        http_response_code(400);
+        echo e(L('common.csrf_error'));
+        exit;
+    }
+}
+
+/** Datum in Landesschreibweise formatieren, leer wenn null */
+function fmt_date(?string $d): string
+{
+    if (!$d || $d === '0000-00-00') {
+        return '';
+    }
+    $ts = strtotime($d);
+    return $ts ? date(L('fmt.date'), $ts) : $d;
+}
+
+/** Relative Zeit ("vor 2 Stunden") */
+function fmt_ago(string $datetime): string
+{
+    $ts   = strtotime($datetime);
+    $diff = time() - $ts;
+    if ($diff < 60)     return L('time.now');
+    if ($diff < 3600)   return L('time.minutes_ago', (string)floor($diff / 60));
+    if ($diff < 86400)  return L('time.hours_ago', (string)floor($diff / 3600));
+    if ($diff < 604800) return L('time.days_ago', (string)floor($diff / 86400));
+    return date(L('fmt.date'), $ts);
+}
+
+/** Konfiguration aller Listen-Typen (Reihenfolge = Navigation) */
+function list_types(): array
+{
+    return [
+        'people' => [
+            'title'   => L('type.people'),
+            'icon'    => 'person',
+            'table'   => 'people',
+            'columns' => [
+                'gramps_id'  => L('col.id'),
+                'name'       => L('col.name'),
+                'birth'      => L('col.birth'),
+                'death'      => L('col.death'),
+                'parents'    => L('col.parents'),
+                'children'   => L('col.children'),
+            ],
+        ],
+        'families' => [
+            'title'   => L('type.families'),
+            'icon'    => 'family',
+            'table'   => 'families',
+            'columns' => [
+                'gramps_id' => L('col.id'),
+                'husband'   => L('col.husband'),
+                'wife'      => L('col.wife'),
+                'children'  => L('col.children'),
+                'marriage'  => L('col.marriage'),
+            ],
+        ],
+        'events' => [
+            'title'   => L('type.events'),
+            'icon'    => 'event',
+            'table'   => 'events',
+            'columns' => [
+                'gramps_id'  => L('col.id'),
+                'event_type' => L('col.type'),
+                'description'=> L('col.description'),
+                'date'       => L('col.date'),
+                'place'      => L('col.place'),
+                'persons'    => L('col.persons'),
+            ],
+        ],
+        'places' => [
+            'title'   => L('type.places'),
+            'icon'    => 'place',
+            'table'   => 'places',
+            'columns' => [
+                'gramps_id'  => L('col.id'),
+                'name'       => L('col.name'),
+                'place_type' => L('col.type'),
+                'coords'     => L('col.coords'),
+            ],
+        ],
+        'sources' => [
+            'title'   => L('type.sources'),
+            'icon'    => 'source',
+            'table'   => 'sources',
+            'columns' => [
+                'gramps_id'   => L('col.id'),
+                'title'       => L('col.title'),
+                'author'      => L('col.author'),
+                'publication' => L('col.publication'),
+            ],
+        ],
+        'citations' => [
+            'title'   => L('type.citations'),
+            'icon'    => 'citation',
+            'table'   => 'citations',
+            'columns' => [
+                'gramps_id' => L('col.id'),
+                'source'    => L('col.source'),
+                'page'      => L('col.page'),
+                'text'      => L('col.text'),
+            ],
+        ],
+        'repositories' => [
+            'title'   => L('type.repositories'),
+            'icon'    => 'repo',
+            'table'   => 'repositories',
+            'columns' => [
+                'gramps_id' => L('col.id'),
+                'name'      => L('col.name'),
+                'repo_type' => L('col.type'),
+            ],
+        ],
+        'notes' => [
+            'title'   => L('type.notes'),
+            'icon'    => 'note',
+            'table'   => 'notes',
+            'columns' => [
+                'gramps_id' => L('col.id'),
+                'text'      => L('col.text'),
+                'person'    => L('col.person'),
+            ],
+        ],
+        'media' => [
+            'title'   => L('type.media_plural'),
+            'icon'    => 'media',
+            'table'   => 'media',
+            'columns' => [
+                'gramps_id' => L('col.id'),
+                'title'     => L('col.title'),
+                'desc'      => L('col.description'),
+                'file'      => L('col.file'),
+                'person'    => L('col.person'),
+            ],
+        ],
+    ];
+}
+
+// ---------- Medien / Uploads ----------
+
+/** Absoluter Pfad zum Medienordner (wird bei Bedarf angelegt) */
+function media_dir(): string
+{
+    $dir = __DIR__ . '/../assets/media';
+    if (!is_dir($dir)) {
+        mkdir($dir, 0775, true);
+    }
+    return $dir;
+}
+
+/** Erlaubte Medientypen (Endung => MIME-Typ) */
+function media_allowed_types(): array
+{
+    return [
+        'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png'  => 'image/png',
+        'gif' => 'image/gif',  'webp' => 'image/webp', 'bmp'  => 'image/bmp',
+        'tif' => 'image/tiff', 'tiff' => 'image/tiff', 'pdf'  => 'application/pdf',
+    ];
+
+}
+
+/** Ist das Medium eine angezeigbare Bilddatei? */
+function media_is_image(?string $mime, ?string $fileName): bool
+{
+    if ($mime && str_starts_with($mime, 'image/')) {
+        return true;
+    }
+    $ext = strtolower(pathinfo((string)$fileName, PATHINFO_EXTENSION));
+    return in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'tif', 'tiff'], true);
+}
+
+/** Existiert die Datei des Mediums wirklich im Ordner? */
+function media_file_exists(array $media): bool
+{
+    return !empty($media['file_name'])
+        && is_file(media_dir() . '/' . $media['file_name']);
+}
+
+/** Maximale Dateigroesse fuer Bild-/Medien-Upload in Bytes (Administration) */
+function max_image_bytes(): int
+{
+    $mb = (int)setting_get('max_image_mb', '8');
+    if ($mb < 1 || $mb > 500) {
+        $mb = 8;
+    }
+    return $mb * 1024 * 1024;
+}
+
+/** Maximale Dateigroesse fuer Bild-/Medien-Upload in MB (fuer Meldungen) */
+function max_image_mb(): int
+{
+    return intdiv(max_image_bytes(), 1024 * 1024);
+}
+
+/** Maximale Dateigroesse fuer Import-Dateien in Bytes (Administration) */
+function max_import_bytes(): int
+{
+    $mb = (int)setting_get('max_import_mb', '50');
+    if ($mb < 1 || $mb > 500) {
+        $mb = 50;
+    }
+    return $mb * 1024 * 1024;
+}
+
+/** Maximale Dateigroesse fuer Import-Dateien in MB (fuer Meldungen) */
+function max_import_mb(): int
+{
+    return intdiv(max_import_bytes(), 1024 * 1024);
+}
+
+/**
+ * Hochgeladene Mediendatei pruefen und nach assets/media/ uebernehmen.
+ * Gibt ['file_name','mime_type','checksum','title'] zurueck oder wirft eine
+ * RuntimeException mit deutscher Fehlermeldung.
+ */
+function media_store_upload(array $file): array
+{
+    $err = (int)($file['error'] ?? UPLOAD_ERR_NO_FILE);
+    if ($err !== UPLOAD_ERR_OK) {
+        $msgs = [
+            UPLOAD_ERR_INI_SIZE   => L('upload.ini_size'),
+            UPLOAD_ERR_FORM_SIZE  => L('upload.form_size'),
+            UPLOAD_ERR_PARTIAL    => L('upload.partial'),
+            UPLOAD_ERR_NO_FILE    => L('upload.no_file'),
+            UPLOAD_ERR_NO_TMP_DIR => L('upload.no_tmp'),
+        ];
+        throw new RuntimeException($msgs[$err] ?? L('upload.error_code', (string)$err));
+    }
+    if ((int)$file['size'] <= 0) {
+        throw new RuntimeException(L('upload.empty'));
+    }
+    if ((int)$file['size'] > max_image_bytes()) {
+        throw new RuntimeException(L('upload.too_big_max', (string)max_image_mb()));
+    }
+
+    $allowed = media_allowed_types();
+    $ext     = strtolower((string)pathinfo((string)($file['name'] ?? ''), PATHINFO_EXTENSION));
+    if (!isset($allowed[$ext])) {
+        throw new RuntimeException(L('upload.bad_type', $ext ?: '?', implode(', ', array_keys($allowed))));
+    }
+
+    // echten Typ der Bilddatei pruefen (nicht nur Endung)
+    if ($ext === 'pdf') {
+        $mime = 'application/pdf';
+    } else {
+        $info = @getimagesize($file['tmp_name']);
+        if ($info === false) {
+            throw new RuntimeException(L('upload.not_image'));
+        }
+        $mime = (string)$info['mime'];
+    }
+
+    // Sicherer eindeutiger Dateiname (Sonderzeichen entfernen, Kollision vermeiden)
+    $base = pathinfo((string)$file['name'], PATHINFO_FILENAME);
+    $base = (string)preg_replace('/[^A-Za-z0-9äöüÄÖÜß._\- ]/u', '', $base);
+    $base = trim((string)preg_replace('/\s+/u', '_', trim($base))) ?: 'medium';
+    $name = mb_substr($base, 0, 60) . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
+
+    if (!move_uploaded_file($file['tmp_name'], media_dir() . '/' . $name)) {
+        throw new RuntimeException(L('upload.save_failed'));
+    }
+
+    return [
+        'file_name' => $name,
+        'mime_type' => $mime,
+        'checksum'  => md5_file(media_dir() . '/' . $name) ?: null,
+        'title'     => mb_substr($base, 0, 200),
+    ];
+}
+
+/** Naechste freie Medien-Gramps-ID (O0000, O0001, ...) */
+function media_next_gramps_id(): string
+{
+    $n = 0;
+    $st = db()->query("SELECT MAX(CAST(SUBSTRING(gramps_id, 2) AS UNSIGNED)) AS m
+                         FROM media WHERE gramps_id LIKE 'O%'");
+    $n = (int)($st->fetch()['m'] ?? 0) + 1;
+    $check = db()->prepare('SELECT COUNT(*) AS c FROM media WHERE gramps_id = ?');
+    do {
+        $gid = 'O' . str_pad((string)$n, 4, '0', STR_PAD_LEFT);
+        $n++;
+        $check->execute([$gid]);
+    } while ((int)$check->fetch()['c'] > 0);
+    return $gid;
+}
+
+// ---------------- Lesezeichen ----------------
+
+/** bookmarks-Tabelle bei Bedarf anlegen */
+function bm_ensure_table(): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    db()->exec(
+        'CREATE TABLE IF NOT EXISTS bookmarks (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            user_id INT UNSIGNED NOT NULL,
+            obj_type VARCHAR(30) NOT NULL,
+            obj_id INT UNSIGNED NOT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY uq_bookmark (user_id, obj_type, obj_id),
+            KEY idx_bm_user (user_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'
+    );
+    $done = true;
+}
+
+/** Ist das Objekt fuer den aktuellen Benutzer ein Lesezeichen? */
+function bm_is_set(string $type, int $id): bool
+{
+    bm_ensure_table();
+    $uid = (int)(current_user()['id'] ?? 0);
+    $st  = db()->prepare('SELECT 1 FROM bookmarks WHERE user_id = ? AND obj_type = ? AND obj_id = ?');
+    $st->execute([$uid, $type, $id]);
+    return (bool)$st->fetchColumn();
+}
+
+/** Stern-Button (Schaltfläche zum Setzen/Entfernen) fuer eine Detailseite */
+function bm_button(string $type, int $id, string $label = ''): string
+{
+    $on   = bm_is_set($type, $id);
+    $icon = $on ? '&#9733;' : '&#9734;';   // ★ / ☆
+    $back = preg_replace('/[^A-Za-z0-9_\-\.\/?=&%]/', '', (string)($_SERVER['REQUEST_URI'] ?? ''));
+    $tip  = $on ? L('bm.remove') : L('bm.add');
+    return '<form method="post" action="bookmarks.php" style="display:inline">'
+         . '<input type="hidden" name="csrf_token" value="' . e(csrf_token()) . '">'
+         . '<input type="hidden" name="action" value="toggle">'
+         . '<input type="hidden" name="obj_type" value="' . e($type) . '">'
+         . '<input type="hidden" name="obj_id" value="' . (int)$id . '">'
+         . '<input type="hidden" name="back" value="' . e($back) . '">'
+         . '<button type="submit" class="btn btn-sm bm-star' . ($on ? ' bm-on' : '') . '"'
+         . ' title="' . e($tip) . '" aria-label="' . e($tip) . '">' . $icon
+         . ($label !== '' ? ' <span style="font-size:13px;vertical-align:1px">' . e($label) . '</span>' : '')
+         . '</button></form>';
+}
+
+/** Detailseite + Titel eines Objekttyps (fuer die Lesezeichen-Liste) */
+function bm_obj_info(string $type, array $r): ?array
+{
+    switch ($type) {
+        case 'people':
+            $n = trim(($r['prefix'] ?? '') . ' ' . ($r['given_name'] ?? '') . ' ' . ($r['surname'] ?? ''));
+            return ['person.php?id=' . (int)$r['id'], $n !== '' ? $n : $r['gramps_id'],
+                    trim(fmt_date($r['birth_date'] ?? '') . '–' . fmt_date($r['death_date'] ?? ''))];
+        case 'families':
+            return ['family.php?id=' . (int)$r['id'], 'Familie ' . $r['gramps_id'], ''];
+        case 'events':
+            return ['event.php?id=' . (int)$r['id'], $r['event_type'] . ' (' . $r['gramps_id'] . ')',
+                    fmt_date($r['date_val'] ?? '')];
+        case 'places':
+            return ['place.php?id=' . (int)$r['id'], $r['name'], $r['place_type'] ?? ''];
+        case 'sources':
+            return ['source.php?id=' . (int)$r['id'], $r['title'], $r['gramps_id']];
+        case 'citations':
+            return ['citation.php?id=' . (int)$r['id'], 'Zitat ' . $r['gramps_id'], $r['page'] ?? ''];
+        case 'repositories':
+            return ['repository.php?id=' . (int)$r['id'], $r['name'], $r['gramps_id']];
+        case 'notes':
+            return ['note.php?id=' . (int)$r['id'], 'Notiz ' . $r['gramps_id'], ''];
+        case 'media':
+            return ['media.php?id=' . (int)$r['id'], $r['title'] ?: $r['gramps_id'], $r['gramps_id']];
+    }
+    return null;
+}
+
+/** SQL-Spalten je Typ fuer die Lesezeichen-Abfrage */
+function bm_obj_cols(string $type): string
+{
+    switch ($type) {
+        case 'people':       return 'id, gramps_id, prefix, given_name, surname, birth_date, death_date';
+        case 'families':     return 'id, gramps_id';
+        case 'events':       return 'id, gramps_id, event_type, date_val';
+        case 'places':       return 'id, gramps_id, name, place_type';
+        case 'sources':      return 'id, gramps_id, title';
+        case 'citations':    return 'id, gramps_id, page';
+        case 'repositories': return 'id, gramps_id, name';
+        case 'notes':        return 'id, gramps_id';
+        case 'media':        return 'id, gramps_id, title';
+    }
+    return 'id';
+}
+/** Anzeigename eines Benutzers (fuer Aufgaben etc.) */
+function user_display_name(int $uid): string
+{
+    static $cache = [];
+    if (!isset($cache[$uid])) {
+        $st = db()->prepare('SELECT display_name, username FROM users WHERE id = ?');
+        $st->execute([$uid]);
+        $u = $st->fetch();
+        $cache[$uid] = $u ? ($u['display_name'] ?: $u['username']) : L('common.user_no', (string)$uid);
+    }
+    return $cache[$uid];
+}
+
+/**
+ * Lesbarer Name eines geaenderten Objekts (fuer Verlauf / Aenderungen).
+ * $objTyp ist der deutsche Typ-Name ("Person", "Familie", ...).
+ * Liefert null, wenn das Objekt nicht (mehr) auffindbar ist.
+ */
+function chg_obj_name(string $objTyp, int $id): ?string
+{
+    static $cache = [];
+    $key = $objTyp . '#' . $id;
+    if (array_key_exists($key, $cache)) {
+        return $cache[$key];
+    }
+    $name = null;
+    $pdo  = db();
+    switch ($objTyp) {
+        case 'Person':
+            $st = $pdo->prepare('SELECT given_name, surname FROM people WHERE id = ?');
+            $st->execute([$id]);
+            if ($p = $st->fetch()) {
+                $name = trim($p['given_name'] . ' ' . $p['surname']);
+            }
+            break;
+        case 'Familie':
+            $st = $pdo->prepare(
+                'SELECT f.gramps_id,
+                        ph.given_name AS hn, ph.surname AS hs,
+                        pw.given_name AS wn, pw.surname AS ws
+                 FROM families f
+                 LEFT JOIN people ph ON ph.id = f.husband_id
+                 LEFT JOIN people pw ON pw.id = f.wife_id
+                 WHERE f.id = ?'
+            );
+            $st->execute([$id]);
+            if ($f = $st->fetch()) {
+                $parts = array_values(array_filter([trim($f['hn'] . ' ' . $f['hs']), trim($f['wn'] . ' ' . $f['ws'])]));
+                $name  = $parts ? 'Familie: ' . implode(' & ', $parts) : 'Familie ' . $f['gramps_id'];
+            }
+            break;
+        case 'Ereignis':
+            $st = $pdo->prepare('SELECT event_type, description FROM events WHERE id = ?');
+            $st->execute([$id]);
+            if ($e = $st->fetch()) {
+                $name = $e['description'] !== '' ? $e['description'] : $e['event_type'];
+            }
+            break;
+        case 'Ort':
+        case 'Archiv':
+            $table = $objTyp === 'Ort' ? 'places' : 'repositories';
+            $st = $pdo->prepare("SELECT name FROM $table WHERE id = ?");
+            $st->execute([$id]);
+            if ($r = $st->fetch()) {
+                $name = $r['name'];
+            }
+            break;
+        case 'Quelle':
+        case 'Medium':
+            $table = $objTyp === 'Quelle' ? 'sources' : 'media';
+            $st = $pdo->prepare("SELECT title, description FROM $table WHERE id = ?");
+            $st->execute([$id]);
+            if ($r = $st->fetch()) {
+                $name = $r['title'] !== '' ? $r['title'] : (string)$r['description'];
+                if (mb_strlen($name) > 80) {
+                    $name = mb_substr($name, 0, 80) . '…';
+                }
+            }
+            break;
+        case 'Notiz':
+            $st = $pdo->prepare('SELECT text FROM notes WHERE id = ?');
+            $st->execute([$id]);
+            if ($r = $st->fetch()) {
+                $name = trim(preg_replace('/\s+/u', ' ', (string)$r['text']));
+                if (mb_strlen($name) > 80) {
+                    $name = mb_substr($name, 0, 80) . '…';
+                }
+                if ($name === '') {
+                    $name = null;
+                }
+            }
+            break;
+    }
+    return $cache[$key] = ($name !== '' ? $name : null);
+}

@@ -1,0 +1,819 @@
+/* ============================================================
+   Gramps-Web-Nachbau - Stylesheet
+   Anlehnung an das Material-Design der Original-Oberflaeche:
+   dunkle Seitenleiste, heller Inhalt, grunge Akzentfarbe.
+   ============================================================ */
+
+:root {
+    --sidebar-bg:   #263238;   /* dunkles Blaugrau wie im Original */
+    --sidebar-fg:   #eceff1;
+    --sidebar-dim:  #90a4ae;
+    --primary:      #2e7d32;   /* Gruen der Original-Buttons */
+    --primary-dark: #1b5e20;
+    --bg:           #f5f5f5;
+    --card-bg:      #ffffff;
+    --text:         #212121;
+    --text-dim:     #616161;
+    --border:       #e0e0e0;
+    --danger:       #c62828;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+    margin: 0;
+    padding: 0;
+    font-family: Roboto, "Segoe UI", Arial, sans-serif;
+    font-size: 15px;
+    color: var(--text);
+    background: var(--bg);
+}
+
+a { color: var(--primary); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+/* ---------- Layout ---------- */
+.layout { display: flex; min-height: 100vh; }
+
+/* ---------- Seitenleiste ---------- */
+.sidebar {
+    width: 240px;
+    flex-shrink: 0;
+    background: var(--sidebar-bg);
+    color: var(--sidebar-fg);
+    display: flex;
+    flex-direction: column;
+    padding: 8px 0;
+}
+
+.sidebar .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 16px 16px;
+    font-size: 18px;
+    font-weight: 500;
+    color: #fff;
+}
+
+.sidebar .brand .logo {
+    width: 32px; height: 32px;
+    border-radius: 6px;
+    background: var(--primary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+}
+
+.sidebar nav { flex: 1; }
+
+.sidebar nav a {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 16px;
+    color: var(--sidebar-fg);
+    font-size: 14px;
+}
+
+.sidebar nav a:hover { background: rgba(255,255,255,.08); text-decoration: none; }
+.sidebar nav a.active { background: rgba(255,255,255,.14); border-left: 3px solid var(--primary); }
+
+.sidebar nav .section {
+    padding: 16px 16px 4px;
+    font-size: 11px;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--sidebar-dim);
+}
+
+.sidebar .sidebar-footer {
+    padding: 12px 16px;
+    font-size: 12px;
+    color: var(--sidebar-dim);
+    border-top: 1px solid rgba(255,255,255,.1);
+}
+
+/* ---------- Hauptbereich ---------- */
+.main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+
+.topbar {
+    background: var(--card-bg);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 24px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.topbar h1 { font-size: 20px; font-weight: 500; margin: 0; flex: 0 0 auto; }
+
+.topbar .search {
+    flex: 1;
+    max-width: 480px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 6px 12px;
+}
+
+.topbar .search input {
+    border: none;
+    background: transparent;
+    outline: none;
+    flex: 1;
+    font-size: 14px;
+}
+
+.content { padding: 24px; }
+
+/* ---------- Karten ---------- */
+.card {
+    background: var(--card-bg);
+    border-radius: 6px;
+    box-shadow: 0 1px 3px rgba(0,0,0,.12);
+    padding: 16px;
+    margin-bottom: 16px;
+}
+
+.card h3 {
+    margin: 0 0 12px;
+    font-size: 16px;
+    font-weight: 500;
+    color: var(--text-dim);
+}
+
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 16px;
+    align-items: start;
+}
+
+/* ---------- Listen (Startseite) ---------- */
+ul.item-list { list-style: none; margin: 0; padding: 0; }
+
+ul.item-list li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 4px;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+}
+
+ul.item-list li:last-child { border-bottom: none; }
+ul.item-list li:hover { background: #fafafa; }
+
+ul.item-list .badge {
+    min-width: 44px;
+    text-align: center;
+    background: var(--primary);
+    color: #fff;
+    border-radius: 4px;
+    padding: 2px 6px;
+    font-size: 13px;
+    font-weight: 500;
+}
+
+ul.item-list .item-main { flex: 1; min-width: 0; }
+ul.item-list .item-title { font-size: 14px; }
+ul.item-list .item-sub { font-size: 12px; color: var(--text-dim); }
+ul.item-list .item-time { font-size: 12px; color: var(--text-dim); white-space: nowrap; }
+
+/* ---------- Statistik-Tabelle ---------- */
+table.stats { width: 100%; border-collapse: collapse; }
+table.stats td { padding: 6px 4px; border-bottom: 1px solid var(--border); font-size: 14px; }
+table.stats tr:last-child td { border-bottom: none; }
+table.stats td.num { text-align: right; font-weight: 500; }
+
+/* ---------- Datentabelle (Listenseiten) ---------- */
+.table-wrap { overflow-x: auto; }
+
+table.data {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--card-bg);
+    border-radius: 6px;
+    overflow: hidden;
+    box-shadow: 0 1px 3px rgba(0,0,0,.12);
+}
+
+table.data th, table.data td {
+    text-align: left;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    font-size: 14px;
+}
+
+table.data th {
+    background: #fafafa;
+    font-weight: 500;
+    color: var(--text-dim);
+    font-size: 13px;
+}
+
+table.data tr:hover td { background: #f5f8f5; }
+
+/* ---------- Buttons ---------- */
+.btn {
+    display: inline-block;
+    border: none;
+    border-radius: 4px;
+    padding: 8px 18px;
+    font-size: 14px;
+    cursor: pointer;
+    background: var(--primary);
+    color: #fff;
+}
+
+.btn:hover { background: var(--primary-dark); text-decoration: none; }
+
+.btn-outline {
+    background: transparent;
+    color: var(--primary);
+    border: 1px solid var(--primary);
+}
+
+/* ---------- Pagination ---------- */
+.pagination {
+    display: flex;
+    gap: 6px;
+    margin-top: 16px;
+    flex-wrap: wrap;
+}
+
+.pagination a, .pagination span {
+    padding: 6px 12px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font-size: 13px;
+    background: #fff;
+    color: var(--text);
+}
+
+.pagination .current { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+/* ---------- Login-Seite ---------- */
+.login-body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    background: linear-gradient(135deg, #263238 0%, #37474f 100%);
+}
+
+.login-card {
+    background: #fff;
+    border-radius: 8px;
+    box-shadow: 0 8px 30px rgba(0,0,0,.35);
+    padding: 40px;
+    width: 360px;
+    max-width: 92vw;
+    text-align: center;
+}
+
+.login-card .logo-big {
+    width: 64px; height: 64px;
+    margin: 0 auto 16px;
+    border-radius: 12px;
+    background: var(--primary);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 34px;
+}
+
+.login-card h1 { font-size: 22px; margin: 0 0 4px; }
+.login-card p.sub { color: var(--text-dim); font-size: 13px; margin: 0 0 24px; }
+
+.login-card .field { text-align: left; margin-bottom: 14px; }
+.login-card .field label { display: block; font-size: 12px; color: var(--text-dim); margin-bottom: 4px; }
+
+.login-card input[type=text],
+.login-card input[type=password] {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font-size: 14px;
+}
+
+.login-card input:focus { outline: 2px solid rgba(46,125,50,.35); border-color: var(--primary); }
+
+.login-card .btn { width: 100%; padding: 11px; font-size: 15px; margin-top: 6px; }
+
+.error-box {
+    background: #fdecea;
+    color: var(--danger);
+    border: 1px solid #f5c6c2;
+    border-radius: 4px;
+    padding: 8px 12px;
+    font-size: 13px;
+    margin-bottom: 14px;
+    text-align: left;
+}
+
+.login-hint { margin-top: 18px; font-size: 12px; color: var(--text-dim); }
+
+/* ---------- Responsive ---------- */
+@media (max-width: 800px) {
+    .sidebar { display: none; }
+    .content { padding: 12px; }
+}
+
+/* ---------- Detailseite: Personenprofil ---------- */
+.profile-head {
+    display: flex;
+    gap: 20px;
+    align-items: flex-start;
+}
+
+.profile-photo {
+    width: 96px;
+    height: 96px;
+    border-radius: 8px;
+    object-fit: cover;
+    flex-shrink: 0;
+}
+
+.profile-photo.placeholder {
+    background: var(--primary);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 40px;
+    font-weight: 500;
+}
+
+.profile-info { flex: 1; min-width: 0; }
+
+table.profile-meta { border-collapse: collapse; }
+table.profile-meta th,
+table.profile-meta td {
+    text-align: left;
+    padding: 4px 16px 4px 0;
+    font-size: 14px;
+    vertical-align: top;
+}
+table.profile-meta th {
+    color: var(--text-dim);
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.tag-chip {
+    display: inline-block;
+    background: #546e7a;
+    color: #fff;
+    border-radius: 10px;
+    padding: 2px 10px;
+    font-size: 12px;
+    margin-right: 4px;
+}
+
+.family-block {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+}
+.family-block:last-child { border-bottom: none; }
+
+.note-block {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+}
+.note-block:last-child { border-bottom: none; }
+
+@media (max-width: 600px) {
+    .profile-head { flex-direction: column; }
+}
+
+/* ---------- Blog ---------- */
+.blog-teaser {
+    padding: 14px 0;
+    border-bottom: 1px solid var(--border);
+}
+.blog-teaser:last-child { border-bottom: none; }
+
+.blog-teaser .item-meta {
+    font-size: 12px;
+    color: var(--text-dim);
+    margin: 4px 0 6px;
+}
+
+.blog-teaser .excerpt {
+    font-size: 14px;
+    margin: 0;
+    color: var(--text);
+}
+
+.blog-body {
+    font-size: 15px;
+    line-height: 1.65;
+    white-space: pre-line;
+}
+
+/* ---------- Formulare (Blog-Verwaltung) ---------- */
+.form-card .field { margin-bottom: 14px; }
+.form-card .field label {
+    display: block;
+    font-size: 13px;
+    color: var(--text-dim);
+    margin-bottom: 4px;
+}
+.form-card input[type=text],
+.form-card input[type=date],
+.form-card textarea {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 9px 12px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font-size: 14px;
+    font-family: inherit;
+}
+.form-card input:focus,
+.form-card textarea:focus {
+    outline: none;
+    border-color: var(--primary);
+}
+.form-card textarea { min-height: 220px; resize: vertical; }
+
+/* ---------- Bearbeitungsformular im Detail-Design ---------- */
+table.profile-meta.form-table { width: 100%; margin-top: 8px; }
+table.profile-meta.form-table th { padding-top: 11px; width: 190px; }
+table.profile-meta.form-table td { padding: 7px 0 7px 12px; }
+table.profile-meta.form-table input[type=text],
+table.profile-meta.form-table input[type=date],
+table.profile-meta.form-table select,
+table.profile-meta.form-table textarea {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font-size: 14px;
+    font-family: inherit;
+    color: var(--text);
+    background: #fff;
+}
+table.profile-meta.form-table input:focus,
+table.profile-meta.form-table select:focus,
+table.profile-meta.form-table textarea:focus {
+    outline: none;
+    border-color: var(--primary);
+}
+table.profile-meta.form-table textarea { min-height: 140px; resize: vertical; }
+table.profile-meta.form-table .hint {
+    display: block;
+    color: var(--text-dim);
+    font-size: 12px;
+    margin-top: 3px;
+}
+.edit-float { float: right; margin-left: 12px; }
+
+.btn-danger { background: #c62828; }
+.btn-danger:hover { background: #b71c1c; }
+
+.btn-sm { padding: 5px 12px; font-size: 13px; }
+
+.page-actions {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+}
+
+/* ---------- Stammbaum (im Stil von Gramps Web) ---------- */
+.gw-scroll { overflow-x: auto; }
+
+/* Register-Leiste der Diagrammtypen (wie im Original) */
+.gw-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+.gw-tab {
+    padding: 6px 14px;
+    font-size: 13px;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: #fff;
+    color: var(--text-dim);
+    cursor: default;
+    white-space: nowrap;
+}
+.gw-tab.active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #fff;
+    font-weight: 600;
+}
+/* Aktive Register sind Verlinkung (Ansichtswechsel Ahnenkarte <-> Nachkommen) */
+a.gw-tab { text-decoration: none; cursor: pointer; }
+a.gw-tab:hover { border-color: var(--primary); color: var(--primary); }
+a.gw-tab.active:hover { color: #fff; border-color: var(--primary); }
+
+/* Kopfzeile: mittelte Person mit rundem Avatar */
+.gw-toolbar { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+.gw-avatar {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: #e0e0e0;
+    color: #616161;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 600;
+    font-size: 15px;
+    flex: none;
+    overflow: hidden;
+}
+.gw-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.gw-avatar-lg {
+    width: 46px;
+    height: 46px;
+    font-size: 18px;
+    box-shadow: 0 0 0 2px #fff, 0 1px 4px rgba(0,0,0,.25);
+}
+.gw-hname { font-weight: 700; font-size: 15px; line-height: 1.3; }
+.gw-hname a { color: var(--text); text-decoration: none; }
+.gw-hname a:hover { color: var(--primary); }
+.gw-hid { font-size: 12px; color: var(--text-dim); }
+
+/* Zurück-Navigation ("eine Stufe höher") */
+.gw-backbar { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; }
+.gw-backinfo { font-size: 12px; color: var(--text-dim); }
+
+/* Knoten: Karte + Rechtszweig (Eltern untereinander, wie im Original) */
+.gw-node { display: flex; align-items: center; }
+
+.gw-card {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: 0 1px 3px rgba(0,0,0,.10);
+    padding: 6px 12px 6px 6px;
+    min-width: 180px;
+    max-width: 250px;
+    position: relative;
+}
+.gw-cardinfo { min-width: 0; }
+.gw-name { font-weight: 600; font-size: 13px; line-height: 1.3; color: var(--text); }
+/* Karte als Ganzes verlinkt auf tree.php?id=… (Hauptperson wechseln) */
+.gw-main {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    min-width: 0;
+    text-decoration: none;
+    color: inherit;
+}
+.gw-main:hover .gw-name { color: var(--primary); }
+.gw-main .gw-name { text-decoration: underline; text-decoration-color: #b9c6d8; text-underline-offset: 2px; }
+.gw-profile {
+    flex: none;
+    margin-left: 6px;
+    padding: 4px 5px;
+    border-radius: 50%;
+    color: var(--text-dim);
+    text-decoration: none;
+    font-size: 14px;
+    line-height: 1;
+}
+.gw-profile:hover { background: #f0f0f0; color: var(--primary); }
+.gw-dates { font-size: 11px; color: var(--text-dim); line-height: 1.4; }
+.gw-chev { margin-left: auto; padding-left: 6px; color: #bdbdbd; font-size: 15px; }
+
+/* Verbindungen: Stub zur Karte, senkrechter Stamm, Äste zu den Eltern */
+.gw-branch {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-left: 36px;
+    padding-left: 20px;
+    position: relative;
+}
+.gw-branch::before {  /* Linie von der Personenkarte zum Stamm */
+    content: "";
+    position: absolute;
+    left: -36px;
+    top: 50%;
+    width: 36px;
+    border-top: 1.5px solid #cfcfcf;
+}
+.gw-branch::after {  /* senkrechter Stamm zwischen beiden Eltern */
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 22px;
+    bottom: 22px;
+    border-left: 1.5px solid #cfcfcf;
+}
+.gw-parent { position: relative; }
+.gw-parent::before {  /* kurzer Ast vom Stamm zur Eltern-Karte */
+    content: "";
+    position: absolute;
+    left: -20px;
+    top: 50%;
+    width: 20px;
+    border-top: 1.5px solid #cfcfcf;
+}
+
+.gw-unknown {
+    border-style: dashed;
+    color: var(--text-dim);
+    font-style: italic;
+    min-width: 120px;
+}
+/* Lebende Personen: roter Rahmen + roter Name (wie in der Legende) */
+.gw-living { border-color: #c62828; box-shadow: 0 0 0 1px #c62828, 0 1px 3px rgba(0,0,0,.10); }
+.gw-living .gw-name { color: #c62828; }
+.gw-living .gw-main:hover .gw-name { color: #c62828; }
+/* Hauptperson hervorheben */
+.gw-center { box-shadow: 0 0 0 2px var(--primary), 0 2px 6px rgba(0,0,0,.20); }
+
+/* Medien: kleine Vorschaubilder in Listen und Personenprofil */
+.media-thumb {
+    width: 40px;
+    height: 40px;
+    object-fit: cover;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    vertical-align: middle;
+    margin-right: 8px;
+    flex-shrink: 0;
+}
+
+/* Nachkommenbaum: Personenblock (Person + Partner untereinander),
+ * Kinder verzweigen waagerecht nach rechts (wie in Gramps Web) */
+.gw-couple {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: flex-start;
+}
+
+/* Sanduhr-Diagramm: Ahnen ueber der zentralen Person, Nachkommen darunter */
+.hg {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: max-content;
+}
+.hg-node {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+.hg-up {
+    display: flex;
+    justify-content: center;
+    gap: 32px;
+}
+.hg-parent {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+.hg-here,
+.hg-couple {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+}
+.hg-down {
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    gap: 24px;
+}
+.hg-kid {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+.hg-stem {
+    width: 2px;
+    height: 16px;
+    background: #cfcfcf;
+    margin: 3px auto;
+}
+
+/* Beziehungsdiagramm: Karten um die zentrale Person, Linien als SVG */
+.gw-rel {
+    position: relative;
+    margin: 0 auto;
+}
+.gw-relsvg {
+    position: absolute;
+    left: 0;
+    top: 0;
+}
+.gw-relsvg line { stroke-width: 2; }
+.gw-relsvg polyline { fill: none; stroke-width: 2; }
+.gw-relsvg .rel-parent { stroke: #9e9e9e; }
+.gw-relsvg .rel-spouse { stroke: #c62828; }
+.gw-relnode {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    z-index: 1;
+}
+/* Kompaktere Karten im Beziehungsdiagramm (mehr Platz, weniger Linienkreuzung) */
+.gw-rel .gw-card { min-width: 150px; max-width: 205px; }
+.gw-rel .gw-name { font-size: 12px; }
+/* Fächerdiagramm: Ahnen-Sektoren um die zentrale Person (wie Gramps Web) */
+.gw-fan { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+.gw-fan .seg { stroke: #fff; stroke-width: 2; }
+.gw-fan .seg-known { fill: #dbe7f3; cursor: pointer; }
+.gw-fan .seg-known:hover { fill: #aecfec; }
+.gw-fan .seg-unknown { fill: #ececec; }
+.gw-fan .seg-center { fill: #1976d2; cursor: pointer; }
+.gw-fan text { font-size: 11px; fill: #263238; pointer-events: none; }
+.gw-fan .fan-center { fill: #fff; }
+
+/* Zeitleiste / Lebensdauern (wie Gramps Web) */
+.tl-wrap { margin-top: 8px; }
+.tl-plot { position: relative; }
+.tl-vline { position: absolute; top: 0; bottom: 0; width: 1px; background: #eceff1; z-index: 0; pointer-events: none; }
+.tl-axis { display: flex; align-items: flex-end; border-bottom: 1px solid var(--border); padding-bottom: 3px; }
+.tl-axis .tl-name { font-size: 13px; }
+.tl-row { display: flex; align-items: center; min-height: 27px; position: relative; z-index: 1; }
+.tl-row:hover { background: #f5f9fd; }
+.tl-name { width: 220px; flex: none; font-size: 13px; padding: 2px 10px 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-sizing: border-box; }
+.tl-track { position: relative; flex: 1; height: 22px; }
+.tl-axis .tl-track { height: 18px; }
+.tl-tick { position: absolute; bottom: 0; transform: translateX(-50%); font-size: 11px; color: var(--text-dim); white-space: nowrap; }
+.tl-bar { position: absolute; top: 4px; height: 14px; border-radius: 3px; background: #1976d2; }
+.tl-bar.tl-living { background: #2e7d32; border-top-right-radius: 9px; border-bottom-right-radius: 9px; }
+.tl-bar.tl-est { opacity: .5; }
+.tl-years { position: absolute; top: 6px; font-size: 10px; color: #fff; text-align: center; white-space: nowrap; overflow: hidden; pointer-events: none; }
+.tl-none { position: absolute; top: 4px; left: 4px; font-size: 12px; color: var(--text-dim); font-style: italic; }
+.tl-chip { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; }
+.tl-chip-dead { background: #1976d2; }
+.tl-chip-living { background: #2e7d32; }
+.tl-chip-est { background: #1976d2; opacity: .5; }
+
+/* Zeitleiste: Ereignis-Marker auf der Jahresachse (wie Gramps Web) */
+.ev-axis { position: absolute; left: 0; right: 0; border-top: 1px solid var(--border); height: 30px; }
+.ev-axis .tl-tick { position: absolute; top: 5px; bottom: auto; transform: translateX(-50%); font-size: 11px; color: var(--text-dim); white-space: nowrap; }
+.ev-mark { position: absolute; transform: translateX(-50%); width: 10px; text-decoration: none; z-index: 2; }
+.ev-dot { display: block; width: 9px; height: 9px; margin: 0 auto; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.2); position: relative; z-index: 2; transition: transform .1s; }
+.ev-mark:hover .ev-dot { transform: scale(1.4); }
+.ev-stem { display: block; width: 1px; background: #cfd8dc; margin: 0 auto; position: relative; z-index: 1; }
+.ev-chip { display: inline-block; width: 11px; height: 11px; border-radius: 50%; vertical-align: -1px; }
+
+/* ---- Lesezeichen ---- */
+.bm-star { font-size:16px; line-height:1; padding:3px 9px; color:#b09a00; }
+.bm-star.bm-on { background:#fff8dc; border-color:#e0c96a; }
+ul.bm-list { list-style:none; margin:0; padding:0; }
+ul.bm-list li { padding:7px 2px; border-bottom:1px solid #eee; font-size:14px; }
+ul.bm-list li:last-child { border-bottom:none; }
+ul.bm-list li .bm-star { margin-right:8px; }
+
+/* ---- Aufgaben-Board ---- */
+.task-board { display:flex; gap:16px; align-items:flex-start; flex-wrap:wrap; }
+.task-col { flex:1 1 260px; min-width:250px; background:#f7f7f9; border:1px solid var(--border, #e0e0e0); border-radius:8px; padding:10px; }
+.task-col-head { display:flex; justify-content:space-between; align-items:center; border-top:3px solid #999; padding:6px 2px 10px; margin-bottom:8px; }
+.task-count { background:#fff; border:1px solid var(--border, #ddd); border-radius:10px; padding:0 8px; font-size:12px; color:var(--text-dim); }
+.task-card { background:#fff; border:1px solid var(--border, #e0e0e0); border-radius:6px; padding:10px; margin-bottom:8px; box-shadow:0 1px 2px rgba(0,0,0,.04); }
+.task-title { font-weight:600; font-size:14px; margin-bottom:4px; }
+.task-desc { font-size:13px; color:#444; margin-bottom:6px; }
+.task-meta { display:flex; flex-wrap:wrap; gap:6px; font-size:12px; align-items:center; margin-bottom:4px; }
+.task-actions { display:flex; justify-content:flex-end; gap:4px; }
+.task-actions form { display:inline; }
+.task-empty { color:var(--text-dim); font-size:13px; text-align:center; padding:14px 0; }
+
+/* ---- Dialog (Neue Aufgabe) ---- */
+dialog.crud-dialog { border:none; border-radius:10px; padding:20px 24px; max-width:480px; width:92%; box-shadow:0 10px 40px rgba(0,0,0,.25); }
+dialog.crud-dialog::backdrop { background:rgba(0,0,0,.35); }
+dialog.crud-dialog h3 { margin:0 0 12px; }
+dialog.crud-dialog label { font-size:13px; color:var(--text-dim); }
+dialog.crud-dialog .form-row { display:flex; gap:12px; }
+dialog.crud-dialog .form-row > span { flex:1; }
+dialog.crud-dialog input, dialog.crud-dialog select, dialog.crud-dialog textarea { padding:7px 9px; border:1px solid var(--border, #ccc); border-radius:5px; font:inherit; }
+
+/* ---- Änderungsprotokoll ---- */
+ul.chg-list { list-style:none; margin:0; padding:0; }
+ul.chg-list li.chg-day { font-size:12px; font-weight:600; color:var(--text-dim); text-transform:uppercase; letter-spacing:.4px; padding:12px 2px 4px; border-bottom:1px solid var(--border, #e0e0e0); margin-bottom:2px; }
+ul.chg-list li.chg-item { display:flex; align-items:center; gap:10px; padding:7px 2px; border-bottom:1px solid #f0f0f0; font-size:14px; }
+ul.chg-list li.chg-item:last-child { border-bottom:none; }
+.chg-zeit { color:var(--text-dim); font-size:12px; width:38px; flex-shrink:0; }
+.chg-badge { color:#fff; font-size:11px; padding:2px 8px; border-radius:10px; flex-shrink:0; }
+.chg-main { flex:1; min-width:0; }
+.chg-label { font-weight:500; }
+.chg-sub { display:block; font-size:12px; color:var(--text-dim); }
+
+/* ---- Benutzerverwaltung ---- */
+.success-box { background:#e8f5e9; border:1px solid #a5d6a7; color:#1b5e20; border-radius:6px; padding:9px 12px; font-size:14px; }
+.user-create-form input[type=text], .user-create-form select { padding:7px 9px; border:1px solid var(--border); border-radius:5px; font:inherit; width:100%; max-width:220px; }
+.user-create-form label { font-size:13px; color:var(--text-dim); }

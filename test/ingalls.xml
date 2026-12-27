@@ -1,0 +1,960 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE database PUBLIC "-//Gramps//DTD Gramps XML 1.7.1//EN"
+"http://gramps-project.org/xml/1.7.1/grampsxml.dtd">
+<database xmlns="http://gramps-project.org/xml/1.7.1/">
+  <header>
+    <created date="2024-01-10" version="5.1.6"/>
+    <researcher>
+      <resname>Gary Griffin</resname>
+      <rescity>San Jose</rescity>
+      <resstate>California</resstate>
+      <rescountry>USA</rescountry>
+      <respostal>95128</respostal>
+      <resemail>genealogy@garygriffin.net</resemail>
+    </researcher>
+  </header>
+  <name-formats>
+    <format number="-1" name="Title Common (née Familynick) Surname" fmt_str="title common (née familynick) surname" active="1"/>
+  </name-formats>
+  <events>
+    <event handle="_f81609d1c205819ae0de1a8afbb" change="1704949156" id="E0011">
+      <type>Census</type>
+      <dateval val="1880-06-01"/>
+      <place hlink="_f8160920cd0552b7754b91eec06"/>
+      <attribute type="Page No." value="1">
+        <citationref hlink="_f81609d1c344143a4231490fce2"/>
+      </attribute>
+      <attribute type="Sheet No." value="146">
+        <citationref hlink="_f81609d1c344143a4231490fce2"/>
+      </attribute>
+      <attribute type="Supervisor's Dist. No." value="15 Dak">
+        <citationref hlink="_f81609d1c344143a4231490fce2"/>
+      </attribute>
+      <attribute type="Enumeration Dist. No." value="87">
+        <citationref hlink="_f81609d1c344143a4231490fce2"/>
+      </attribute>
+      <attribute type="Minor Civil Division" value="De Smet">
+        <citationref hlink="_f81609d1c344143a4231490fce2"/>
+      </attribute>
+      <attribute type="County of" value="Kingsbury">
+        <citationref hlink="_f81609d1c344143a4231490fce2"/>
+      </attribute>
+      <attribute type="State of" value="Dakota">
+        <citationref hlink="_f81609d1c344143a4231490fce2"/>
+      </attribute>
+      <attribute type="Enumeration Date" value="7 June 1880">
+        <citationref hlink="_f81609d1c344143a4231490fce2"/>
+      </attribute>
+      <attribute type="Line No." value="28">
+        <citationref hlink="_f81609d1c344143a4231490fce2"/>
+      </attribute>
+      <attribute type="Family No." value="13">
+        <citationref hlink="_f81609d1c344143a4231490fce2"/>
+      </attribute>
+      <citationref hlink="_f81609d1c344143a4231490fce2"/>
+    </event>
+    <event handle="_f8160a8160d6ef044ac81e37b3e" change="1704949249" id="E0002">
+      <type>Birth</type>
+      <dateval val="1836-01-10"/>
+      <place hlink="_f81a46c9df2108f81093eb09d76"/>
+    </event>
+    <event handle="_f8160b37c052f485a43da23f270" change="1704949226" id="E0005">
+      <type>Birth</type>
+      <dateval val="1865" type="about"/>
+      <place hlink="_f8160b34fbe3e470165e6ac22af"/>
+    </event>
+    <event handle="_f8160b93582794c9af97c49999f" change="1704949218" id="E0006">
+      <type>Birth</type>
+      <dateval val="1867" type="about"/>
+      <place hlink="_f8160b34fbe3e470165e6ac22af"/>
+    </event>
+    <event handle="_f8160c066a11692cb633740aecf" change="1704949198" id="E0007">
+      <type>Birth</type>
+      <dateval val="1870" type="about"/>
+      <place hlink="_f8160c0006b4dcc20d57a739474"/>
+    </event>
+    <event handle="_f8160c3b1c43bd885323abc4f14" change="1704949170" id="E0010">
+      <type>Birth</type>
+      <dateval val="1877" type="about"/>
+      <place hlink="_f8160c388bb4f9d6ab70428b793"/>
+    </event>
+    <event handle="_f8160cebb3f5eee0ac207ffb55a" change="1704949242" id="E0003">
+      <type>Birth</type>
+      <dateval val="1839-12-12"/>
+      <place hlink="_f8160b34fbe3e470165e6ac22af"/>
+    </event>
+    <event handle="_f816d653cb042b5e0603cf44c25" change="1704948989" id="E0017">
+      <type>Occupation</type>
+      <dateval val="2015-06" type="after"/>
+      <description>Chief Historian, US Census Bureau</description>
+    </event>
+    <event handle="_f816d653cbaf9339f0a70771cf" change="1704949018" id="E0016">
+      <type>Degree</type>
+      <dateval val="2013"/>
+      <description>Ph.D. History, University of Leeds</description>
+    </event>
+    <event handle="_f816d653cbc393c93ba3da5d30e" change="1704948975" id="E0018">
+      <type>Education</type>
+      <datespan start="2021-02-25" stop="2021-03-23"/>
+      <description>Webinar prep: Finding Your Roots - Beyond the Names  2pm ET Thurs 25 Feb 2021</description>
+    </event>
+    <event handle="_f816d653cbf77840dafd5e74702" change="1704949037" id="E0015">
+      <type>Degree</type>
+      <description>M.S., Education, Long Island University, Brooklyn, New York, USA</description>
+    </event>
+    <event handle="_f818e1b51811669681eea33e53a" change="1704949130" id="E0013">
+      <type>Death</type>
+      <dateval val="1902"/>
+      <place hlink="_f8160920cd0552b7754b91eec06"/>
+    </event>
+    <event handle="_f818e881cba71d83a7612391f9" change="1704949189" id="E0008">
+      <type>Birth</type>
+      <dateval val="1875"/>
+      <place hlink="_f81a43d14fd343db9c4577be467"/>
+    </event>
+    <event handle="_f818e9450183110fbff9ff0557" change="1704949181" id="E0009">
+      <type>Death</type>
+      <dateval val="1876"/>
+      <place hlink="_f81a44d5d73181c2d032d3acb7c"/>
+    </event>
+    <event handle="_f81949634cd20af522ea51d324f" change="1704949143" id="E0012">
+      <type>Census</type>
+      <dateval val="1890-06"/>
+    </event>
+    <event handle="_f81a476560536ecf82433daf104" change="1704949098" id="E0014">
+      <type>Death</type>
+      <dateval val="1924"/>
+      <place hlink="_f8160920cd0552b7754b91eec06"/>
+    </event>
+    <event handle="_f81a47f2e6722bdee6cd9ee937f" change="1704950542" id="E0004">
+      <type>Marriage</type>
+      <dateval val="1860-02"/>
+      <place hlink="_f81a5b68c58591f0f513fb5016"/>
+    </event>
+  </events>
+  <people>
+    <person handle="_f815fd2524b2f84b4d3fc38a0b2" change="1704948920" id="I0001">
+      <gender>M</gender>
+      <name type="Birth Name">
+        <first>Charles Phillip</first>
+        <surname derivation="Patrilineal">Ingalls</surname>
+      </name>
+      <eventref hlink="_f8160a8160d6ef044ac81e37b3e" role="Primary"/>
+      <eventref hlink="_f81609d1c205819ae0de1a8afbb" role="Primary">
+        <attribute priv="1" type="Order" value="1">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Name" value="Ingalls, Charles P">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Color" value="W">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Sex" value="M">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Age" value="44">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Married" value="x">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Occupation" value="Farmer">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Place of birth" value="New York">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Place of birth of father" value="Ver">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Place of birth of mother" value="NY">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Relationship to head" value="Self">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+      </eventref>
+      <eventref hlink="_f818e1b51811669681eea33e53a" role="Primary"/>
+      <url  href="https://www.familysearch.org/tree/person/details/LCFC-7LQ" type="FamilySearch profile" description="Charles Phillip Ingalls 1836 – 1902 • LCFC-7LQ"/>
+      <url  href="https://www.findagrave.com/memorial/3950/charles-phillip-ingalls" type="FindAGrave" description="Charles Phillip Ingalls (De Smet Cemetery)"/>
+      <parentin hlink="_f815fe0be7f574e31f4cab52c8e"/>
+    </person>
+    <person handle="_f815fe13add47942327d6a43c5d" change="1704950083" id="I0002">
+      <gender>F</gender>
+      <name type="Married Name" display="-1">
+        <first>Caroline Lake</first>
+        <surname derivation="Taken">Ingalls</surname>
+        <title>Mrs.</title>
+        <familynick>Quiner</familynick>
+        <dateval val="1860-02" type="after"/>
+      </name>
+      <name alt="1" type="Birth Name">
+        <first>Caroline Lake</first>
+        <surname derivation="Patrilineal">Quiner</surname>
+        <dateval val="1860-02" type="before"/>
+      </name>
+      <eventref hlink="_f8160cebb3f5eee0ac207ffb55a" role="Primary"/>
+      <eventref hlink="_f81609d1c205819ae0de1a8afbb" role="Primary">
+        <attribute priv="1" type="Order" value="2">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Name" value="Quiner, Caroline L">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Color" value="W">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Sex" value="F">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Age" value="40">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Relationship to head" value="Wife">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Married" value="x">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Occupation" value="Keeping House">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Place of birth" value="Wisconsin">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Place of birth of father" value="Mass">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Place of birth of mother" value="Mass">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+      </eventref>
+      <eventref hlink="_f81a476560536ecf82433daf104" role="Primary"/>
+      <url  href="https://www.findagrave.com/memorial/3951/caroline-lake-ingalls" type="FindAGrave" description="Caroline Lake (Quiner) Ingalls 1839–1924"/>
+      <parentin hlink="_f815fe0be7f574e31f4cab52c8e"/>
+    </person>
+    <person handle="_f815fe36221716b03c6432a42b4" change="1704949645" id="I0003">
+      <gender>F</gender>
+      <name type="Birth Name">
+        <first>Mary Amelia</first>
+        <surname derivation="Patrilineal">Ingalls</surname>
+      </name>
+      <eventref hlink="_f8160b37c052f485a43da23f270" role="Primary"/>
+      <eventref hlink="_f81609d1c205819ae0de1a8afbb" role="Primary">
+        <attribute priv="1" type="Order" value="3">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Name" value="Ingalls, Mary A">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Color" value="W">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Sex" value="F">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Age" value="15">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Relationship to head" value="Daughter">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Single" value="x">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Occupation" value="Help in Keeping House">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Blind" value="x">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Place of birth" value="Wisconsin">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Place of birth of father" value="NY">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Place of birth of mother" value="Wis">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+      </eventref>
+      <childof hlink="_f815fe0be7f574e31f4cab52c8e"/>
+    </person>
+    <person handle="_f815fe635824f59ce499c896178" change="1704949645" id="I0004">
+      <gender>F</gender>
+      <name type="Married Name" display="-1">
+        <first>Laura Elizabeth</first>
+        <surname derivation="Taken">Wilder</surname>
+        <title>Mrs.</title>
+        <familynick>Ingalls</familynick>
+        <group>Ingalls</group>
+      </name>
+      <name alt="1" type="Birth Name">
+        <first>Laura Elizabeth</first>
+        <surname derivation="Patrilineal">Ingalls</surname>
+      </name>
+      <eventref hlink="_f8160b93582794c9af97c49999f" role="Primary"/>
+      <eventref hlink="_f81609d1c205819ae0de1a8afbb" role="Primary">
+        <attribute priv="1" type="Order" value="4">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Name" value="Ingalls, Laura E">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Color" value="W">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Sex" value="F">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Age" value="13">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Relationship to head" value="Daughter">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Single" value="x">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Occupation" value="Help in Keeping House">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Place of birth" value="Wisconsin">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Place of birth of father" value="NY">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Place of birth of mother" value="Wis">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+      </eventref>
+      <childof hlink="_f815fe0be7f574e31f4cab52c8e"/>
+    </person>
+    <person handle="_f815fe98af2c334c3777c5c966" change="1704949645" id="I0005">
+      <gender>F</gender>
+      <name type="Birth Name" display="-1">
+        <first>Caroline Celestia</first>
+        <surname derivation="Taken">Swanzey</surname>
+        <title>Mrs.</title>
+        <nick>Carrie</nick>
+        <familynick>Ingalls</familynick>
+        <group>Ingalls</group>
+      </name>
+      <name alt="1" type="Birth Name">
+        <first>Caroline Celestia</first>
+        <surname derivation="Patrilineal">Ingalls</surname>
+        <nick>Carrie</nick>
+      </name>
+      <eventref hlink="_f8160c066a11692cb633740aecf" role="Primary"/>
+      <eventref hlink="_f81609d1c205819ae0de1a8afbb" role="Primary">
+        <attribute priv="1" type="Order" value="5">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Name" value="Ingalls, Caroline C">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Color" value="W">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Sex" value="F">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Age" value="9">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Relationship to head" value="Daughter">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Single" value="x">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Attended school within the census year" value="x">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Place of birth" value="Kansas">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Place of birth of father" value="NY">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Place of birth of mother" value="Wis">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+      </eventref>
+      <childof hlink="_f815fe0be7f574e31f4cab52c8e"/>
+    </person>
+    <person handle="_f815feb447f5284630b2112889a" change="1704949645" id="I0007">
+      <gender>F</gender>
+      <name type="Married Name" display="-1">
+        <first>Grace Pearl</first>
+        <surname derivation="Taken">Dow</surname>
+        <title>Mrs.</title>
+        <familynick>Ingalls</familynick>
+        <group>Ingalls</group>
+      </name>
+      <name alt="1" type="Birth Name">
+        <first>Grace Pearl</first>
+        <surname derivation="Patrilineal">Ingalls</surname>
+      </name>
+      <eventref hlink="_f8160c3b1c43bd885323abc4f14" role="Primary"/>
+      <eventref hlink="_f81609d1c205819ae0de1a8afbb" role="Primary">
+        <attribute priv="1" type="Order" value="6">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Name" value="Ingalls, Grace L">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Color" value="W">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Sex" value="F">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Age" value="3">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Relationship to head" value="Daughter">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Single" value="x">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Place of birth" value="Iowa">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Place of birth of father" value="NY">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+        <attribute type="Place of birth of mother" value="Wis">
+          <citationref hlink="_f81609d1c344143a4231490fce2"/>
+        </attribute>
+      </eventref>
+      <childof hlink="_f815fe0be7f574e31f4cab52c8e"/>
+    </person>
+    <person handle="_f816d653cc1531d970d40c8b1e1" change="1704948895" id="I0008">
+      <gender>F</gender>
+      <name type="Birth Name">
+        <first>Sharon</first>
+        <surname>Tosi</surname>
+        <surname prim="0">Lacey</surname>
+        <title>Dr.</title>
+      </name>
+      <eventref hlink="_f816d653cbf77840dafd5e74702" role="Primary"/>
+      <eventref hlink="_f816d653cbaf9339f0a70771cf" role="Primary"/>
+      <eventref hlink="_f816d653cb042b5e0603cf44c25" role="Primary"/>
+      <eventref hlink="_f816d653cbc393c93ba3da5d30e" role="Primary"/>
+      <address>
+        <dateval val="2021-02-25"/>
+        <country>USA</country>
+        <phone>301-763-9573</phone>
+      </address>
+      <url  href="https://www.census.gov/library/video/2021/finding-your-roots-beyond-the-name.html" type="Presentation" description="Video : Finding Your Roots - Beyond the Name  March 23, 2021"/>
+      <url  href="https://www2.census.gov/about/training-workshops/2021/2021-02-25-history-transcript.pdf" type="Presentation" description="PDF : Finding Your Roots - Beyond the Names, February 25, 2021"/>
+      <url  href="https://www.census.gov/newsroom/bios/sharon-tosi-lacey.html" type="Web Home" description="Census.gov /Newsroom /Sharon Tosi Lacey"/>
+      <url  href="sharon.a.tosi.lacey@census.gov" type="E-mail" description="work 2021"/>
+    </person>
+    <person handle="_f818e7e0685a21a2db82c19cb4" change="1704949645" id="I0006">
+      <gender>M</gender>
+      <name type="Birth Name">
+        <first>Charles Frederick</first>
+        <surname derivation="Patrilineal">Ingalls</surname>
+      </name>
+      <eventref hlink="_f818e881cba71d83a7612391f9" role="Primary"/>
+      <eventref hlink="_f818e9450183110fbff9ff0557" role="Primary"/>
+      <childof hlink="_f815fe0be7f574e31f4cab52c8e"/>
+    </person>
+  </people>
+  <families>
+    <family handle="_f815fe0be7f574e31f4cab52c8e" change="1704949645" id="F0001">
+      <rel type="Married"/>
+      <father hlink="_f815fd2524b2f84b4d3fc38a0b2"/>
+      <mother hlink="_f815fe13add47942327d6a43c5d"/>
+      <eventref hlink="_f81a47f2e6722bdee6cd9ee937f" role="Family"/>
+      <childref hlink="_f815fe36221716b03c6432a42b4"/>
+      <childref hlink="_f815fe635824f59ce499c896178"/>
+      <childref hlink="_f815fe98af2c334c3777c5c966"/>
+      <childref hlink="_f818e7e0685a21a2db82c19cb4"/>
+      <childref hlink="_f815feb447f5284630b2112889a"/>
+    </family>
+  </families>
+  <citations>
+    <citation handle="_f81609d1c344143a4231490fce2" change="1704949610" id="C0000">
+      <dateval val="1880-06-01"/>
+      <page>https://www.familysearch.org/ark:/61903/3:1:33SQ-GYB4-9W5K?view=index&amp;personArk=%2Fark%3A%2F61903%2F1%3A1%3AMCV7-ZZB</page>
+      <confidence>1</confidence>
+      <objref hlink="_f816036d7d73a44e043164df83f"/>
+      <sourceref hlink="_f815ff3da34d9c51ae85341ccb"/>
+    </citation>
+    <citation handle="_f816bb65a746b59e8ca996147b2" change="1704853231" id="C0001">
+      <page>GeoNames ID: 5227241</page>
+      <confidence>2</confidence>
+      <sourceref hlink="_f816bb6556b78da6f7ebc90e25e"/>
+    </citation>
+    <citation handle="_f816bbc56ed34c2d910f1bdf6c0" change="1704853270" id="C0002">
+      <page>GeoNames ID: 5228997</page>
+      <confidence>2</confidence>
+      <sourceref hlink="_f816bb6556b78da6f7ebc90e25e"/>
+    </citation>
+    <citation handle="_f816bc064854e07a8de476c733e" change="1704853296" id="C0003">
+      <page>GeoNames ID: 5769223</page>
+      <confidence>2</confidence>
+      <sourceref hlink="_f816bb6556b78da6f7ebc90e25e"/>
+    </citation>
+    <citation handle="_f816bc3f74065067316061cfb2e" change="1704853320" id="C0004">
+      <page>GeoNames ID: 6252001</page>
+      <confidence>2</confidence>
+      <sourceref hlink="_f816bb6556b78da6f7ebc90e25e"/>
+    </citation>
+    <citation handle="_f816bc6d3a057155d4982761031" change="1704853339" id="C0005">
+      <page>GeoNames ID: 5279468</page>
+      <confidence>2</confidence>
+      <sourceref hlink="_f816bb6556b78da6f7ebc90e25e"/>
+    </citation>
+    <citation handle="_f816bcb15e14fdeb52d9639078e" change="1704853366" id="C0006">
+      <page>GeoNames ID: 5128638</page>
+      <confidence>2</confidence>
+      <sourceref hlink="_f816bb6556b78da6f7ebc90e25e"/>
+    </citation>
+    <citation handle="_f816bcd300c7714c76e05bb9b62" change="1704853380" id="C0007">
+      <page>GeoNames ID: 5279468</page>
+      <confidence>2</confidence>
+      <sourceref hlink="_f816bb6556b78da6f7ebc90e25e"/>
+    </citation>
+    <citation handle="_f816bcfcebc49302397acdf90b5" change="1704853397" id="C0008">
+      <page>GeoNames ID: 4273857</page>
+      <confidence>2</confidence>
+      <sourceref hlink="_f816bb6556b78da6f7ebc90e25e"/>
+    </citation>
+    <citation handle="_f816bd1f1c25931aa7f2e075e1f" change="1704853411" id="C0009">
+      <page>GeoNames ID: 4862182</page>
+      <confidence>2</confidence>
+      <sourceref hlink="_f816bb6556b78da6f7ebc90e25e"/>
+    </citation>
+    <citation handle="_f8194acdeb5d3b5a495cb08b5c" change="1704949596" id="C0010">
+      <dateval val="1890-06"/>
+      <confidence>1</confidence>
+      <sourceref hlink="_f8194a1db603bac259c0bae5523"/>
+    </citation>
+    <citation handle="_f81a444107f55fd5590ad7916da" change="1704948112" id="C0011">
+      <page>GeoNames ID: 5051769</page>
+      <confidence>2</confidence>
+      <sourceref hlink="_f816bb6556b78da6f7ebc90e25e"/>
+    </citation>
+    <citation handle="_f81a44650a95fe490bfddec741b" change="1704948126" id="C0012">
+      <page>GeoNames ID: 5042847</page>
+      <confidence>2</confidence>
+      <sourceref hlink="_f816bb6556b78da6f7ebc90e25e"/>
+    </citation>
+    <citation handle="_f81a447b1ee36d4b583eaeda5f8" change="1704948135" id="C0013">
+      <page>GeoNames ID: 5037779</page>
+      <confidence>2</confidence>
+      <sourceref hlink="_f816bb6556b78da6f7ebc90e25e"/>
+    </citation>
+    <citation handle="_f81a450c6ac749cea921a77398d" change="1704948195" id="C0014">
+      <page>GeoNames ID: 5053797</page>
+      <confidence>2</confidence>
+      <sourceref hlink="_f816bb6556b78da6f7ebc90e25e"/>
+    </citation>
+    <citation handle="_f81a451b26559bc070dc90a577c" change="1704948201" id="C0015">
+      <page>GeoNames ID: 5051601</page>
+      <confidence>2</confidence>
+      <sourceref hlink="_f816bb6556b78da6f7ebc90e25e"/>
+    </citation>
+    <citation handle="_f81a4894f961a2f5b4c6137d2a2" change="1704948566" id="C0016">
+      <page>GeoNames ID: 5114337</page>
+      <confidence>2</confidence>
+      <sourceref hlink="_f816bb6556b78da6f7ebc90e25e"/>
+    </citation>
+    <citation handle="_f81a48a035a7371b1be81550cce" change="1704948570" id="C0017">
+      <page>GeoNames ID: 5106997</page>
+      <confidence>2</confidence>
+      <sourceref hlink="_f816bb6556b78da6f7ebc90e25e"/>
+    </citation>
+    <citation handle="_f81a5ba86ce2a3181a864e9d551" change="1704950566" id="C0018">
+      <page>GeoNames ID: 5249277</page>
+      <confidence>2</confidence>
+      <sourceref hlink="_f816bb6556b78da6f7ebc90e25e"/>
+    </citation>
+    <citation handle="_f81a5bb771739f5adca832f9073" change="1704950572" id="C0019">
+      <page>GeoNames ID: 5257788</page>
+      <confidence>2</confidence>
+      <sourceref hlink="_f816bb6556b78da6f7ebc90e25e"/>
+    </citation>
+  </citations>
+  <sources>
+    <source handle="_f815ff3da34d9c51ae85341ccb" change="1704913214" id="S0000">
+      <stitle>1880 US Census</stitle>
+      <sauthor>Bureau of the Census</sauthor>
+      <spubinfo>Washington, D. C., USA</spubinfo>
+      <sabbrev>US1880</sabbrev>
+      <srcattribute type="Form" value="US1880"/>
+      <reporef hlink="_f815ffe4a2932d68a84d137fb16" medium="Book"/>
+      <reporef hlink="_f816b1b31b35368e5f76d6c2097" callno="https://www.familysearch.org/records/images/search-results?imageGroupNumbers=005157322" medium="Electronic"/>
+    </source>
+    <source handle="_f816bb6556b78da6f7ebc90e25e" change="1704919503" id="S0001">
+      <stitle>GeoNames</stitle>
+      <sauthor>Marc Wick</sauthor>
+      <spubinfo>www.geonames.org</spubinfo>
+      <srcattribute type="Form" value="GeoName"/>
+      <reporef hlink="_f816bb6556639e60f116e89db7f" medium="Electronic"/>
+    </source>
+    <source handle="_f818dd23b16466370a88b4cf30" change="1704913202" id="S0002">
+      <stitle>1870 US Census</stitle>
+      <sauthor>Bureau of the Census</sauthor>
+      <spubinfo>Washington, D. C., USA</spubinfo>
+      <sabbrev>US1870</sabbrev>
+      <srcattribute type="Form" value="US1870"/>
+    </source>
+    <source handle="_f818dd3e9182d3127fe908bf796" change="1704913209" id="S0003">
+      <stitle>1860 US Census</stitle>
+      <sauthor>Bureau of the Census</sauthor>
+      <spubinfo>Washington, D. C., USA</spubinfo>
+      <sabbrev>US1860</sabbrev>
+      <srcattribute type="Form" value="US1860"/>
+    </source>
+    <source handle="_f818df8069c448bb16e2751b644" change="1704913196" id="S0004">
+      <stitle>1950 US Census</stitle>
+      <sauthor>Bureau of the Census</sauthor>
+      <spubinfo>Washington, D. C., USA</spubinfo>
+      <sabbrev>US1950</sabbrev>
+      <srcattribute type="Form" value="US1950"/>
+    </source>
+    <source handle="_f818e11a77b3a3ec40783beabd8" change="1704913257" id="S0005">
+      <stitle>1841 England and Wales Census</stitle>
+      <sauthor>Census Returns of England and Wales</sauthor>
+      <spubinfo>Kew, Surrey, England</spubinfo>
+      <sabbrev>UK1841</sabbrev>
+      <srcattribute type="Form" value="UK1841"/>
+    </source>
+    <source handle="_f8193cd98cb714af442260b9b91" change="1704920492" id="S0006">
+      <stitle>1790 US Census</stitle>
+      <sauthor>Bureau of the Census</sauthor>
+      <spubinfo>USA</spubinfo>
+      <srcattribute type="Form" value="US1790"/>
+    </source>
+    <source handle="_f8194a1db603bac259c0bae5523" change="1704921883" id="S0007">
+      <stitle>1890 US Census</stitle>
+      <sauthor>Bureau of the Census</sauthor>
+      <spubinfo>Washington, D. C., USA</spubinfo>
+      <sabbrev>US1890</sabbrev>
+      <srcattribute type="Form" value="US1890"/>
+    </source>
+  </sources>
+  <places>
+    <placeobj handle="_f816085a92510f8889fee3b6ab" change="1704854450" id="GEO5769223" type="State">
+      <pname value="South Dakota" lang="en">
+        <dateval val="1889-11-02" type="after"/>
+      </pname>
+      <pname value="South Dakota" lang="en">
+        <dateval val="1889-11-02" type="after"/>
+      </pname>
+      <pname value="Dakota territory">
+        <datespan start="1861-03-02" stop="1889-11-02"/>
+      </pname>
+      <pname value="Coyote State" lang="en"/>
+      <pname value="SD" lang="abbr"/>
+      <pname value="State of South Dakota" lang="en"/>
+      <pname value="Dakȟóta itókaga" lang="dak"/>
+      <coord long="-100.25069" lat="44.50026"/>
+      <placeref hlink="_f816bc05f8935fb1bae41b28afc"/>
+  <url  href="http://id.loc.gov/authorities/names/n79007333" type="Web Home" description="http://id.loc.gov/authorities/names/n79007333"/>
+  <url  href="https://en.wikipedia.org/wiki/South_Dakota" type="Web Home" description="https://en.wikipedia.org/wiki/South_Dakota"/>
+      <citationref hlink="_f816bc064854e07a8de476c733e"/>
+    </placeobj>
+    <placeobj handle="_f816086b0977acc119e8b7f1961" change="1704854440" id="GEO5228997" type="County">
+      <pname value="Kingsbury County"/>
+      <pname value="Kingsbury" lang="en"/>
+      <coord long="-97.49148" lat="44.36959"/>
+      <placeref hlink="_f816085a92510f8889fee3b6ab">
+        <dateval val="1889-11-02" type="after"/>
+      </placeref>
+  <url  href="https://en.wikipedia.org/wiki/Kingsbury_County%2C_South_Dakota" type="Web Home" description="https://en.wikipedia.org/wiki/Kingsbury_County%2C_South_Dakota"/>
+      <citationref hlink="_f816bbc56ed34c2d910f1bdf6c0"/>
+    </placeobj>
+    <placeobj handle="_f8160920cd0552b7754b91eec06" change="1704854451" id="GEO5227241" type="Town">
+      <pname value="De Smet"/>
+      <coord long="-97.52698" lat="44.37698"/>
+      <placeref hlink="_f816086b0977acc119e8b7f1961">
+        <dateval val="1889-11-02" type="after"/>
+      </placeref>
+      <placeref hlink="_f816085a92510f8889fee3b6ab">
+        <dateval val="1889-11-02" type="before"/>
+      </placeref>
+      <citationref hlink="_f816bb65a746b59e8ca996147b2"/>
+    </placeobj>
+    <placeobj handle="_f8160a7dad344b611ef7335e8aa" change="1704854171" id="GEO5128638" type="State">
+      <pname value="New York" lang="en">
+        <dateval val="1674" type="after"/>
+      </pname>
+      <pname value="New York" lang="en">
+        <dateval val="1674" type="after"/>
+      </pname>
+      <pname value="Neu Jorck" lang="nl">
+        <datespan start="1664-09-09" stop="1674"/>
+      </pname>
+      <pname value="Empire State" lang="en"/>
+      <pname value="New Nederlandt" lang="nl"/>
+      <pname value="New Netherland" lang="en">
+        <dateval val="1674" type="before"/>
+      </pname>
+      <pname value="NY" lang="abbr"/>
+      <pname value="State of New York" lang="en"/>
+      <coord long="-75.4999" lat="43.00035"/>
+      <placeref hlink="_f816bc05f8935fb1bae41b28afc"/>
+  <url  href="https://en.wikipedia.org/wiki/New_York_(state)" type="Web Home" description="https://en.wikipedia.org/wiki/New_York_(state)"/>
+  <url  href="https://uk.wikipedia.org/wiki/%D0%9D%D1%8C%D1%8E-%D0%99%D0%BE%D1%80%D0%BA_(%D1%88%D1%82%D0%B0%D1%82)" type="Web Home" description="https://uk.wikipedia.org/wiki/%D0%9D%D1%8C%D1%8E-%D0%99%D0%BE%D1%80%D0%BA_(%D1%88%D1%82%D0%B0%D1%82)"/>
+      <citationref hlink="_f816bcb15e14fdeb52d9639078e"/>
+    </placeobj>
+    <placeobj handle="_f8160b34fbe3e470165e6ac22af" change="1704853380" id="GEO5279468" type="State">
+      <pname value="Wisconsin" lang="en"/>
+      <pname value="Badger State" lang="en"/>
+      <pname value="State of Wisconsin" lang="en"/>
+      <pname value="WI" lang="abbr"/>
+      <coord long="-90.00041" lat="44.50024"/>
+      <placeref hlink="_f816bc05f8935fb1bae41b28afc"/>
+  <url  href="http://id.loc.gov/authorities/names/n79022855" type="Web Home" description="http://id.loc.gov/authorities/names/n79022855"/>
+  <url  href="https://en.wikipedia.org/wiki/Wisconsin" type="Web Home" description="https://en.wikipedia.org/wiki/Wisconsin"/>
+  <url  href="http://id.loc.gov/authorities/names/n79022855" type="Web Home" description="http://id.loc.gov/authorities/names/n79022855"/>
+  <url  href="https://en.wikipedia.org/wiki/Wisconsin" type="Web Home" description="https://en.wikipedia.org/wiki/Wisconsin"/>
+      <citationref hlink="_f816bc6d3a057155d4982761031"/>
+      <citationref hlink="_f816bcd300c7714c76e05bb9b62"/>
+    </placeobj>
+    <placeobj handle="_f8160c0006b4dcc20d57a739474" change="1704863070" id="GEO4273857" type="State">
+      <pname value="Kansas" lang="en">
+        <dateval val="1861-01-29" type="after"/>
+      </pname>
+      <pname value="Territory of Kansas" lang="en">
+        <datespan start="1854-05-30" stop="1861-01-29"/>
+      </pname>
+      <pname value="KS" lang="abbr"/>
+      <pname value="State of Kansas" lang="en"/>
+      <pname value="Sunflower State" lang="en"/>
+      <coord long="-98.50063" lat="38.50029"/>
+      <placeref hlink="_f816bc05f8935fb1bae41b28afc"/>
+  <url  href="http://id.loc.gov/authorities/names/n79007369" type="Web Home" description="http://id.loc.gov/authorities/names/n79007369"/>
+  <url  href="https://en.wikipedia.org/wiki/Kansas" type="Web Home" description="https://en.wikipedia.org/wiki/Kansas"/>
+      <citationref hlink="_f816bcfcebc49302397acdf90b5"/>
+    </placeobj>
+    <placeobj handle="_f8160c388bb4f9d6ab70428b793" change="1704853411" id="GEO4862182" type="State">
+      <pname value="Iowa" lang="en"/>
+      <pname value="Hawkeye State" lang="en"/>
+      <pname value="IA" lang="abbr"/>
+      <pname value="State of Iowa" lang="en"/>
+      <coord long="-93.50049" lat="42.00027"/>
+      <placeref hlink="_f816bc05f8935fb1bae41b28afc"/>
+  <url  href="http://id.loc.gov/authorities/names/n79081387" type="Web Home" description="http://id.loc.gov/authorities/names/n79081387"/>
+  <url  href="https://en.wikipedia.org/wiki/Iowa" type="Web Home" description="https://en.wikipedia.org/wiki/Iowa"/>
+      <citationref hlink="_f816bd1f1c25931aa7f2e075e1f"/>
+    </placeobj>
+    <placeobj handle="_f816bc05f8935fb1bae41b28afc" change="1704951152" id="GEO6252001" type="Country">
+      <ptitle>United States</ptitle>
+      <pname value="USA" lang="en"/>
+      <pname value="USA" lang="abbr"/>
+      <pname value="United States of America" lang="en"/>
+      <pname value="United States" lang="en"/>
+      <pname value="U.S." lang="abbr"/>
+      <pname value="U.S.A." lang="abbr"/>
+      <coord long="-98.5" lat="39.76"/>
+  <url  href="http://id.loc.gov/authorities/names/n78095330" type="Web Home" description="http://id.loc.gov/authorities/names/n78095330"/>
+  <url  href="https://de.wikipedia.org/wiki/Vereinigte_Staaten" type="Web Home" description="https://de.wikipedia.org/wiki/Vereinigte_Staaten"/>
+  <url  href="https://en.wikipedia.org/wiki/United_States" type="Web Home" description="https://en.wikipedia.org/wiki/United_States"/>
+  <url  href="https://it.wikipedia.org/wiki/Stati_Uniti_d%27America" type="Web Home" description="https://it.wikipedia.org/wiki/Stati_Uniti_d%27America"/>
+  <url  href="https://no.wikipedia.org/wiki/USA" type="Web Home" description="https://no.wikipedia.org/wiki/USA"/>
+  <url  href="https://ru.wikipedia.org/wiki/%D0%A1%D0%BE%D0%B5%D0%B4%D0%B8%D0%BD%D1%91%D0%BD%D0%BD%D1%8B%D0%B5_%D0%A8%D1%82%D0%B0%D1%82%D1%8B_%D0%90%D0%BC%D0%B5%D1%80%D0%B8%D0%BA%D0%B8" type="Web Home" description="https://ru.wikipedia.org/wiki/%D0%A1%D0%BE%D0%B5%D0%B4%D0%B8%D0%BD%D1%91%D0%BD%D0%BD%D1%8B%D0%B5_%D0%A8%D1%82%D0%B0%D1%82%D1%8B_%D0%90%D0%BC%D0%B5%D1%80%D0%B8%D0%BA%D0%B8"/>
+  <url  href="https://tr.wikipedia.org/wiki/Amerika_Birle%C5%9Fik_Devletleri" type="Web Home" description="https://tr.wikipedia.org/wiki/Amerika_Birle%C5%9Fik_Devletleri"/>
+  <url  href="http://www.usa.gov/" type="Web Home" description="http://www.usa.gov/"/>
+  <url  href="http://www.whitehouse.gov/" type="Web Home" description="http://www.whitehouse.gov/"/>
+      <citationref hlink="_f816bc3f74065067316061cfb2e"/>
+    </placeobj>
+    <placeobj handle="_f81a43d14fd343db9c4577be467" change="1704948152" id="GEO5051769" type="City">
+      <pname value="Walnut Grove"/>
+      <coord long="-95.46861" lat="44.22556"/>
+      <placeref hlink="_f81a4440cd8187ccc94bc4a61d2"/>
+      <citationref hlink="_f81a444107f55fd5590ad7916da"/>
+    </placeobj>
+    <placeobj handle="_f81a4440cd8187ccc94bc4a61d2" change="1704948127" id="GEO5042847" type="County">
+      <ptitle>Redwood, Minnesota, United States</ptitle>
+      <pname value="Redwood County"/>
+      <coord long="-95.25383" lat="44.40366"/>
+      <placeref hlink="_f81a4464cec3f9bf51f5a1cf4f8"/>
+  <url  href="https://en.wikipedia.org/wiki/Redwood_County%2C_Minnesota" type="Web Home" description="https://en.wikipedia.org/wiki/Redwood_County%2C_Minnesota"/>
+      <citationref hlink="_f81a44650a95fe490bfddec741b"/>
+    </placeobj>
+    <placeobj handle="_f81a4464cec3f9bf51f5a1cf4f8" change="1704948136" id="GEO5037779" type="State">
+      <ptitle>Minnesota, United States</ptitle>
+      <pname value="Minnesota" lang="en"/>
+      <pname value="MN" lang="abbr"/>
+      <coord long="-94.25055" lat="46.25024"/>
+      <placeref hlink="_f816bc05f8935fb1bae41b28afc"/>
+  <url  href="http://id.loc.gov/authorities/names/n79021675" type="Web Home" description="http://id.loc.gov/authorities/names/n79021675"/>
+  <url  href="https://en.wikipedia.org/wiki/Minnesota" type="Web Home" description="https://en.wikipedia.org/wiki/Minnesota"/>
+      <citationref hlink="_f81a447b1ee36d4b583eaeda5f8"/>
+    </placeobj>
+    <placeobj handle="_f81a44d5d73181c2d032d3acb7c" change="1704948214" id="GEO5053797" type="City">
+      <pname value="Zumbro Falls"/>
+      <coord long="-92.42639" lat="44.28694"/>
+      <placeref hlink="_f81a450c1b6705b3ab864924c73"/>
+      <citationref hlink="_f81a450c6ac749cea921a77398d"/>
+    </placeobj>
+    <placeobj handle="_f81a450c1b6705b3ab864924c73" change="1704948201" id="GEO5051601" type="County">
+      <ptitle>Wabasha, Minnesota, United States</ptitle>
+      <pname value="Wabasha County"/>
+      <pname value="Wabasha" lang="en"/>
+      <coord long="-92.23027" lat="44.28428"/>
+      <placeref hlink="_f81a4464cec3f9bf51f5a1cf4f8"/>
+  <url  href="https://en.wikipedia.org/wiki/Wabasha_County%2C_Minnesota" type="Web Home" description="https://en.wikipedia.org/wiki/Wabasha_County%2C_Minnesota"/>
+      <citationref hlink="_f81a451b26559bc070dc90a577c"/>
+    </placeobj>
+    <placeobj handle="_f81a46c9df2108f81093eb09d76" change="1704948702" id="GEO5114337" type="Town">
+      <pname value="Cuba" lang="en">
+        <dateval val="1822" type="after"/>
+      </pname>
+      <pname value="Oil Creek">
+        <dateval val="1822" type="before"/>
+      </pname>
+      <coord long="-78.33251953125" lat="42.19596862792969"/>
+      <placeref hlink="_f81a4894bf5543d838b7bf0c222"/>
+      <citationref hlink="_f81a4894f961a2f5b4c6137d2a2"/>
+    </placeobj>
+    <placeobj handle="_f81a4894bf5543d838b7bf0c222" change="1704948570" id="GEO5106997" type="County">
+      <ptitle>Allegany, New York, United States</ptitle>
+      <pname value="Allegany County"/>
+      <pname value="Allegany" lang="en"/>
+      <coord long="-78.02756" lat="42.25739"/>
+      <placeref hlink="_f8160a7dad344b611ef7335e8aa"/>
+  <url  href="https://en.wikipedia.org/wiki/Allegany_County%2C_New_York" type="Web Home" description="https://en.wikipedia.org/wiki/Allegany_County%2C_New_York"/>
+      <citationref hlink="_f81a48a035a7371b1be81550cce"/>
+    </placeobj>
+    <placeobj handle="_f81a5b68c58591f0f513fb5016" change="1704950583" id="GEO5249277" type="Town">
+      <pname value="Concord"/>
+      <coord long="-88.59925" lat="43.06363"/>
+      <placeref hlink="_f81a5ba827a719e57efce7989e7"/>
+  <url  href="https://en.wikipedia.org/wiki/Concord,_Wisconsin" type="Web Home" description="https://en.wikipedia.org/wiki/Concord,_Wisconsin"/>
+      <citationref hlink="_f81a5ba86ce2a3181a864e9d551"/>
+    </placeobj>
+    <placeobj handle="_f81a5ba827a719e57efce7989e7" change="1704950572" id="GEO5257788" type="County">
+      <ptitle>Jefferson, Wisconsin, United States</ptitle>
+      <pname value="Jefferson County"/>
+      <pname value="Jefferson" lang="en"/>
+      <coord long="-88.77587" lat="43.02082"/>
+      <placeref hlink="_f8160b34fbe3e470165e6ac22af"/>
+  <url  href="https://en.wikipedia.org/wiki/Jefferson_County%2C_Wisconsin" type="Web Home" description="https://en.wikipedia.org/wiki/Jefferson_County%2C_Wisconsin"/>
+      <citationref hlink="_f81a5bb771739f5adca832f9073"/>
+    </placeobj>
+  </places>
+  <objects>
+    <object handle="_f816036d7d73a44e043164df83f" change="1704922302" id="O0000">
+      <file src="/Users/gary/SharedFolders/media/Reference/1880 Ingalls Census.jpg" mime="image/jpeg" checksum="b2d46a0d7aad798e9d1ef09f9a500bbf" description="1880 Ingalls Census"/>
+      <dateval val="1890-06"/>
+    </object>
+  </objects>
+  <repositories>
+    <repository handle="_f815ffe4a2932d68a84d137fb16" change="1704833597" id="R0000">
+      <rname>The U.S. National Archives and Records Administration (NARA)</rname>
+      <type>Collection</type>
+    </repository>
+    <repository handle="_f816b1b31b35368e5f76d6c2097" change="1704853115" id="R0001">
+      <rname>FamilySearch</rname>
+      <type>Web site</type>
+      <url  href="https://www.familysearch.org/records/images/search-results?imageGroupNumbers=005157322" type="Web Search" description="Image Group Number (DGS) 005157322"/>
+    </repository>
+    <repository handle="_f816bb6556639e60f116e89db7f" change="1704853230" id="R0002">
+      <rname>www.geonames.org</rname>
+      <type>Web site</type>
+      <url  href="http://www.geonames.org/" type="Web Home" description="GeoNames web site"/>
+      <url  href="marc@geonames.org" type="E-mail" description="GeoNames author"/>
+      <noteref hlink="_f816bb6555e4b8b31e802755755"/>
+    </repository>
+  </repositories>
+  <notes>
+    <note handle="_f816bb6555e4b8b31e802755755" change="1704946727" id="N0002" type="Repository Note">
+      <text>Place information from GeoNames
+GeoNames was founded by Marc Wick. You can reach him at marc@geonames.org
+GeoNames is a project of Unxos GmbH, Weingartenstrasse 8, 8708 Männedorf, Switzerland.
+This work is licensed under a Creative Commons Attribution 3.0 License</text>
+      <style name="bold">
+        <range start="23" end="31"/>
+        <range start="32" end="40"/>
+        <range start="106" end="114"/>
+      </style>
+      <style name="link" value="https://creativecommons.org/licenses/by/3.0/legalcode">
+        <range start="223" end="263"/>
+      </style>
+    </note>
+    <note handle="_f81725f459bce39cab13e22a80" change="1704947987" id="N0001" type="To Do">
+      <text>This is an example of Census data entered via the Forms gramplet add-on in Gramps genealogy software.
+
+The source file is a Census page used in the Finding Your Roots - Beyond the Names webinar by Dr. Sharon Tosi Lacey , Chief Historian of the US Census Bureau. In this Feb. 2021 video presentation, she describes how 1880 census data was gathered and used originally... and what modern genealogists can deduce from that data. A transcript PDF file is also available.
+
+The webinar is about the data, not about genealogy software. We use it as example data of census form data  because the webinar introduces the data source and we can concentrate on describing the logging and reporting tools. 
+
+The data is used to demonstrate:
+  • the Forms gramplet add-on 
+  • the Form definitions add-on
+  • the Form testing add-on
+  • the Census_Report add-on (from Gramps 4.0)
+  • the Census Check quick report add-on (a 2018 experimental gramplet) 
+It also shows the differences in Citations, Sources and Repositories. And how those difference complement each other. And how custom Attributes can applied to Events and the Citation ecology.
+
+
+Read &quot;Forms related&quot; threads on the Gramps community support forum
+View the videos:
+  • GRAMPS {4.x}: Using the Form Gramplet 
+  • GRAMPS {4.x}: Defining Custom Forms for the Form Gramplet 
+
+
+</text>
+      <style name="bold">
+        <range start="22" end="33"/>
+        <range start="50" end="64"/>
+        <range start="75" end="81"/>
+        <range start="500" end="528"/>
+      </style>
+      <style name="italic">
+        <range start="148" end="185"/>
+        <range start="500" end="528"/>
+      </style>
+      <style name="fontcolor" value="#ee0c0c">
+        <range start="850" end="865"/>
+      </style>
+      <style name="link" value="gramps://Person/handle/f816d653cc1531d970d40c8b1e1">
+        <range start="197" end="218"/>
+      </style>
+      <style name="link" value="https://gramps-project.org/bugs/view.php?id=10388#c66132">
+        <range start="875" end="887"/>
+      </style>
+      <style name="link" value="https://gramps-project.org/wiki/index.php/Addon:Forms_Gramplet">
+        <range start="737" end="751"/>
+      </style>
+      <style name="link" value="https://gramps-project.org/wiki/index.php/Census_Addons#Census_Report">
+        <range start="828" end="841"/>
+      </style>
+      <style name="link" value="https://gramps.discourse.group/tag/forms">
+        <range start="1139" end="1162"/>
+      </style>
+      <style name="link" value="https://www.census.gov/library/video/2021/finding-your-roots-beyond-the-name.html">
+        <range start="270" end="298"/>
+      </style>
+      <style name="link" value="https://www.gramps-project.org/wiki/index.php/Addon:Form_Definitions">
+        <range start="768" end="784"/>
+      </style>
+      <style name="link" value="https://www.gramps-project.org/wiki/index.php/Addon:Form_Testing">
+        <range start="800" end="812"/>
+      </style>
+      <style name="link" value="https://www.gramps-project.org/wiki/index.php/Addon:Forms_Gramplet">
+        <range start="50" end="64"/>
+      </style>
+      <style name="link" value="https://www2.census.gov/about/training-workshops/2021/2021-02-25-history-transcript.pdf">
+        <range start="429" end="448"/>
+      </style>
+      <style name="link" value="https://youtube.com/watch?v=NQL5shB9NzQ">
+        <range start="1279" end="1322"/>
+      </style>
+      <style name="link" value="https://youtube.com/watch?v=Y5hijkAF6eE">
+        <range start="1236" end="1259"/>
+      </style>
+    </note>
+  </notes>
+</database>

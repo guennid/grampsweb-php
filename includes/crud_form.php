@@ -1,0 +1,358 @@
+<?php
+/**
+ * Gemeinsame Bearbeitungsschicht fuer Gramps-Objekte.
+ *
+ * - crud_build_data():  POST-Werte validieren und fuer die DB aufbereiten
+ * - crud_store():       Anlegen/Aendern inkl. Protokoll
+ * - crud_form_html():   Formular im Look der Detailseiten (profile-meta-Tabelle)
+ * - crud_edit_mode():   Bearbeitungsmodus direkt auf einer Detailseite
+ *                       (?edit=1 bzw. POST) – rendert die Seite im
+ *                       Detail-Design und beendet die Ausgabe.
+ * - crud_edit_button(): Kleinbutton "Bearbeiten" fuer Detailseiten-Koepfe
+ */
+require_once __DIR__ . '/functions.php';
+require_once __DIR__ . '/detail_helpers.php';
+require_once __DIR__ . '/crud_config.php';
+
+/** POST-Werte bauen + validieren. Rueckgabe: [errors, data, values] */
+function crud_build_data(string $type): array
+{
+    $cfg    = crud_types()[$type];
+    $post   = $_POST;
+    $errors = [];
+    $data   = [];
+
+    foreach ($cfg['fields'] as $col => $def) {
+        $t = $def['type'];
+
+        if ($t === 'checkbox') {
+            $data[$col] = !empty($post[$col]) ? 1 : 0;
+            continue;
+        }
+
+        $val = trim((string)($post[$col] ?? ''));
+
+        if (!empty($def['required']) && $val === '') {
+            $errors[] = L('crud.err_required', $def['label']);
+        }
+
+        if ($t === 'ref') {
+            if ($val === '') {
+                $data[$col] = null;
+            } else {
+                $resolved = crud_resolve_ref(db(), $def['ref'], $val);
+                if ($resolved === null) {
+                    $errors[] = L('crud.err_ref', $def['label'], $val);
+                    $data[$col] = null;
+                } else {
+                    $data[$col] = $resolved;
+                }
+            }
+            continue;
+        }
+
+        if ($t === 'date') {
+            $data[$col] = preg_match('/^\d{4}-\d{2}-\d{2}$/', $val) ? $val : null;
+            continue;
+        }
+
+        if ($t === 'number') {
+            if ($val !== '' && !is_numeric($val)) {
+                $errors[] = L('crud.err_number', $def['label']);
+                $data[$col] = null;
+            } else {
+                $data[$col] = $val === '' ? null : (float)$val;
+            }
+            continue;
+        }
+
+        $data[$col] = $val;
+    }
+
+    return [$errors, $data, $post];
+}
+
+/** Objekt speichern (neu: $row = null). Rueckgabe: die Objekt-ID */
+function crud_store(string $type, ?array $row, array $data): int
+{
+    $cfg = crud_types()[$type];
+
+    if ($row === null) {
+        $data['gramps_id'] = crud_next_gramps_id(db(), $type);
+        $cols = array_keys($data);
+        $sql  = 'INSERT INTO `' . $cfg['table'] . '` (`' . implode('`, `', $cols) . '`)
+                 VALUES (' . implode(', ', array_fill(0, count($cols), '?')) . ')';
+        db()->prepare($sql)->execute(array_values($data));
+        $newId = (int)db()->lastInsertId();
+        crud_log_change($type, $newId, crud_label($type, $data), 'Angelegt');
+    } else {
+        $sets   = [];
+        $params = [];
+        foreach ($data as $col => $val) {
+            if ($col === 'gramps_id') {
+                continue; // IDs bleiben stabil
+            }
+            $sets[]   = "`{$col}` = ?";
+            $params[] = $val;
+        }
+        $params[] = (int)$row['id'];
+        db()->prepare('UPDATE `' . $cfg['table'] . '` SET ' . implode(', ', $sets) . ' WHERE id = ?')
+            ->execute($params);
+        $newId = (int)$row['id'];
+        crud_log_change($type, $newId, crud_label($type, array_merge($row, $data)), 'Geändert');
+    }
+
+    // Hauptperson: nur eine darf markiert sein
+    if ($type === 'people' && !empty($data['is_main'])) {
+        db()->prepare('UPDATE people SET is_main = 0 WHERE id <> ?')->execute([$newId]);
+        db()->prepare('UPDATE people SET is_main = 1 WHERE id = ?')->execute([$newId]);
+    }
+
+    return $newId;
+}
+
+/** Referenzwert (interne ID oder Gramps-ID) als Gramps-ID fuer das Formular */
+function crud_ref_display(string $refType, $val): string
+{
+    if ($val === null || $val === '') {
+        return '';
+    }
+    $val = (string)$val;
+    if (ctype_digit($val)) {
+        $types = crud_types();
+        if (!isset($types[$refType])) {
+            return '';
+        }
+        $stmt = db()->prepare('SELECT gramps_id FROM `' . $types[$refType]['table'] . '` WHERE id = ?');
+        $stmt->execute([(int)$val]);
+        $gid = $stmt->fetchColumn();
+        return $gid !== false ? (string)$gid : '';
+    }
+    return $val; // bereits eine Gramps-ID (z. B. nach Eingabefehler)
+}
+
+/**
+ * Autocomplete-Unterlage fuer Referenzfelder: datalist mit
+ * "G0004 · Anzeigename"-Eintraegen, damit man bei der Auswahl
+ * nach Namen suchen kann (statt nur nach Gramps-IDs).
+ */
+function crud_ref_datalist(string $refType, string $listId): string
+{
+    static $cache = [];
+    $types = crud_types();
+    if (!isset($types[$refType])) {
+        return '';
+    }
+    $key = $refType;
+    if (!isset($cache[$key])) {
+        $table = $types[$refType]['table'];
+        $nameSql = match ($refType) {
+            'people'       => "TRIM(CONCAT_WS(' ', prefix, given_name, surname))",
+            'places'       => 'name',
+            'repositories' => 'name',
+            'sources'      => "COALESCE(NULLIF(title, ''), author)",
+            'events'       => "COALESCE(NULLIF(CONCAT_WS(' – ', NULLIF(event_type, ''), COALESCE(date_raw, DATE_FORMAT(date_val, '%d.%m.%Y'))), ''), '')",
+            'media'        => "COALESCE(NULLIF(title, ''), file_name)",
+            default        => null,
+        };
+        if ($nameSql === null) {
+            $cache[$key] = [];
+        } else {
+            $rows = db()->query(
+                "SELECT gramps_id, {$nameSql} AS nm FROM `{$table}` ORDER BY nm LIMIT 5000"
+            )->fetchAll();
+            $cache[$key] = $rows;
+        }
+    }
+    $html = '<datalist id="' . e($listId) . '">';
+    foreach ($cache[$key] as $r) {
+        $val = trim(((string)$r['gramps_id']) . ' · ' . (string)($r['nm'] ?? ''));
+        $html .= '<option value="' . e($val) . '"></option>';
+    }
+    return $html . '</datalist>';
+}
+
+/**
+ * Bearbeitungsformular im Detail-Design.
+ * $actionHref  Zielt des Formulars (z. B. "note.php?id=5" oder "edit.php?type=notes")
+ * $hidden      zusaetzliche Hidden-Felder (csrf etc.)
+ */
+function crud_form_html(string $type, ?array $row, array $values, array $errors,
+                        string $actionHref, array $hidden, string $submitLabel, string $cancelHref): string
+{
+    $cfg   = crud_types()[$type];
+    $isNew = $row === null;
+    $title = $isNew ? L('edit.create', $cfg['label'])
+                    : L('edit.page_title_edit', $cfg['label'] . ' ' . ($row['gramps_id'] ?? ''));
+
+    $html  = '<div class="card profile-head">';
+    $html .= '    <div class="profile-info">';
+    $html .= '        <h2 style="margin:0 0 4px">' . e($title) . '</h2>';
+    if (!$isNew) {
+        $html .= '        <p style="margin:0 0 6px;color:var(--text-dim);font-size:13px">'
+              .  e(L('crud.gramps_id')) . ': ' . e($row['gramps_id'] ?? '') . '</p>';
+    }
+
+    if ($errors) {
+        $html .= '        <div style="border-left:4px solid #c62828;padding:6px 12px;margin:10px 0;background:#fff5f5">';
+        foreach ($errors as $err) {
+            $html .= '<p style="margin:0 0 4px;color:#c62828;font-size:13px">' . e($err) . '</p>';
+        }
+        $html .= '        </div>';
+    }
+
+    $html .= '        <form method="post" action="' . e($actionHref) . '">';
+    foreach ($hidden as $hName => $hVal) {
+        $html .= '<input type="hidden" name="' . e($hName) . '" value="' . e((string)$hVal) . '">';
+    }
+
+    $html .= '            <table class="profile-meta form-table">';
+    foreach ($cfg['fields'] as $col => $def) {
+        $t = $def['type'];
+
+        // Wert fuer das Formular ermitteln
+        if ($t === 'checkbox') {
+            $checked = array_key_exists($col, $values)
+                ? (bool)$values[$col]
+                : (bool)($row[$col] ?? false);
+            $input = '<label style="display:flex;align-items:center;gap:8px;font-size:14px">'
+                   . '<input type="checkbox" name="' . e($col) . '" value="1"' . ($checked ? ' checked' : '') . '>'
+                   . e($def['label']) . '</label>';
+        } elseif ($t === 'ref') {
+            $raw   = $values[$col] ?? ($row[$col] ?? null);
+            $listId = 'refdl-' . e($col);
+            $input = '<input type="text" name="' . e($col) . '" value="' . e(crud_ref_display($def['ref'], $raw)) . '"'
+                   . ' list="' . $listId . '"'
+                   . ' placeholder="' . e(L('crud.ref_placeholder', crud_types()[$def['ref']]['prefix'] ?? '')) . '" style="max-width:280px">'
+                   . crud_ref_datalist($def['ref'], 'refdl-' . $col);
+            if (!empty($def['hint'])) {
+                $input .= '<span class="hint">' . e($def['hint']) . '</span>';
+            }
+        } else {
+            $val = (string)($values[$col] ?? ($row[$col] ?? ''));
+            if ($t === 'date') {
+                $val   = preg_match('/^\d{4}-\d{2}-\d{2}$/', $val) ? $val : '';
+                $input = '<input type="date" name="' . e($col) . '" value="' . e($val) . '" style="max-width:200px">';
+            } elseif ($t === 'textarea') {
+                $input = '<textarea name="' . e($col) . '" rows="6">' . e($val) . '</textarea>';
+            } elseif ($t === 'select') {
+                $input = '<select name="' . e($col) . '" style="max-width:280px">';
+                foreach ($def['options'] as $ov => $ol) {
+                    $sel = ((string)($values[$col] ?? ($row[$col] ?? '')) === (string)$ov) ? ' selected' : '';
+                    $input .= '<option value="' . e($ov) . '"' . $sel . '>' . e($ol) . '</option>';
+                }
+                $input .= '</select>';
+            } else {
+                $input = '<input type="text" name="' . e($col) . '" value="' . e($val) . '"'
+                       . (!empty($def['required']) ? ' required' : '') . '>';
+            }
+            if (!empty($def['hint'])) {
+                $input .= '<span class="hint">' . e($def['hint']) . '</span>';
+            }
+        }
+
+        $html .= '<tr><th>' . e($def['label']) . ($t !== 'checkbox' && !empty($def['required']) ? ' *' : '') . '</th>'
+              .  '<td>' . $input . '</td></tr>';
+    }
+    $html .= '        </table>';
+
+    $html .= '            <p style="margin:16px 0 0;display:flex;gap:8px">'
+          .      '<button type="submit" class="btn">' . e($submitLabel) . '</button>'
+          .      '<a class="btn btn-outline" href="' . e($cancelHref) . '">' . e(L('common.cancel')) . '</a>'
+          .      '</p>';
+    $html .= '        </form>';
+    $html .= '    </div>';
+    $html .= '</div>';
+
+    return $html;
+}
+
+/**
+ * Bearbeitungsmodus auf einer Detailseite.
+ * Aktiv bei ?edit=1 oder POST mit passendem crud_type – nur fuer Redakteure.
+ * $script  z. B. "note.php" ( fuer Ruecklinks + Weiterleitung)
+ * Rendert die Bearbeitungsansicht im Detail-Design und beendet das Skript.
+ */
+function crud_edit_mode(string $type, $idOrGid, string $script): void
+{
+    if (!is_editor()) {
+        return;
+    }
+    $isPost = $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['crud_type'] ?? '') === $type;
+    if (!$isPost && empty($_GET['edit'])) {
+        return;
+    }
+
+    $cfg = crud_types()[$type];
+    if (is_numeric($idOrGid) && (int)$idOrGid > 0) {
+        $col = 'id';
+        $val = (int)$idOrGid;
+    } elseif (is_string($idOrGid) && $idOrGid !== '') {
+        $col = 'gramps_id';
+        $val = $idOrGid;
+    } else {
+        return; // ohne gueltige ID laesst die Detailseite den 404 zeigen
+    }
+
+    $stmt = db()->prepare("SELECT * FROM `{$cfg['table']}` WHERE `{$col}` = ?");
+    $stmt->execute([$val]);
+    $row = $stmt->fetch() ?: null;
+    if (!$row) {
+        return;
+    }
+
+    $detailHref = $script . '?id=' . (int)$row['id'];
+    $errors     = [];
+
+    if ($isPost) {
+        csrf_check();
+        [$errors, $data, $values] = crud_build_data($type);
+        if (!$errors) {
+            crud_store($type, $row, $data);
+            header('Location: ' . $detailHref . '&saved=1');
+            exit;
+        }
+    } else {
+        $values = $row;
+    }
+
+    $page_title = L('edit.page_title_edit', $cfg['label'] . ' ' . ($row['gramps_id'] ?? ''));
+    $active     = $type;
+    include __DIR__ . '/header.php';
+
+    echo dt_back_link($detailHref, L('edit.back_to_detail'));
+    echo crud_form_html(
+        $type,
+        $row,
+        $values,
+        $errors,
+        $script . '?id=' . (int)$row['id'] . '&edit=1',
+        ['csrf_token' => csrf_token(), 'crud_type' => $type],
+        L('common.save'),
+        $detailHref
+    );
+    if (!empty($_GET['saved'])) {
+        echo '<p style="color:var(--primary);font-size:14px">&#10003; ' . e(L('crud.saved')) . '</p>';
+    }
+
+    include __DIR__ . '/footer.php';
+    exit;
+}
+
+/** Kleiner "Bearbeiten"-Button fuer den Kopf einer Detailseite */
+function crud_edit_button(string $script, int $id): string
+{
+    if (!is_editor()) {
+        return '';
+    }
+    return '<a class="btn btn-sm edit-float" href="' . e($script) . '?id=' . $id . '&edit=1"'
+         . ' title="' . e(L('crud.edit_entry')) . '">&#9998; ' . e(L('common.edit')) . '</a>';
+}
+
+/** Kleine "Gespeichert"-Meldung auf Detailseiten nach ?saved=1 */
+function crud_saved_note(): string
+{
+    return isset($_GET['saved'])
+        ? '<p style="margin:0 0 12px;color:var(--primary);font-size:14px">&#10003; ' . e(L('crud.saved_changes')) . '</p>'
+        : '';
+}
