@@ -29,6 +29,12 @@ $reportSortMaps = [
         'birth' => 'birth_date',
         'death' => 'death_date',
     ],
+    'dup_exact' => [
+        'id'    => 'gramps_id',
+        'name'  => 'pname',
+        'birth' => 'birth_date',
+        'death' => 'death_date',
+    ],
 ];
 $sortMap = $reportSortMaps[$report] ?? [];
 $sort    = (string)($_GET['sort'] ?? '');
@@ -136,6 +142,122 @@ if ($report === 'dup_names') {
     unset($g);
 }
 
+// ---------- Bericht: garantiert doppelte Personen ----------
+// Strenger als dup_names: Zusaetzlich zur identischen Datenzeile (Name,
+// Geschlecht, Geburts-/Sterbedatum und -orte; Gross-/Kleinschreibung und
+// Leerzeichen werden ignoriert) muessen die Familienbindungen ueberein-
+// stimmen: genau dieselben Eltern-Familien (family_children) UND genau
+// dieselben Kinder-Familien (families als Ehemann/Ehefrau). Solche
+// Treffer sind mit hoher Sicherheit dasselbe und koennen zusammen-
+// gefuehrt werden.
+$dupExactGroups   = [];
+$dupExactDupCount = 0;
+if ($report === 'dup_exact') {
+    // GROUP_CONCAT ist standardmaessig auf 1024 Bytes begrenzt; die
+    // Schluessel duerfen aber nicht abgeschnitten werden.
+    db()->exec('SET SESSION group_concat_max_len = 1000000');
+
+    // Daten-Schluessel. COALESCE(literal) ist wichtig: CONCAT_WS ueber-
+    // springt NULL-Felder und wuerde damit die Spalten verschieben.
+    $dkey = "LOWER(TRIM(CONCAT_WS('|', "
+          . "COALESCE(p.prefix, ''), COALESCE(p.given_name, ''), COALESCE(p.surname, ''), p.sex, "
+          . "COALESCE(p.birth_date, ''), COALESCE(TRIM(p.birth_place), ''), "
+          . "COALESCE(p.death_date, ''), COALESCE(TRIM(p.death_place), ''))))";
+    $persons = db()->query(
+        'SELECT p.id, p.gramps_id,
+                TRIM(CONCAT_WS(" ", p.prefix, p.given_name, p.surname)) AS pname,
+                p.birth_date, p.birth_place, p.death_date, p.death_place,
+                ' . $dkey . ' AS dkey
+         FROM people p
+         ORDER BY ' . $orderFor('dup_exact', 'pname, birth_date')
+    )->fetchAll();
+
+    // Familien-Bindungen gebuendelt holen (statt korrelierter Subqueries
+    // pro Person) und in PHP verheiraten.
+    $pmap = [];
+    $q = db()->query(
+        'SELECT child_id, GROUP_CONCAT(family_id ORDER BY family_id) AS fids
+         FROM family_children
+         GROUP BY child_id'
+    )->fetchAll();
+    foreach ($q as $r) {
+        $pmap[(int)$r['child_id']] = (string)$r['fids'];
+    }
+    // UNION (nicht UNION ALL): ein Mensch kann in derselben Familie
+    // beide Rollen haben - die Familien-ID soll nur einmal zaehlen.
+    $cmap = [];
+    $q = db()->query(
+        'SELECT pid, GROUP_CONCAT(fid ORDER BY fid) AS fids
+         FROM (SELECT husband_id AS pid, id AS fid FROM families WHERE husband_id IS NOT NULL
+               UNION
+               SELECT wife_id AS pid, id AS fid FROM families WHERE wife_id IS NOT NULL) t
+         GROUP BY pid'
+    )->fetchAll();
+    foreach ($q as $r) {
+        $cmap[(int)$r['pid']] = (string)$r['fids'];
+    }
+
+    // Gruppieren: gleiche Daten + gleiche Eltern- + gleiche Kinder-Familien.
+    $tmp = [];
+    foreach ($persons as $p) {
+        $k = $p['dkey'] . "\x1f"
+           . ($pmap[(int)$p['id']] ?? '') . "\x1f"
+           . ($cmap[(int)$p['id']] ?? '');
+        $tmp[$k][] = $p;
+    }
+
+    // Alle betroffenen Familien-IDs der Duplikat-Gruppen sammeln und in
+    // EINER Abfrage aufloesen ( fuer die Gruppen-Ueberschrift ).
+    $famIds = [];
+    foreach ($tmp as $members) {
+        if (count($members) < 2) {
+            continue;
+        }
+        foreach (array_merge(
+                     explode(',', $pmap[(int)$members[0]['id']] ?? ''),
+                     explode(',', $cmap[(int)$members[0]['id']] ?? '')
+                 ) as $fid) {
+            if ($fid !== '') {
+                $famIds[(int)$fid] = true;
+            }
+        }
+    }
+    $famNames = [];
+    if ($famIds) {
+        $in = implode(',', array_keys($famIds));
+        $q  = db()->query("SELECT id, gramps_id FROM families WHERE id IN ($in)")->fetchAll();
+        foreach ($q as $f) {
+            $famNames[(int)$f['id']] = (string)$f['gramps_id'];
+        }
+    }
+
+    foreach ($tmp as $members) {
+        if (count($members) < 2) {
+            continue;
+        }
+        $dupExactDupCount += count($members);
+        $pids = array_values(array_filter(array_map('intval', explode(',', $pmap[(int)$members[0]['id']] ?? ''))));
+        $cids = array_values(array_filter(array_map('intval', explode(',', $cmap[(int)$members[0]['id']] ?? ''))));
+        $pTxt = [];
+        foreach ($pids as $fid) {
+            $pTxt[] = $famNames[$fid] ?? ('F?' . $fid);
+        }
+        $cTxt = [];
+        foreach ($cids as $fid) {
+            $cTxt[] = $famNames[$fid] ?? ('F?' . $fid);
+        }
+        $famText = '';
+        if ($pTxt) {
+            $famText .= L('reports.dup_exact_parents') . ': ' . implode(', ', $pTxt);
+        }
+        if ($cTxt) {
+            $famText .= ($famText !== '' ? ' · ' : '')
+                      . L('reports.dup_exact_children') . ': ' . implode(', ', $cTxt);
+        }
+        $dupExactGroups[] = ['persons' => $members, 'famText' => $famText];
+    }
+}
+
 // ---------- Druckansicht und PDF-Export ----------
 $isPrint = (($_GET['print'] ?? '') === '1');
 $isPdf   = (($_GET['pdf'] ?? '') === '1');
@@ -159,6 +281,23 @@ if ($isPrint || $isPdf) {
             }
         }
         $widths = [50, 20, 42, 40, 28];
+    } elseif ($report === 'dup_exact') {
+        $repTitle = L('reports.dup_exact');
+        $repDesc  = L('reports.dup_exact_desc');
+        $headers  = [L('col.name'), L('col.id'), L('col.birth'), L('col.death'), L('reports.dup_exact_families')];
+        $rows = [];
+        foreach ($dupExactGroups as $g) {
+            foreach ($g['persons'] as $p) {
+                $rows[] = [
+                    trim($g['persons'][0]['pname']),
+                    $p['gramps_id'],
+                    fmt_date($p['birth_date']),
+                    fmt_date($p['death_date']),
+                    $g['famText'],
+                ];
+            }
+        }
+        $widths = [44, 18, 40, 38, 46];
     } elseif ($report === 'old_no_death') {
         $repTitle = L('reports.old_no_death');
         $repDesc  = L('reports.old_no_death_desc');
@@ -283,6 +422,7 @@ include __DIR__ . '/includes/header.php';
         <a class="btn" href="reports.php?report=no_parents"><?= e(L('reports.no_parents')) ?></a>
         <a class="btn" href="reports.php?report=old_no_death"><?= e(L('reports.old_no_death')) ?></a>
         <a class="btn" href="reports.php?report=dup_names"><?= e(L('reports.dup_names')) ?></a>
+        <a class="btn" href="reports.php?report=dup_exact"><?= e(L('reports.dup_exact')) ?></a>
     </div>
 </div>
 
@@ -397,6 +537,57 @@ include __DIR__ . '/includes/header.php';
                             <span style="margin-left:8px;padding:1px 8px;border-radius:10px;background:#b60;color:#fff;font-size:11px;font-weight:600"><?= e(L('reports.dup_likely')) ?></span>
                         <?php else: ?>
                             <span style="margin-left:8px;padding:1px 8px;border-radius:10px;background:#888;color:#fff;font-size:11px;font-weight:600"><?= e(L('reports.dup_possible')) ?></span>
+                        <?php endif; ?>
+                    </td>
+                </tr>
+                <?php foreach ($g['persons'] as $p): ?>
+                <tr>
+                    <td><?= e($p['gramps_id']) ?></td>
+                    <td><a href="person.php?id=<?= (int)$p['id'] ?>"><?= e($p['pname']) ?></a></td>
+                    <td><?= fmt_date($p['birth_date']) ?><?= $p['birth_place'] ? '<br><small>' . e($p['birth_place']) . '</small>' : '' ?></td>
+                    <td><?= fmt_date($p['death_date']) ?><?= $p['death_place'] ? '<br><small>' . e($p['death_place']) . '</small>' : '' ?></td>
+                </tr>
+                <?php endforeach; ?>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+        </div>
+        <?php endif; ?>
+    </div>
+<?php endif; ?>
+
+<?php if ($report === 'dup_exact'): ?>
+    <div class="card">
+        <h3 style="margin-top:0"><?= e(L('reports.dup_exact')) ?></h3>
+        <p style="margin:0 0 12px;color:var(--text-dim);font-size:13px"><?= e(L('reports.dup_exact_desc')) ?></p>
+        <p style="margin:0 0 12px"><?= e(L('reports.dup_exact_count', (string)count($dupExactGroups), (string)$dupExactDupCount)) ?></p>
+        <p style="margin:0 0 12px">
+            <a class="btn" href="<?= e($exportQs . '&print=1') ?>"><?= e(L('reports.print')) ?></a>
+            <a class="btn" href="<?= e($exportQs . '&pdf=1') ?>"><?= e(L('reports.pdf')) ?></a>
+        </p>
+
+        <?php if (!$dupExactGroups): ?>
+            <p style="color:var(--text-dim);margin:0"><?= e(L('list.empty')) ?></p>
+        <?php else: ?>
+        <div class="table-wrap">
+        <table class="data">
+            <thead>
+                <tr>
+                    <?= $reportTh('id', L('col.id')) ?>
+                    <?= $reportTh('name', L('col.name')) ?>
+                    <?= $reportTh('birth', L('col.birth')) ?>
+                    <?= $reportTh('death', L('col.death')) ?>
+                </tr>
+            </thead>
+            <tbody>
+            <?php foreach ($dupExactGroups as $g): ?>
+                <tr>
+                    <td colspan="4" style="background:var(--bg-soft, #f5f5f5);font-weight:600">
+                        <?= e(trim($g['persons'][0]['pname'])) ?>
+                        &nbsp;·&nbsp; <?= e(L('reports.dup_persons', (string)count($g['persons']))) ?>
+                        <span style="margin-left:8px;padding:1px 8px;border-radius:10px;background:#1a7f37;color:#fff;font-size:11px;font-weight:600"><?= e(L('reports.dup_exact_badge')) ?></span>
+                        <?php if ($g['famText'] !== ''): ?>
+                            <br><small style="font-weight:400;color:var(--text-dim)"><?= e($g['famText']) ?></small>
                         <?php endif; ?>
                     </td>
                 </tr>
