@@ -1,0 +1,9 @@
+﻿# Lokale Konfiguration mit Umgebungsdaten (nicht versionieren)
+config.php
+config.db.php
+
+# Laufzeit erzeugtes Geheimnis fuer WebSync-JWT
+includes/websync_jwt.key
+
+# Python-Testlaufzeit
+__pycache__/
