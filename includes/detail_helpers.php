@@ -77,3 +77,15 @@ function dt_back_link(string $href, string $label): string
 {
     return '<p style="margin-top:0"><a href="' . e($href) . '">&larr; ' . e($label) . '</a></p>';
 }
+
+/**
+ * Vertraulichkeits-Badge fuer in Gramps als privat markierte Datensaetze
+ * (priv="1" im Gramps-XML). Leerer String, wenn nicht privat.
+ */
+function dt_priv_badge($priv = 0): string
+{
+    if ((int)$priv !== 1) {
+        return '';
+    }
+    return '<span class="priv-chip" title="' . e(L('priv.hint')) . '">&#128274; ' . e(L('priv.label')) . '</span>';
+}

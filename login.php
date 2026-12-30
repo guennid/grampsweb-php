@@ -13,6 +13,11 @@ if (is_logged_in()) {
 
 $error = '';
 
+// Admin-Hinweis nur anzeigen, solange nach der Installation noch KEIN Login
+// erfolgte; Registrierungs-Link nur wenn neue Registrierungen erlaubt sind.
+$firstLoginDone = setting_get('first_login_done') === '1';
+$regAllowed     = setting_get('allow_registration', '1') === '1';
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $username = trim($_POST['username'] ?? '');
     $password = $_POST['password'] ?? '';
@@ -27,6 +32,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($row && password_verify($password, $row['password_hash'])) {
             session_regenerate_id(true);
             $_SESSION['user_id'] = (int)$row['id'];
+            // Erster Login nach der Installation: Admin-Hinweis ab jetzt aus
+            if (!$firstLoginDone) {
+                setting_set('first_login_done', '1');
+            }
             header('Location: index.php');
             exit;
         }
@@ -66,14 +75,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <button type="submit" class="btn"><?= e(L('common.login')) ?></button>
     </form>
 
+    <?php if ($regAllowed): ?>
     <p class="login-hint">
         <?= e(L('login.no_account')) ?><br>
         <a href="register.php"><strong><?= e(L('login.register_now')) ?></strong></a>
     </p>
+    <?php endif; ?>
+    <?php if (!$firstLoginDone): ?>
     <p class="login-hint">
         <?= e(L('login.default_account')) ?><br>
         <?= e(L('common.username')) ?> <strong>admin</strong> &middot; <?= e(L('common.password')) ?> <strong>admin</strong>
     </p>
+    <?php endif; ?>
 </div>
 
 </body>

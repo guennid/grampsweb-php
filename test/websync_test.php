@@ -392,12 +392,15 @@ check('keine Assoziations-Verwaiste', $assocOld === 0, "Anzahl $assocOld");
 
 $tl2 = q($pdo, 'SELECT COUNT(*) c FROM tag_links WHERE tag_id = ? AND ref_type = ? AND ref_id = ?', [$t1['id'], 'person', $i1n['id']]);
 check('Tag-Link zur neuen ID', (int)$tl2['c'] === 1);
-$tlOld = (int)q($pdo, 'SELECT COUNT(*) c FROM tag_links WHERE ref_id = ?', [$oldI1])['c'];
+$tlOld = (int)q($pdo, "SELECT COUNT(*) c FROM tag_links WHERE ref_type = 'person' AND ref_id = ?", [$oldI1])['c'];
 check('keine Tag-Link-Verwaiste', $tlOld === 0, "Anzahl $tlOld");
 
 $nl2 = q($pdo, 'SELECT COUNT(*) c FROM note_links WHERE note_id = ? AND ref_type = ? AND ref_id = ?', [$n1['id'], 'person', $i1n['id']]);
 check('Notiz-Link zur neuen ID', (int)$nl2['c'] === 1);
-$nlOld = (int)q($pdo, 'SELECT COUNT(*) c FROM note_links WHERE ref_id = ?', [$oldI1])['c'];
+// ref_type-Filter noetig: ref_id ist pro Tabelle autoinkrementiert, eine
+// Citation/Note/etc. kann dieselbe Zahl tragen — ohne Filter zaehlt der
+// Check unverwandte Zeilen (falsch-Positive).
+$nlOld = (int)q($pdo, "SELECT COUNT(*) c FROM note_links WHERE ref_type = 'person' AND ref_id = ?", [$oldI1])['c'];
 check('keine Notiz-Link-Verwaiste', $nlOld === 0, "Anzahl $nlOld");
 
 $attr2 = q($pdo, "SELECT COUNT(*) c FROM attributes WHERE ref_type = 'person' AND ref_id = ?", [$i1n['id']]);
@@ -479,7 +482,9 @@ if ($xml !== false) {
     check('XML enthaelt Ereignis TST-E1', str_contains($xml, 'id="TST-E1"'));
     check('XML enthaelt Ort TST-P1', str_contains($xml, 'id="TST-P1"'));
     check('XML enthaelt Medium TST-O1', str_contains($xml, 'id="TST-O1"'));
-    check('XML enthaelt Tag TST-T1', str_contains($xml, 'id="TST-T1"'));
+    // Gramps-6-Export schreibt Tags ohne id-Attribut (nur handle/change/name/
+    // color/priority) — geprueft wird daher ueber den Namen.
+    check('XML enthaelt Tag TST-T1', str_contains($xml, 'name="Testtag"'));
 }
 
 /* ================================================================ 6b) Plugin-Protokoll */

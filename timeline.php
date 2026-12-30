@@ -1,9 +1,11 @@
 <?php
 /**
- * Zeitleiste (wie in Gramps Web): alle Ereignisse des Stammbaums als farbige
- * Marker auf einer Jahresachse — Geburt, Tod, Heirat, Census usw. Mehrere
- * Ereignisse im selben Jahr werden übereinander gestapelt ("Lanes").
- * Klick auf einen Marker öffnet die Ereignis-Detailseite.
+ * Zeitleiste (wie in Gramps Web): farbige Marker auf einer Jahresachse.
+ * Gezeigt werden NUR die Ereignisse der Personen, die in der gewaehlten
+ * Stammbaum-Ansicht sichtbar sind (Hauptperson + dort dargestellte Ahnen
+ * bzw. Abstammung). Kontext kommt vom Stammbaum: ?id=&gen=&view=
+ * Ohne Parameter gilt dieselbe Default-Person wie in tree.php.
+ * Klick auf einen Marker oeffnet die Ereignis-Detailseite.
  */
 require_once __DIR__ . '/includes/functions.php';
 require_login();
@@ -16,6 +18,50 @@ function tl_year($v): ?int
     }
     $y = (int)$m[1];
     return ($y >= 1000 && $y <= 2100) ? $y : null;
+}
+
+// ---------------- Stammbaum-Kontext (wie tree.php) ----------------
+
+require_once __DIR__ . '/includes/tree_scope.php';
+
+$tlGen     = min(10, max(0, (int)($_GET['gen'] ?? 4)));
+$tlViewArg = (string)($_GET['view'] ?? '');
+$tlView    = in_array($tlViewArg, ['desc', 'hour', 'rel', 'fan'], true) ? $tlViewArg : 'anc';
+
+// ---------------- Ereignisse des sichtbaren Bereichs ----------------
+
+// Personensuche wie in tree.php: ?q liefert eine Trefferliste (bis 20);
+// ohne ?id gilt der erste Treffer als Hauptperson.
+$tlQ      = trim((string)($_GET['q'] ?? ''));
+$tlSearch = [];
+$tlPidArg = (int)($_GET['id'] ?? 0);
+if ($tlQ !== '') {
+    $stmt = db()->prepare(
+        'SELECT id, prefix, given_name, surname, birth_date
+           FROM people
+          WHERE CONCAT(prefix," ",given_name," ",surname) LIKE ?
+          ORDER BY surname, given_name LIMIT 20'
+    );
+    $stmt->execute(['%' . $tlQ . '%']);
+    $tlSearch = $stmt->fetchAll();
+    if ($tlPidArg <= 0 && $tlSearch) {
+        $tlPidArg = (int)$tlSearch[0]['id'];
+    }
+}
+$mainPerson = tl_main_person(db(), $tlPidArg);
+$scopeIds   = $mainPerson ? tl_scope_ids(db(), (int)$mainPerson['id'], $tlView, $tlGen) : [];
+
+$events = [];
+if ($scopeIds) {
+    $inP = implode(',', array_map('intval', $scopeIds));   // IDs sind intval-gesichert
+    $events = db()->query(
+        "SELECT e.id, e.event_type, e.description, e.date_val, e.date_raw, e.place_id,
+                p.name AS place_name
+           FROM events e
+      LEFT JOIN places p ON p.id = e.place_id
+          WHERE e.id IN (SELECT event_id FROM event_participants WHERE person_id IN ($inP))
+       ORDER BY e.date_val IS NULL, e.date_val, e.id"
+    )->fetchAll();
 }
 
 /** Ereignistypen: englischer Gramps-Typ => [Anzeigename, Farbe] */
@@ -35,14 +81,6 @@ $TYPES = [
     'cremation'      => [L('type.cremation'),  '#37474f'],
     'graduation'     => [L('type.graduation'), '#0288d1'],
 ];
-
-$events = db()->query(
-    'SELECT e.id, e.event_type, e.description, e.date_val, e.date_raw, e.place_id,
-            p.name AS place_name
-       FROM events e
-  LEFT JOIN places p ON p.id = e.place_id
-      ORDER BY e.date_val IS NULL, e.date_val, e.id'
-)->fetchAll();
 
 // Beteiligte Personen je Ereignis
 $parts = [];
@@ -124,12 +162,78 @@ foreach ($mapped as $m) {
 }
 
 $page_title = L('nav.timeline');
-$active     = 'timeline';
+$active     = 'tree'; // Zeitleiste gehoert zum Stammbaum-Bereich (Sidebar-Markierung)
 include __DIR__ . '/includes/header.php';
 ?>
 
+<!-- Auswahlleiste (Position wie in tree.php: Suche oberhalb der Tabs) -->
 <div class="card">
+    <!-- Personensuche: Klick auf einen Treffer wechselt den Kontext -->
+    <form method="get" action="timeline.php" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+        <div class="field" style="flex:1;min-width:220px;margin:0">
+            <label for="q" style="display:block;font-size:13px;color:var(--text-dim);margin-bottom:4px"><?= e(L('tree.search_person')) ?></label>
+            <input type="text" id="q" name="q" value="<?= e($tlQ) ?>" placeholder="<?= e(L('tree.enter_name')) ?>"
+                   style="width:100%;box-sizing:border-box;padding:9px 12px;border:1px solid var(--border);border-radius:4px;font-size:14px">
+        </div>
+        <div class="field" style="margin:0">
+            <label for="gen" style="display:block;font-size:13px;color:var(--text-dim);margin-bottom:4px"><?= e(L('tree.generations')) ?></label>
+            <select id="gen" name="gen" style="padding:9px 12px;border:1px solid var(--border);border-radius:4px;font-size:14px">
+                <?php for ($g = 1; $g <= 10; $g++): ?>
+                    <option value="<?= $g ?>" <?= $g === $tlGen ? 'selected' : '' ?>><?= $g ?></option>
+                <?php endfor; ?>
+                <option value="0" <?= $tlGen === 0 ? 'selected' : '' ?>><?= e(L('common.all')) ?></option>
+            </select>
+        </div>
+        <?php if ($mainPerson): ?>
+            <input type="hidden" name="id" value="<?= (int)$mainPerson['id'] ?>">
+        <?php endif; ?>
+        <input type="hidden" name="view" value="<?= e($tlView) ?>">
+        <div style="margin:0">
+            <button type="submit" class="btn"><?= e(L('tree.show')) ?></button>
+        </div>
+    </form>
+    <?php if ($tlSearch): ?>
+        <div style="margin-top:12px;border-top:1px solid var(--border);padding-top:10px">
+            <p style="margin:0 0 6px;font-size:13px;color:var(--text-dim)"><?= e(L('tree.hits_hint')) ?></p>
+            <ul class="item-list" style="margin:0">
+            <?php foreach ($tlSearch as $r): ?>
+                <li><span class="item-main">
+                    <span class="item-title">
+                        <a href="timeline.php?id=<?= (int)$r['id'] ?>&gen=<?= $tlGen ?>&view=<?= e($tlView) ?>"><?= e(trim(($r['prefix'] ?? '') . ' ' . $r['given_name'] . ' ' . $r['surname'])) ?></a>
+                    </span>
+                    <?php if ($r['birth_date']): ?>
+                        <span class="item-sub">* <?= e(fmt_date($r['birth_date'])) ?></span>
+                    <?php endif; ?>
+                </span></li>
+            <?php endforeach; ?>
+            </ul>
+        </div>
+    <?php endif; ?>
+</div>
+
+<div class="card">
+    <?php
+    $tabPid    = $mainPerson ? (int)$mainPerson['id'] : 0;
+    $tabGen    = $tlGen;
+    $tabView   = $tlView;
+    $tabActive = 'timeline';
+    include __DIR__ . '/includes/tree_tabs.php';
+    ?>
     <h2 style="margin:0 0 4px;font-size:18px"><?= e(L('nav.timeline')) ?></h2>
+    <?php if ($mainPerson):
+        $tlViewKeys = ['anc'  => 'tree.ancestor_chart', 'desc' => 'tree.descendant_chart',
+                       'hour' => 'tree.hourglass',      'rel'  => 'tree.relationship_chart',
+                       'fan'  => 'tree.fan_chart'];
+        $tlName = trim((string)($mainPerson['prefix'] ?? '') . ' ' . (string)($mainPerson['given_name'] ?? '')
+                     . ' ' . (string)($mainPerson['surname'] ?? ''));
+    ?>
+        <p style="margin:0 0 6px;font-size:13px;color:var(--text-dim)">
+            <?= e(L('timeline.scope')) ?>:
+            <strong><a href="person.php?id=<?= (int)$mainPerson['id'] ?>"><?= e($tlName !== '' ? $tlName : '?') ?></a></strong>
+            &middot; <?= e(L($tlViewKeys[$tlView])) ?>
+            &middot; <?= count($scopeIds) ?> <?= e(L('timeline.persons')) ?>
+        </p>
+    <?php endif; ?>
     <p style="margin:0 0 10px;font-size:13px;color:var(--text-dim)">
         <?= e(L('timeline.intro')) ?>
         <?php if ($skipped): ?>

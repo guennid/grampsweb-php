@@ -12,9 +12,13 @@ if (is_logged_in()) {
     exit;
 }
 
+// Registrierung nur moeglich, wenn der Administrator sie erlaubt hat
+// (Einstellungen; Default: erlaubt).
+$regAllowed = setting_get('allow_registration', '1') === '1';
+
 $error = '';
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $regAllowed) {
     $username = trim((string)($_POST['username'] ?? ''));
     $display  = trim((string)($_POST['display_name'] ?? ''));
     $pass1    = (string)($_POST['password'] ?? '');
@@ -59,6 +63,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <h1><?= e(L('register.title')) ?></h1>
     <p class="sub"><?= e(L('register.subtitle', SITE_NAME)) ?></p>
 
+    <?php if (!$regAllowed): ?>
+        <div class="error-box"><?= e(L('register.disabled')) ?></div>
+        <p class="login-hint">
+            <a href="login.php">&larr; <?= e(L('register.back_to_login')) ?></a>
+        </p>
+    <?php else: ?>
+
     <?php if ($error !== ''): ?>
         <div class="error-box"><?= e($error) ?></div>
     <?php endif; ?>
@@ -89,6 +100,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <?= e(L('register.info_readonly')) ?><br>
         <a href="login.php">&larr; <?= e(L('register.back_to_login')) ?></a>
     </p>
+
+    <?php endif; ?>
 </div>
 
 </body>

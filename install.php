@@ -4,7 +4,7 @@
  * Schritt 1: Hauptsprache wählen
  * Schritt 2: MySQL-Verbindung konfigurieren, testen und installieren
  *            (legt Datenbank + Tabellen an, Benutzer admin/admin,
- *             schreibt die Verbindungsdaten in config.php)
+ *             schreibt die Verbindungsdaten in config.db.php)
  *
  * WICHTIG: nach der Installation diese Datei löschen!
  */
@@ -30,20 +30,33 @@ $fName = trim($posted ? (string)($_POST['db_name'] ?? DB_NAME) : DB_NAME);
 $fUser = trim($posted ? (string)($_POST['db_user'] ?? DB_USER) : DB_USER);
 $fPass = $posted ? (string)($_POST['db_pass'] ?? DB_PASS) : DB_PASS;
 
-/** Verbindungsdaten in config.php schreiben */
+/** Verbindungsdaten in config.db.php schreiben (Datei anlegen oder aktualisieren) */
 function install_write_config(array $c): bool
 {
-    $p = __DIR__ . '/config.php';
+    $p = __DIR__ . '/config.db.php';
+    $esc = function (string $v): string {
+        return str_replace(['\\', "'"], ['\\\\', "\\'"], $v);
+    };
     $txt = @file_get_contents($p);
     if ($txt === false) {
-        return false;
+        // Datei fehlt (frische Installation): vollstaendig neu anlegen
+        $tpl = "<?php\n"
+            . "/**\n"
+            . " * Datenbank-Verbindungsdaten - von install.php geschrieben.\n"
+            . " */\n"
+            . "define('DB_HOST', '" . $esc($c['host']) . "');\n"
+            . "define('DB_PORT', '" . $esc($c['port']) . "');\n"
+            . "define('DB_NAME', '" . $esc($c['name']) . "');\n"
+            . "define('DB_USER', '" . $esc($c['user']) . "');\n"
+            . "define('DB_PASS', '" . $esc($c['pass']) . "');\n"
+            . "define('DB_CHARSET', 'utf8mb4');\n";
+        return @file_put_contents($p, $tpl) !== false;
     }
     $map = ['DB_HOST' => 'host', 'DB_PORT' => 'port', 'DB_NAME' => 'name', 'DB_USER' => 'user', 'DB_PASS' => 'pass'];
     $new = preg_replace_callback(
         "/define\('(DB_HOST|DB_PORT|DB_NAME|DB_USER|DB_PASS)',\s*'[^']*'\);/",
-        function ($m) use ($map, $c) {
-            $v = str_replace(['\\', "'"], ['\\\\', "\\'"], $c[$map[$m[1]]]);
-            return "define('" . $m[1] . "', '" . $v . "');";
+        function ($m) use ($map, $c, $esc) {
+            return "define('" . $m[1] . "', '" . $esc($c[$map[$m[1]]]) . "');";
         },
         $txt
     );
@@ -71,6 +84,10 @@ if ($step === 'config' && $posted && in_array($action, ['test', 'install'], true
         if ($action === 'test') {
             $messages[] = e(L('install.connection_ok', $serverVersion));
         } else {
+            // Datenbankname pruefen (nur sichere Bezeichner zulassen)
+            if (!preg_match('/^[A-Za-z0-9_]+$/', $fName)) {
+                throw new RuntimeException(L('install.db_name_invalid'));
+            }
             // 1) Datenbank anlegen
             $pdo->exec('CREATE DATABASE IF NOT EXISTS `' . $fName . '` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
             $messages[] = e(L('install.db_exists', $fName));
@@ -87,6 +104,16 @@ if ($step === 'config' && $posted && in_array($action, ['test', 'install'], true
                 $pdo->exec($statement);
             }
             $messages[] = e(L('install.tables_created'));
+
+            // 2b) Laufzeit-Schema ergänzen: ensureSchema() der Import-
+            // Komponente ist die Quelle der Wahrheit fuer alle Tabellen und
+            // Spalten, die Import, Export und GrampsWebSync benoetigen
+            // (object_objrefs, Junction-Tabellen, priv-Spalten, ...). So ist
+            // eine frische Installation immer vollstaendig — unabhaengig
+            // vom Stand von sql/schema.sql.
+            $installLog = [];
+            require_once __DIR__ . '/includes/gramps_import.php';
+            (new GrampsImporter($pdo, false, $installLog))->ensureSchema();
 
             // 3) Standard-Benutzer admin/admin anlegen
             $stmt = $pdo->prepare('SELECT COUNT(*) c FROM users WHERE username = ?');
@@ -111,7 +138,7 @@ if ($step === 'config' && $posted && in_array($action, ['test', 'install'], true
                 // nicht kritisch: Installer laeuft sonst weiter
             }
 
-            // 5) config.php aktualisieren, falls sich etwas geändert hat
+            // 5) config.db.php aktualisieren, falls sich etwas geändert hat
             if ($fHost !== DB_HOST || $fPort !== (string)DB_PORT || $fName !== DB_NAME
                 || $fUser !== DB_USER || $fPass !== DB_PASS) {
                 $messages[] = install_write_config(

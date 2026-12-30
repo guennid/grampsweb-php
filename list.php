@@ -17,6 +17,9 @@ if (!isset($types[$type])) {
 }
 $cfg      = $types[$type];
 $canEdit  = is_editor();
+// Personen werden nicht mehr in der Liste editiert/geloescht:
+// Editieren und Loeschen laufen direkt ueber die Personenseite.
+$showActions = $canEdit && $type !== 'people';
 $crudPage = crud_types()[$type]['detail'] ?? 'edit.php';
 $singleTypeKey = [
     'people'       => 'type.person',
@@ -33,6 +36,9 @@ $q     = trim($_GET['q'] ?? '');
 $page  = max(1, (int)($_GET['page'] ?? 1));
 $per   = PER_PAGE;
 $offset = ($page - 1) * $per;
+// tabs=0: eigene Personen-Ansicht ohne Reiter-Leiste der anderen Listentypen
+$showTabs = (($_GET['tabs'] ?? '1') !== '0');
+$tabsFlag = $showTabs ? '' : '&tabs=0';
 
 /** Spaltenwerte je Typ bauen */
 function row_cells(string $type, array $r): array
@@ -48,10 +54,18 @@ function row_cells(string $type, array $r): array
             foreach ($rel['children'] ?? [] as $ki) {
                 $kl[] = dt_person_link($ki[0], $ki[1]);
             }
+            // Initialen fuer den Avatar-Chip in der Namensspalte
+            $ini = mb_strtoupper(mb_substr(trim((string)$r['given_name']), 0, 1))
+                 . mb_strtoupper(mb_substr(trim((string)$r['surname']), 0, 1));
+            if ($ini === '') {
+                $ini = '?';
+            }
             return [
                 'gramps_id' => $r['gramps_id'],
-                'name'      => '<a href="person.php?id=' . (int)$r['id'] . '">'
+                'name'      => '<span class="avatar-chip">' . e($ini) . '</span>'
+                               . '<a class="row-name" href="person.php?id=' . (int)$r['id'] . '">'
                                . e(trim($r['prefix'] . ' ' . $r['given_name'] . ' ' . $r['surname'])) . '</a>',
+                'sex'       => e(['M' => L('common.male'), 'F' => L('common.female'), 'U' => L('common.unknown')][$r['sex']] ?? L('common.unknown')),
                 'birth'     => fmt_date($r['birth_date']) . ($r['birth_place'] ? '<br><small>' . e($r['birth_place']) . '</small>' : ''),
                 'death'     => fmt_date($r['death_date']) . ($r['death_place'] ? '<br><small>' . e($r['death_place']) . '</small>' : ''),
                 'parents'   => $pl ? implode(', ', $pl) : '<span style="color:var(--text-dim)">–</span>',
@@ -143,9 +157,11 @@ function row_cells(string $type, array $r): array
 
 /** SQL-Bauplaeene: SELECT ... FROM ... mit optionalem JOIN */
 $queries = [
+    // 'exprs': SQL-Ausdruecke, in denen jedes Suchwort (inkl. Umlaut-Varianten)
+    // vorkommen muss - siehe search_like_cond() in functions.php
     'people' => [
         'sql'    => 'SELECT * FROM people',
-        'search' => 'CONCAT(given_name," ",surname," ",gramps_id) LIKE :q',
+        'exprs'  => ['CONCAT_WS(" ", given_name, surname, gramps_id)'],
         'order'  => 'surname, given_name',
     ],
     'families' => [
@@ -158,43 +174,43 @@ $queries = [
                      FROM families f
                      LEFT JOIN people h ON h.id = f.husband_id
                      LEFT JOIN people w ON w.id = f.wife_id',
-        'search' => 'CONCAT(h.given_name," ",h.surname," ",w.given_name," ",w.surname," ",f.gramps_id) LIKE :q',
+        'exprs'  => ['CONCAT_WS(" ", h.given_name, h.surname, w.given_name, w.surname, f.gramps_id)'],
         'order'  => 'f.gramps_id',
     ],
     'events' => [
         'sql'    => 'SELECT ev.*, p.name AS place_name
                      FROM events ev
                      LEFT JOIN places p ON p.id = ev.place_id',
-        'search' => 'CONCAT(ev.description," ",ev.event_type," ",ev.gramps_id) LIKE :q',
+        'exprs'  => ['CONCAT_WS(" ", ev.description, ev.event_type, ev.gramps_id)'],
         'order'  => 'ev.date_val',
     ],
     'places' => [
         'sql'    => 'SELECT * FROM places',
-        'search' => 'CONCAT(name," ",gramps_id) LIKE :q',
+        'exprs'  => ['CONCAT_WS(" ", name, gramps_id)'],
         'order'  => 'name',
     ],
     'sources' => [
         'sql'    => 'SELECT * FROM sources',
-        'search' => 'CONCAT(title," ",author," ",gramps_id) LIKE :q',
+        'exprs'  => ['CONCAT_WS(" ", title, author, gramps_id)'],
         'order'  => 'gramps_id',
     ],
     'citations' => [
         'sql'    => 'SELECT c.*, s.title AS source_title
                      FROM citations c
                      LEFT JOIN sources s ON s.id = c.source_id',
-        'search' => 'CONCAT(c.text," ",c.page," ",c.gramps_id) LIKE :q',
+        'exprs'  => ['CONCAT_WS(" ", c.text, c.page, c.gramps_id)'],
         'order'  => 'c.gramps_id',
     ],
     'repositories' => [
         'sql'    => 'SELECT * FROM repositories',
-        'search' => 'CONCAT(name," ",gramps_id) LIKE :q',
+        'exprs'  => ['CONCAT_WS(" ", name, gramps_id)'],
         'order'  => 'name',
     ],
     'notes' => [
         'sql'    => 'SELECT n.*, CONCAT(p.given_name," ",p.surname) AS person_name
                      FROM notes n
                      LEFT JOIN people p ON p.id = n.person_id',
-        'search' => 'CONCAT(n.text," ",n.gramps_id) LIKE :q',
+        'exprs'  => ['CONCAT_WS(" ", n.text, n.gramps_id)'],
         'order'  => 'n.gramps_id',
     ],
     'media' => [
@@ -203,7 +219,7 @@ $queries = [
                         p.id AS person_pk
                      FROM media m
                      LEFT JOIN people p ON p.id = m.person_id',
-        'search' => 'CONCAT(m.title," ",m.description," ",m.gramps_id) LIKE :q',
+        'exprs'  => ['CONCAT_WS(" ", m.title, m.description, m.gramps_id)'],
         'order'  => 'm.gramps_id',
     ],
 ];
@@ -213,6 +229,7 @@ $sortMaps = [
     'people' => [
         'gramps_id' => 'gramps_id',
         'name'      => 'surname, given_name',
+        'sex'       => 'sex',
         'birth'     => 'birth_date',
         'death'     => 'death_date',
         'parents'   => '(SELECT COUNT(*) FROM family_children fc2 WHERE fc2.child_id = people.id)',
@@ -274,8 +291,18 @@ $plan     = $queries[$type];
 $where    = '';
 $params   = [];
 if ($q !== '') {
-    $where    = ' WHERE ' . $plan['search'];
-    $params   = ['q' => '%' . $q . '%'];
+    if ($type === 'people') {
+        // Personenliste durchsucht zusaetzlich alle alternativen Namen
+        // (person_names), damit z.B. auch "Guenter Michael Denz" findet,
+        // wer im Datenbestand als "Guent(er) …" bzw. "Guenter …" gespeichert ist
+        [$c1, $p1] = search_like_cond($plan['exprs'], $q);
+        [$c2, $p2] = search_like_cond(['CONCAT_WS(" ", pn.prefix, pn.given_names, pn.surname)'], $q);
+        $where  = ' WHERE ' . $c1 . ' OR id IN (SELECT person_id FROM person_names pn WHERE ' . $c2 . ')';
+        $params = array_merge($p1, $p2);
+    } else {
+        [$c1, $params] = search_like_cond($plan['exprs'], $q);
+        $where    = ' WHERE ' . $c1;
+    }
 }
 
 // Sortierung aus der URL (nur erlaubte Spalten, Richtung nur asc/desc)
@@ -379,6 +406,7 @@ $active     = $type;
 include __DIR__ . '/includes/header.php';
 ?>
 
+<?php if ($showTabs): ?>
 <div class="card" style="margin-bottom:16px">
     <div class="gw-tabs">
         <?php foreach ($types as $t => $tc): ?>
@@ -387,6 +415,17 @@ include __DIR__ . '/includes/header.php';
         <?php endforeach; ?>
     </div>
 </div>
+<?php endif; ?>
+
+<form method="get" action="list.php" style="display:flex;gap:8px;align-items:center;margin:0 0 14px;max-width:460px">
+    <input type="hidden" name="type" value="<?= e($type) ?>">
+    <?php if (!$showTabs): ?>
+        <input type="hidden" name="tabs" value="0">
+    <?php endif; ?>
+    <input type="text" name="q" value="<?= e($q) ?>" placeholder="<?= e(L('common.search')) ?>"
+           style="flex:1;padding:9px 12px;border:1px solid var(--border);border-radius:4px;font-size:14px">
+    <button type="submit" class="btn"><?= e(L('common.search')) ?></button>
+</form>
 
 <p style="color:var(--text-dim);margin-top:0">
     <?php if ($q !== ''): ?>
@@ -418,7 +457,7 @@ include __DIR__ . '/includes/header.php';
                     $isActive = ($sort === $col);
                     $nextDir  = ($isActive && $dir === 'asc') ? 'desc' : 'asc';
                     $sortHref = 'list.php?type=' . urlencode($type) . '&sort=' . urlencode($col) . '&dir=' . $nextDir
-                              . ($q !== '' ? '&q=' . urlencode($q) : '');
+                              . ($q !== '' ? '&q=' . urlencode($q) : '') . $tabsFlag;
                 ?>
                     <a href="<?= e($sortHref) ?>" title="<?= e(L('list.sort')) ?>"
                        style="color:inherit;text-decoration:none;white-space:nowrap">
@@ -432,12 +471,12 @@ include __DIR__ . '/includes/header.php';
                 <?php endif; ?>
                 </th>
             <?php endforeach; ?>
-            <?php if ($canEdit): ?><th><?= e(L('common.actions')) ?></th><?php endif; ?>
+            <?php if ($showActions): ?><th><?= e(L('common.actions')) ?></th><?php endif; ?>
         </tr>
     </thead>
     <tbody>
         <?php if (!$rows): ?>
-            <tr><td colspan="<?= count($cfg['columns']) + ($canEdit ? 1 : 0) ?>" style="color:var(--text-dim)">
+            <tr><td colspan="<?= count($cfg['columns']) + ($showActions ? 1 : 0) ?>" style="color:var(--text-dim)">
                 <?= e(L('list.empty')) ?>
             </td></tr>
         <?php endif; ?>
@@ -448,7 +487,7 @@ include __DIR__ . '/includes/header.php';
                 <?php foreach ($cfg['columns'] as $col => $label): ?>
                     <td><?= $cells[$col] ?? '' ?></td>
                 <?php endforeach; ?>
-                <?php if ($canEdit): ?>
+                <?php if ($showActions): ?>
                     <td style="white-space:nowrap">
                         <a class="btn btn-sm" href="<?= e($crudPage) ?>?id=<?= (int)$r['id'] ?>&edit=1"
                            title="<?= e(L('common.edit')) ?>">&#9998;</a>
@@ -467,19 +506,10 @@ include __DIR__ . '/includes/header.php';
 </table>
 </div>
 
-<?php if ($pageCount > 1): ?>
-<nav class="pagination" aria-label="<?= e(L('list.pagination')) ?>">
-    <?php for ($p = 1; $p <= $pageCount; $p++):
-        $href = 'list.php?type=' . urlencode($type) . '&page=' . $p
-              . ($sort !== '' ? '&sort=' . urlencode($sort) . '&dir=' . $dir : '')
-              . ($q !== '' ? '&q=' . urlencode($q) : '');
-        if ($p === $page): ?>
-            <span class="current"><?= $p ?></span>
-        <?php else: ?>
-            <a href="<?= e($href) ?>"><?= $p ?></a>
-        <?php endif;
-    endfor; ?>
-</nav>
-<?php endif; ?>
+<?= pager_nav($page, $pageCount, static function (int $p) use ($type, $sort, $dir, $q, $tabsFlag): string {
+    return 'list.php?type=' . urlencode($type) . '&page=' . $p
+        . ($sort !== '' ? '&sort=' . urlencode($sort) . '&dir=' . $dir : '')
+        . ($q !== '' ? '&q=' . urlencode($q) : '') . $tabsFlag;
+}) ?>
 
 <?php include __DIR__ . '/includes/footer.php'; ?>

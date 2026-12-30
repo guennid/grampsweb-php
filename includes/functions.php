@@ -4,6 +4,45 @@
  */
 require_once __DIR__ . '/../config.php';
 
+// ---------------------------------------------------------------------------
+// Polyfills: damit der gesamte Code auch unter PHP 7.4 laeuft.
+// Unter PHP >= 8.0 existieren die Funktionen nativ -> No-op.
+// ---------------------------------------------------------------------------
+if (!function_exists('str_contains')) {
+    function str_contains(string $haystack, string $needle): bool
+    {
+        return $needle === '' || strpos($haystack, $needle) !== false;
+    }
+}
+if (!function_exists('str_starts_with')) {
+    function str_starts_with(string $haystack, string $prefix): bool
+    {
+        return strncmp($haystack, $prefix, strlen($prefix)) === 0;
+    }
+}
+if (!function_exists('str_ends_with')) {
+    function str_ends_with(string $haystack, string $suffix): bool
+    {
+        if ($suffix === '') {
+            return true;
+        }
+        return substr($haystack, -strlen($suffix)) === $suffix;
+    }
+}
+if (!function_exists('array_is_list')) {
+    function array_is_list(array $array): bool
+    {
+        $i = 0;
+        foreach ($array as $k => $_v) {
+            if ($k !== $i) {
+                return false;
+            }
+            $i++;
+        }
+        return true;
+    }
+}
+
 /** PDO-Verbindung (Singleton) */
 function db(): PDO
 {
@@ -18,6 +57,41 @@ function db(): PDO
         ]);
     }
     return $pdo;
+}
+
+/** Umlaut-tolerante Schreibvarianten eines Wortes (Günter <-> Guenter) */
+function name_variants(string $t): array
+{
+    static $de2ue = ['ä' => 'ae', 'ö' => 'oe', 'ü' => 'ue', 'Ä' => 'Ae', 'Ö' => 'Oe', 'Ü' => 'Ue', 'ß' => 'ss'];
+    static $ue2de = ['ae' => 'ä', 'oe' => 'ö', 'ue' => 'ü', 'Ae' => 'Ä', 'Oe' => 'Ö', 'Ue' => 'Ü', 'ss' => 'ß'];
+    $v = [$t, strtr($t, $de2ue), strtr($t, $ue2de)];
+    return array_values(array_unique($v));
+}
+
+/**
+ * SQL-Bedingung fuer die Suche: Jedes Suchwort (max. 8) muss in einem der
+ * uebergebenen SQL-Ausdruecke vorkommen (Reihenfolge egal); Umlaute werden
+ * auch als ae/oe/ue bzw. ue/ae/oe gefunden. Liefert [Bedingung, Parameter].
+ */
+function search_like_cond(array $exprs, string $q): array
+{
+    $tokens = preg_split('/\s+/u', trim($q), -1, PREG_SPLIT_NO_EMPTY);
+    if (!$tokens) {
+        return ['', []];
+    }
+    $conds  = [];
+    $params = [];
+    foreach (array_slice($tokens, 0, 8) as $t) {
+        $ors = [];
+        foreach (name_variants($t) as $v) {
+            foreach ($exprs as $ex) {
+                $ors[]    = $ex . ' LIKE ?';
+                $params[] = '%' . $v . '%';
+            }
+        }
+        $conds[] = '(' . implode(' OR ', $ors) . ')';
+    }
+    return ['(' . implode(' AND ', $conds) . ')', $params];
 }
 
 /** Session starten (einmalig) */
@@ -236,6 +310,13 @@ function csrf_token(): string
 function csrf_check(): void
 {
     start_session();
+    // Verworfenen POST erkennen: Liegt die Datei ueber post_max_size, verwirft
+    // PHP den gesamten Request-Body kommentarlos, dann ist $_POST leer.
+    if (empty($_POST) && empty($_FILES) && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+        http_response_code(413);
+        echo e(L('common.post_too_big', (string)ini_get('upload_max_filesize'), (string)ini_get('post_max_size')));
+        exit;
+    }
     $sent = $_POST['csrf_token'] ?? '';
     if (empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $sent)) {
         http_response_code(400);
@@ -277,6 +358,7 @@ function list_types(): array
             'columns' => [
                 'gramps_id'  => L('col.id'),
                 'name'       => L('col.name'),
+                'sex'        => L('col.sex'),
                 'birth'      => L('col.birth'),
                 'death'      => L('col.death'),
                 'parents'    => L('col.parents'),
@@ -715,4 +797,56 @@ function chg_obj_name(string $objTyp, int $id): ?string
             break;
     }
     return $cache[$key] = ($name !== '' ? $name : null);
+}
+
+/* ------------------------------------------------------------- Pagination */
+
+/**
+ * Kompakte Seitennavigation wie im Web ueblich:
+ * Zurueck/Weiter-Buttons, Seitenfenster (aktuelle Seite +/-2, erste und
+ * letzte Seite) mit Auslassungszeichen und Anzeige "Seite X von Y".
+ * Bei $pageCount < 2 wird ein leerer String geliefert.
+ * $href: callable(int $page): string — baut den Link fuer eine Seite.
+ */
+function pager_nav(int $page, int $pageCount, callable $href): string
+{
+    if ($pageCount < 2) {
+        return '';
+    }
+    $page = max(1, min($page, $pageCount));
+
+    $out  = '<nav class="pagination" aria-label="' . e(L('common.page_nav')) . '">';
+    if ($page > 1) {
+        $out .= '<a href="' . e($href($page - 1)) . '">&laquo; ' . e(L('common.page_prev')) . '</a>';
+    }
+
+    // Seitenfenster: erste + letzte Seite und aktuelles +/-2, aufsteigend
+    $pages = [1, $pageCount];
+    for ($p = $page - 2; $p <= $page + 2; $p++) {
+        if ($p >= 1 && $p <= $pageCount) {
+            $pages[] = $p;
+        }
+    }
+    sort($pages);
+    $pages = array_values(array_unique($pages));
+
+    $prev = 0;
+    foreach ($pages as $p) {
+        if ($prev > 0 && $p > $prev + 1) {
+            $out .= '<span class="page-gap">&hellip;</span>';
+        }
+        if ($p === $page) {
+            $out .= '<span class="current">' . $p . '</span>';
+        } else {
+            $out .= '<a href="' . e($href($p)) . '">' . $p . '</a>';
+        }
+        $prev = $p;
+    }
+
+    if ($page < $pageCount) {
+        $out .= '<a href="' . e($href($page + 1)) . '">' . e(L('common.page_next')) . ' &raquo;</a>';
+    }
+    $out .= '<span class="page-info">' . e(L('common.page_of', (string)$page, (string)$pageCount)) . '</span>';
+    $out .= '</nav>';
+    return $out;
 }

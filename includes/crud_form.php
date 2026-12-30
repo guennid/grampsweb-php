@@ -72,6 +72,46 @@ function crud_build_data(string $type): array
     return [$errors, $data, $post];
 }
 
+/**
+ * Primaere person_names-Zeile einer Person (gleiche Reihenfolge wie die
+ * Namensanzeige in person.php). null, wenn die Person keine Namenlaufe hat.
+ */
+function crud_primary_name(int $pid): ?array
+{
+    $stmt = db()->prepare(
+        'SELECT * FROM person_names
+          WHERE person_id = ?
+          ORDER BY is_primary DESC, surname, given_names
+          LIMIT 1'
+    );
+    $stmt->execute([$pid]);
+    return $stmt->fetch() ?: null;
+}
+
+/**
+ * Namensfelder einer Person in die primaere person_names-Zeile spiegeln.
+ * Anzeige und Gramps-Export lesen die person_names-Zeilen zuerst; ohne
+ * dieses Update bliebe nach einer Bearbeitung der alte Name stehen
+ * (und wuerde so auch per Sync uebertragen).
+ */
+function crud_sync_primary_name(int $pid, array $data): void
+{
+    $map = ['given_name' => 'given_names', 'surname' => 'surname', 'prefix' => 'prefix'];
+    $sets = [];
+    $params = [];
+    foreach ($map as $col => $nCol) {
+        if (array_key_exists($col, $data)) {
+            $sets[]   = "`{$nCol}` = ?";
+            $params[] = (string)$data[$col];
+        }
+    }
+    if (!$sets) {
+        return;
+    }
+    $params[] = $pid;
+    db()->prepare('UPDATE person_names SET ' . implode(', ', $sets) . ' WHERE person_id = ?')->execute($params);
+}
+
 /** Objekt speichern (neu: $row = null). Rueckgabe: die Objekt-ID */
 function crud_store(string $type, ?array $row, array $data): int
 {
@@ -100,6 +140,30 @@ function crud_store(string $type, ?array $row, array $data): int
             ->execute($params);
         $newId = (int)$row['id'];
         crud_log_change($type, $newId, crud_label($type, array_merge($row, $data)), 'Geändert');
+    }
+
+    // Person: Namensfelder in die primaere person_names-Zeile spiegeln,
+    // damit Anzeige, Export und Sync den neuen Namen sehen.
+    // Geburt/Tod/Heirat laufen als Ereignisse (events_lib) - die flachen
+    // Personen-/Familienspalten sind nur abgeleiteter Cache.
+    if ($type === 'people') {
+        crud_sync_primary_name($newId, $data);
+    }
+
+    // Ereignis geaendert: abgeleitete Spalten der verknuepften
+    // Personen/Familien nachfuehren, damit export und Sync stimmen
+    if ($type === 'events') {
+        require_once __DIR__ . '/events_lib.php';
+        $st = db()->prepare('SELECT person_id FROM event_participants WHERE event_id = ?');
+        $st->execute([$newId]);
+        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $pid) {
+            evt_recalc_person((int)$pid, true);
+        }
+        $st = db()->prepare('SELECT family_id FROM event_families WHERE event_id = ?');
+        $st->execute([$newId]);
+        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $fid) {
+            evt_recalc_family((int)$fid, true);
+        }
     }
 
     // Hauptperson: nur eine darf markiert sein
@@ -146,15 +210,15 @@ function crud_ref_datalist(string $refType, string $listId): string
     $key = $refType;
     if (!isset($cache[$key])) {
         $table = $types[$refType]['table'];
-        $nameSql = match ($refType) {
+        $nameMap = [
             'people'       => "TRIM(CONCAT_WS(' ', prefix, given_name, surname))",
             'places'       => 'name',
             'repositories' => 'name',
             'sources'      => "COALESCE(NULLIF(title, ''), author)",
             'events'       => "COALESCE(NULLIF(CONCAT_WS(' – ', NULLIF(event_type, ''), COALESCE(date_raw, DATE_FORMAT(date_val, '%d.%m.%Y'))), ''), '')",
             'media'        => "COALESCE(NULLIF(title, ''), file_name)",
-            default        => null,
-        };
+        ];
+        $nameSql = $nameMap[$refType] ?? null;
         if ($nameSql === null) {
             $cache[$key] = [];
         } else {
@@ -314,6 +378,16 @@ function crud_edit_mode(string $type, $idOrGid, string $script): void
         }
     } else {
         $values = $row;
+        // Person: Formular mit dem angezeigten (primaeren) Namen befuellen,
+        // nicht mit ggf. abweichenden people-Spalten
+        if ($type === 'people') {
+            $pn = crud_primary_name((int)$row['id']);
+            if ($pn) {
+                $values['given_name'] = $pn['given_names'];
+                $values['surname']    = $pn['surname'];
+                $values['prefix']     = $pn['prefix'];
+            }
+        }
     }
 
     $page_title = L('edit.page_title_edit', $cfg['label'] . ' ' . ($row['gramps_id'] ?? ''));

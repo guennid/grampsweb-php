@@ -119,7 +119,7 @@ include __DIR__ . '/includes/header.php';
 <div class="card profile-head">
     <div class="profile-info">
         <?= crud_edit_button('citation.php', (int)$citation['id']) ?>
-        <h2 style="margin:0 0 4px"><?= e(L('citation.page_title', $citation['gramps_id'])) ?></h2>
+        <h2 style="margin:0 0 4px"><?= e(L('citation.page_title', $citation['gramps_id'])) ?> <?= dt_priv_badge($citation['priv'] ?? 0) ?></h2>
         <p style="margin:0 0 10px;color:var(--text-dim);font-size:13px">
             <?= $source
                 ? L('col.source') . ': <a href="source.php?id=' . (int)$source['id'] . '">' . e($source['title'] ?: $source['gramps_id']) . '</a>'

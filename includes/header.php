@@ -40,12 +40,10 @@ function nav_link(string $href, string $label, string $key, string $active, stri
             nav_link('index.php',      L('nav.home'), 'home',      $active, '&#127968;');
             nav_link('blog.php',                  L('nav.blog'), 'blog',       $active, '&#128221;');
             nav_link('tree.php',                  L('nav.tree'), 'tree',       $active, '&#127795;');
-            nav_link('timeline.php',              L('nav.timeline'), 'timeline',   $active, '&#128337;');
-            nav_link('placeholder.php?p=map',        L('nav.map'), 'map',        $active, '&#128506;');
-            nav_link('dna.php',                  L('nav.dna'), 'dna',        $active, '&#129516;');
+            nav_link('list.php?type=people&tabs=0', L('type.people'), 'people', $active, '&#128100;');
             ?>
             <?php
-            $listKeys    = array_keys(list_types());
+            $listKeys    = array_diff(array_keys(list_types()), ['people']); // Personen haben einen eigenen Menüpunkt
             $listActive  = in_array($active, $listKeys, true) ? 'listen' : '';
             $listHref    = in_array($active, $listKeys, true)
                          ? 'list.php?type=' . urlencode($active)
@@ -98,12 +96,5 @@ function nav_link(string $href, string $label, string $key, string $active, stri
     <div class="main">
         <header class="topbar">
             <h1><?= e($page_title) ?></h1>
-            <form class="search" method="get" action="<?= e($_SERVER['SCRIPT_NAME']) ?>">
-                <?php if (!empty($_GET['type'])): ?>
-                    <input type="hidden" name="type" value="<?= e($_GET['type']) ?>">
-                <?php endif; ?>
-                <input type="text" name="q" placeholder="<?= e(L('common.search')) ?>" value="<?= e($_GET['q'] ?? '') ?>">
-                <span aria-hidden="true">&#128269;</span>
-            </form>
         </header>
         <main class="content">

@@ -1,0 +1,527 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<database xmlns="http://gramps-project.org/xml/1.7.1/">
+<header>
+  <created date="2026-12-27T13:20:04+01:00" version="GrampsWeb-PHP"/>
+  <creator>GrampsWeb-PHP</creator>
+</header>
+<places>
+  <placeobj handle="_GEO5227241" id="GEO5227241" change="1798372043" type="Ort">
+    <pname value="Unbenannter Ort"/>
+    <coord lat="44.376980" long="-97.526980"/>
+    <placeref hlink="_GEO5228997"/>
+  </placeobj>
+  <placeobj handle="_GEO5114337" id="GEO5114337" change="1798372043" type="Ort">
+    <pname value="Unbenannter Ort"/>
+    <pname value="Oil Creek"/>
+    <coord lat="42.195969" long="-78.332520"/>
+    <placeref hlink="_GEO5106997"/>
+  </placeobj>
+  <placeobj handle="_GEO5279468" id="GEO5279468" change="1798372043" type="Ort">
+    <pname value="Unbenannter Ort"/>
+    <pname value="Badger State"/>
+    <pname value="State of Wisconsin"/>
+    <pname value="WI"/>
+    <coord lat="44.500240" long="-90.000410"/>
+    <placeref hlink="_GEO6252001"/>
+  </placeobj>
+  <placeobj handle="_GEO4273857" id="GEO4273857" change="1798372043" type="Ort">
+    <pname value="Unbenannter Ort"/>
+    <pname value="Territory of Kansas"/>
+    <pname value="KS"/>
+    <pname value="State of Kansas"/>
+    <pname value="Sunflower State"/>
+    <coord lat="38.500290" long="-98.500630"/>
+    <placeref hlink="_GEO6252001"/>
+  </placeobj>
+  <placeobj handle="_GEO4862182" id="GEO4862182" change="1798372043" type="Ort">
+    <pname value="Unbenannter Ort"/>
+    <pname value="Hawkeye State"/>
+    <pname value="IA"/>
+    <pname value="State of Iowa"/>
+    <coord lat="42.000270" long="-93.500490"/>
+    <placeref hlink="_GEO6252001"/>
+  </placeobj>
+  <placeobj handle="_GEO5051769" id="GEO5051769" change="1798372043" type="Ort">
+    <pname value="Unbenannter Ort"/>
+    <coord lat="44.225560" long="-95.468610"/>
+    <placeref hlink="_GEO5042847"/>
+  </placeobj>
+  <placeobj handle="_GEO5053797" id="GEO5053797" change="1798372043" type="Ort">
+    <pname value="Unbenannter Ort"/>
+    <coord lat="44.286940" long="-92.426390"/>
+    <placeref hlink="_GEO5051601"/>
+  </placeobj>
+  <placeobj handle="_GEO5249277" id="GEO5249277" change="1798372043" type="Ort">
+    <pname value="Unbenannter Ort"/>
+    <coord lat="43.063630" long="-88.599250"/>
+    <placeref hlink="_GEO5257788"/>
+  </placeobj>
+  <placeobj handle="_GEO5769223" id="GEO5769223" change="1798372043" type="Ort">
+    <pname value="Unbenannter Ort"/>
+    <pname value="South Dakota"/>
+    <pname value="Dakota territory"/>
+    <pname value="Coyote State"/>
+    <pname value="SD"/>
+    <pname value="State of South Dakota"/>
+    <pname value="Dakȟóta itókaga"/>
+    <coord lat="44.500260" long="-100.250690"/>
+    <placeref hlink="_GEO6252001"/>
+  </placeobj>
+  <placeobj handle="_GEO6252001" id="GEO6252001" change="1798372043" type="Ort">
+    <pname value="United States"/>
+    <pname value="USA"/>
+    <pname value="United States of America"/>
+    <pname value="United States"/>
+    <pname value="U.S."/>
+    <pname value="U.S.A."/>
+    <coord lat="39.760000" long="-98.500000"/>
+  </placeobj>
+  <placeobj handle="_GEO5228997" id="GEO5228997" change="1798372043" type="Ort">
+    <pname value="Unbenannter Ort"/>
+    <pname value="Kingsbury"/>
+    <coord lat="44.369590" long="-97.491480"/>
+    <placeref hlink="_GEO5769223"/>
+  </placeobj>
+  <placeobj handle="_GEO5128638" id="GEO5128638" change="1798372043" type="Ort">
+    <pname value="Unbenannter Ort"/>
+    <pname value="New York"/>
+    <pname value="Neu Jorck"/>
+    <pname value="Empire State"/>
+    <pname value="New Nederlandt"/>
+    <pname value="New Netherland"/>
+    <pname value="NY"/>
+    <pname value="State of New York"/>
+    <coord lat="43.000350" long="-75.499900"/>
+    <placeref hlink="_GEO6252001"/>
+  </placeobj>
+  <placeobj handle="_GEO5042847" id="GEO5042847" change="1798372043" type="Ort">
+    <pname value="Redwood, Minnesota, United States"/>
+    <coord lat="44.403660" long="-95.253830"/>
+    <placeref hlink="_GEO5037779"/>
+  </placeobj>
+  <placeobj handle="_GEO5037779" id="GEO5037779" change="1798372043" type="Ort">
+    <pname value="Minnesota, United States"/>
+    <pname value="MN"/>
+    <coord lat="46.250240" long="-94.250550"/>
+    <placeref hlink="_GEO6252001"/>
+  </placeobj>
+  <placeobj handle="_GEO5051601" id="GEO5051601" change="1798372043" type="Ort">
+    <pname value="Wabasha, Minnesota, United States"/>
+    <pname value="Wabasha"/>
+    <coord lat="44.284280" long="-92.230270"/>
+    <placeref hlink="_GEO5037779"/>
+  </placeobj>
+  <placeobj handle="_GEO5106997" id="GEO5106997" change="1798372043" type="Ort">
+    <pname value="Allegany, New York, United States"/>
+    <pname value="Allegany"/>
+    <coord lat="42.257390" long="-78.027560"/>
+    <placeref hlink="_GEO5128638"/>
+  </placeobj>
+  <placeobj handle="_GEO5257788" id="GEO5257788" change="1798372043" type="Ort">
+    <pname value="Jefferson, Wisconsin, United States"/>
+    <pname value="Jefferson"/>
+    <coord lat="43.020820" long="-88.775870"/>
+    <placeref hlink="_GEO5279468"/>
+  </placeobj>
+</places>
+<events>
+  <event handle="_E0011" id="E0011" change="1798372043">
+  <dateval val="1880-06-01"/>
+    <place hlink="_GEO5227241"/>
+  </event>
+  <event handle="_E0002" id="E0002" change="1798372043">
+  <dateval val="1836-01-10"/>
+    <place hlink="_GEO5114337"/>
+  </event>
+  <event handle="_E0005" id="E0005" change="1798372043">
+  <dateval val="1865" type="about"/>
+    <place hlink="_GEO5279468"/>
+  </event>
+  <event handle="_E0006" id="E0006" change="1798372043">
+  <dateval val="1867" type="about"/>
+    <place hlink="_GEO5279468"/>
+  </event>
+  <event handle="_E0007" id="E0007" change="1798372043">
+  <dateval val="1870" type="about"/>
+    <place hlink="_GEO4273857"/>
+  </event>
+  <event handle="_E0010" id="E0010" change="1798372043">
+  <dateval val="1877" type="about"/>
+    <place hlink="_GEO4862182"/>
+  </event>
+  <event handle="_E0003" id="E0003" change="1798372043">
+  <dateval val="1839-12-12"/>
+    <place hlink="_GEO5279468"/>
+  </event>
+  <event handle="_E0017" id="E0017" change="1798372043">
+    <description>Chief Historian, US Census Bureau</description>
+  <dateval val="2015-06" type="after"/>
+  </event>
+  <event handle="_E0016" id="E0016" change="1798372043">
+    <description>Ph.D. History, University of Leeds</description>
+  <dateval val="2013-01-01"/>
+  </event>
+  <event handle="_E0018" id="E0018" change="1798372043">
+    <description>Webinar prep: Finding Your Roots - Beyond the Names  2pm ET Thurs 25 Feb 2021</description>
+  <dateval val="2021-03-23"/>
+  </event>
+  <event handle="_E0015" id="E0015" change="1798372043">
+    <description>M.S., Education, Long Island University, Brooklyn, New York, USA</description>
+  </event>
+  <event handle="_E0013" id="E0013" change="1798372043">
+  <dateval val="1902-01-01"/>
+    <place hlink="_GEO5227241"/>
+  </event>
+  <event handle="_E0008" id="E0008" change="1798372043">
+  <dateval val="1875-01-01"/>
+    <place hlink="_GEO5051769"/>
+  </event>
+  <event handle="_E0009" id="E0009" change="1798372043">
+  <dateval val="1876-01-01"/>
+    <place hlink="_GEO5053797"/>
+  </event>
+  <event handle="_E0012" id="E0012" change="1798372043">
+  <dateval val="1890-06-01"/>
+  </event>
+  <event handle="_E0014" id="E0014" change="1798372043">
+  <dateval val="1924-01-01"/>
+    <place hlink="_GEO5227241"/>
+  </event>
+  <event handle="_E0004" id="E0004" change="1798372043">
+  <dateval val="1860-02-01"/>
+    <place hlink="_GEO5249277"/>
+  </event>
+</events>
+<repositories>
+  <repository handle="_R0000" id="R0000" change="1798372043">
+    <rname>The U.S. National Archives and Records Administration (NARA)</rname>
+    <type>Archiv</type>
+  </repository>
+  <repository handle="_R0001" id="R0001" change="1798372043">
+    <rname>FamilySearch</rname>
+    <type>Archiv</type>
+  </repository>
+  <repository handle="_R0002" id="R0002" change="1798372043">
+    <rname>www.geonames.org</rname>
+    <type>Archiv</type>
+  </repository>
+</repositories>
+<sources>
+  <source handle="_S0000" id="S0000" change="1798372043">
+    <stitle>1880 US Census</stitle>
+    <sauthor>Bureau of the Census</sauthor>
+    <spubinfo>Washington, D. C., USA</spubinfo>
+    <reporef hlink="_R0001" callno="https://www.familysearch.org/records/images/search-results?imageGroupNumbers=005157322"/>
+  </source>
+  <source handle="_S0001" id="S0001" change="1798372043">
+    <stitle>GeoNames</stitle>
+    <sauthor>Marc Wick</sauthor>
+    <spubinfo>www.geonames.org</spubinfo>
+    <reporef hlink="_R0002"/>
+  </source>
+  <source handle="_S0007" id="S0007" change="1798372043">
+    <stitle>1890 US Census</stitle>
+    <sauthor>Bureau of the Census</sauthor>
+    <spubinfo>Washington, D. C., USA</spubinfo>
+  </source>
+  <source handle="_S0002" id="S0002" change="1798372043">
+    <stitle>1870 US Census</stitle>
+    <sauthor>Bureau of the Census</sauthor>
+    <spubinfo>Washington, D. C., USA</spubinfo>
+  </source>
+  <source handle="_S0003" id="S0003" change="1798372043">
+    <stitle>1860 US Census</stitle>
+    <sauthor>Bureau of the Census</sauthor>
+    <spubinfo>Washington, D. C., USA</spubinfo>
+  </source>
+  <source handle="_S0004" id="S0004" change="1798372043">
+    <stitle>1950 US Census</stitle>
+    <sauthor>Bureau of the Census</sauthor>
+    <spubinfo>Washington, D. C., USA</spubinfo>
+  </source>
+  <source handle="_S0005" id="S0005" change="1798372043">
+    <stitle>1841 England and Wales Census</stitle>
+    <sauthor>Census Returns of England and Wales</sauthor>
+    <spubinfo>Kew, Surrey, England</spubinfo>
+  </source>
+  <source handle="_S0006" id="S0006" change="1798372043">
+    <stitle>1790 US Census</stitle>
+    <sauthor>Bureau of the Census</sauthor>
+    <spubinfo>USA</spubinfo>
+  </source>
+</sources>
+<citations>
+  <citation handle="_C0000" id="C0000" change="1798372043">
+    <page>https://www.familysearch.org/ark:/61903/3:1:33SQ-GYB4-9W5K?view=index&amp;personArk=%2Fark%3A%2F61903%2F</page>
+    <confidence>1</confidence>
+  <dateval val="1880-06-01"/>
+    <sourceref hlink="_S0000"/>
+    <objref hlink="_O0000"/>
+  </citation>
+  <citation handle="_C0001" id="C0001" change="1798372043">
+    <page>GeoNames ID: 5227241</page>
+    <confidence>2</confidence>
+    <sourceref hlink="_S0001"/>
+  </citation>
+  <citation handle="_C0002" id="C0002" change="1798372043">
+    <page>GeoNames ID: 5228997</page>
+    <confidence>2</confidence>
+    <sourceref hlink="_S0001"/>
+  </citation>
+  <citation handle="_C0003" id="C0003" change="1798372043">
+    <page>GeoNames ID: 5769223</page>
+    <confidence>2</confidence>
+    <sourceref hlink="_S0001"/>
+  </citation>
+  <citation handle="_C0004" id="C0004" change="1798372043">
+    <page>GeoNames ID: 6252001</page>
+    <confidence>2</confidence>
+    <sourceref hlink="_S0001"/>
+  </citation>
+  <citation handle="_C0005" id="C0005" change="1798372043">
+    <page>GeoNames ID: 5279468</page>
+    <confidence>2</confidence>
+    <sourceref hlink="_S0001"/>
+  </citation>
+  <citation handle="_C0006" id="C0006" change="1798372043">
+    <page>GeoNames ID: 5128638</page>
+    <confidence>2</confidence>
+    <sourceref hlink="_S0001"/>
+  </citation>
+  <citation handle="_C0007" id="C0007" change="1798372043">
+    <page>GeoNames ID: 5279468</page>
+    <confidence>2</confidence>
+    <sourceref hlink="_S0001"/>
+  </citation>
+  <citation handle="_C0008" id="C0008" change="1798372043">
+    <page>GeoNames ID: 4273857</page>
+    <confidence>2</confidence>
+    <sourceref hlink="_S0001"/>
+  </citation>
+  <citation handle="_C0009" id="C0009" change="1798372043">
+    <page>GeoNames ID: 4862182</page>
+    <confidence>2</confidence>
+    <sourceref hlink="_S0001"/>
+  </citation>
+  <citation handle="_C0010" id="C0010" change="1798372043">
+    <confidence>1</confidence>
+  <dateval val="1890-06-01"/>
+    <sourceref hlink="_S0007"/>
+  </citation>
+  <citation handle="_C0011" id="C0011" change="1798372043">
+    <page>GeoNames ID: 5051769</page>
+    <confidence>2</confidence>
+    <sourceref hlink="_S0001"/>
+  </citation>
+  <citation handle="_C0012" id="C0012" change="1798372043">
+    <page>GeoNames ID: 5042847</page>
+    <confidence>2</confidence>
+    <sourceref hlink="_S0001"/>
+  </citation>
+  <citation handle="_C0013" id="C0013" change="1798372043">
+    <page>GeoNames ID: 5037779</page>
+    <confidence>2</confidence>
+    <sourceref hlink="_S0001"/>
+  </citation>
+  <citation handle="_C0014" id="C0014" change="1798372043">
+    <page>GeoNames ID: 5053797</page>
+    <confidence>2</confidence>
+    <sourceref hlink="_S0001"/>
+  </citation>
+  <citation handle="_C0015" id="C0015" change="1798372043">
+    <page>GeoNames ID: 5051601</page>
+    <confidence>2</confidence>
+    <sourceref hlink="_S0001"/>
+  </citation>
+  <citation handle="_C0016" id="C0016" change="1798372043">
+    <page>GeoNames ID: 5114337</page>
+    <confidence>2</confidence>
+    <sourceref hlink="_S0001"/>
+  </citation>
+  <citation handle="_C0017" id="C0017" change="1798372043">
+    <page>GeoNames ID: 5106997</page>
+    <confidence>2</confidence>
+    <sourceref hlink="_S0001"/>
+  </citation>
+  <citation handle="_C0018" id="C0018" change="1798372043">
+    <page>GeoNames ID: 5249277</page>
+    <confidence>2</confidence>
+    <sourceref hlink="_S0001"/>
+  </citation>
+  <citation handle="_C0019" id="C0019" change="1798372043">
+    <page>GeoNames ID: 5257788</page>
+    <confidence>2</confidence>
+    <sourceref hlink="_S0001"/>
+  </citation>
+</citations>
+<notes>
+  <note handle="_N0002" id="N0002" change="1798372043" type="General">
+    <text>Place information from GeoNames
+GeoNames was founded by Marc Wick. You can reach him at marc@geonames.org
+GeoNames is a project of Unxos GmbH, Weingartenstrasse 8, 8708 Männedorf, Switzerland.
+This work is licensed under a Creative Commons Attribution 3.0 License</text>
+  </note>
+  <note handle="_N0001" id="N0001" change="1798372043" type="General">
+    <text>This is an example of Census data entered via the Forms gramplet add-on in Gramps genealogy software.
+
+The source file is a Census page used in the Finding Your Roots - Beyond the Names webinar by Dr. Sharon Tosi Lacey , Chief Historian of the US Census Bureau. In this Feb. 2021 video presentation, she describes how 1880 census data was gathered and used originally... and what modern genealogists can deduce from that data. A transcript PDF file is also available.
+
+The webinar is about the data, not about genealogy software. We use it as example data of census form data  because the webinar introduces the data source and we can concentrate on describing the logging and reporting tools. 
+
+The data is used to demonstrate:
+  • the Forms gramplet add-on 
+  • the Form definitions add-on
+  • the Form testing add-on
+  • the Census_Report add-on (from Gramps 4.0)
+  • the Census Check quick report add-on (a 2018 experimental gramplet) 
+It also shows the differences in Citations, Sources and Repositories. And how those difference complement each other. And how custom Attributes can applied to Events and the Citation ecology.
+
+
+Read &quot;Forms related&quot; threads on the Gramps community support forum
+View the videos:
+  • GRAMPS {4.x}: Using the Form Gramplet 
+  • GRAMPS {4.x}: Defining Custom Forms for the Form Gramplet</text>
+  </note>
+</notes>
+<objects>
+  <object handle="_O0000" id="O0000" change="1798372043">
+    <file src="1880 Ingalls Census.jpg" mime="image/jpeg" description="1880 Ingalls Census" checksum="b2d46a0d7aad798e9d1ef09f9a500bbf"/>
+  <dateval val="1890-06-01"/>
+  </object>
+</objects>
+<tags>
+</tags>
+<people>
+  <person handle="_I0000" id="I0000" change="1798372043">
+    <gender>M</gender>
+    <name type="Birth Name">
+      <first>x</first>
+    </name>
+  </person>
+  <person handle="_I0001" id="I0001" change="1798372043">
+    <gender>M</gender>
+    <name type="Birth Name">
+      <first>Charles Phillip</first>
+      <surname>Ingalls</surname>
+    </name>
+    <eventref hlink="_E0011"/>
+    <eventref hlink="_E0002"/>
+    <eventref hlink="_E0013"/>
+    <parentin hlink="_F0001"/>
+    <citationref hlink="_C0000"/>
+  </person>
+  <person handle="_I0002" id="I0002" change="1798372043">
+    <gender>U</gender>
+    <name type="Birth Name">
+      <first>Caroline Lake</first>
+      <surname>Ingalls</surname>
+      <famnick>Quiner</famnick>
+      <title>Mrs.</title>
+    </name>
+    <name type="Birth Name">
+      <first>Caroline Lake</first>
+      <surname>Quiner</surname>
+    </name>
+    <eventref hlink="_E0011"/>
+    <eventref hlink="_E0003"/>
+    <eventref hlink="_E0014"/>
+    <parentin hlink="_F0001"/>
+    <citationref hlink="_C0000"/>
+  </person>
+  <person handle="_I0003" id="I0003" change="1798372043">
+    <gender>U</gender>
+    <name type="Birth Name">
+      <first>Mary Amelia</first>
+      <surname>Ingalls</surname>
+    </name>
+    <eventref hlink="_E0011"/>
+    <eventref hlink="_E0005"/>
+    <childof hlink="_F0001"/>
+    <citationref hlink="_C0000"/>
+  </person>
+  <person handle="_I0004" id="I0004" change="1798372043">
+    <gender>U</gender>
+    <name type="Birth Name">
+      <first>Laura Elizabeth</first>
+      <surname>Wilder</surname>
+      <famnick>Ingalls</famnick>
+      <title>Mrs.</title>
+    </name>
+    <name type="Birth Name">
+      <first>Laura Elizabeth</first>
+      <surname>Ingalls</surname>
+    </name>
+    <eventref hlink="_E0011"/>
+    <eventref hlink="_E0006"/>
+    <childof hlink="_F0001"/>
+    <citationref hlink="_C0000"/>
+  </person>
+  <person handle="_I0005" id="I0005" change="1798372043">
+    <gender>U</gender>
+    <name type="Birth Name">
+      <first>Caroline Celestia</first>
+      <surname>Swanzey</surname>
+      <famnick>Ingalls</famnick>
+      <title>Mrs.</title>
+    </name>
+    <name type="Birth Name">
+      <first>Caroline Celestia</first>
+      <surname>Ingalls</surname>
+    </name>
+    <eventref hlink="_E0011"/>
+    <eventref hlink="_E0007"/>
+    <childof hlink="_F0001"/>
+    <citationref hlink="_C0000"/>
+  </person>
+  <person handle="_I0007" id="I0007" change="1798372043">
+    <gender>U</gender>
+    <name type="Birth Name">
+      <first>Grace Pearl</first>
+      <surname>Dow</surname>
+      <famnick>Ingalls</famnick>
+      <title>Mrs.</title>
+    </name>
+    <name type="Birth Name">
+      <first>Grace Pearl</first>
+      <surname>Ingalls</surname>
+    </name>
+    <eventref hlink="_E0011"/>
+    <eventref hlink="_E0010"/>
+    <childof hlink="_F0001"/>
+    <citationref hlink="_C0000"/>
+  </person>
+  <person handle="_I0008" id="I0008" change="1798372043">
+    <gender>U</gender>
+    <name type="Birth Name">
+      <first>Sharon</first>
+      <surname>Tosi</surname>
+      <title>Dr.</title>
+    </name>
+    <eventref hlink="_E0017"/>
+    <eventref hlink="_E0016"/>
+    <eventref hlink="_E0018"/>
+    <eventref hlink="_E0015"/>
+  </person>
+  <person handle="_I0006" id="I0006" change="1798372043">
+    <gender>M</gender>
+    <name type="Birth Name">
+      <first>Charles Frederick</first>
+      <surname>Ingalls</surname>
+    </name>
+    <eventref hlink="_E0008"/>
+    <eventref hlink="_E0009"/>
+    <childof hlink="_F0001"/>
+  </person>
+</people>
+<families>
+  <family handle="_F0001" id="F0001" change="1798372043">
+    <father hlink="_I0001"/>
+    <mother hlink="_I0002"/>
+    <childref hlink="_I0003"/>
+    <childref hlink="_I0004"/>
+    <childref hlink="_I0005"/>
+    <childref hlink="_I0007"/>
+    <childref hlink="_I0006"/>
+  </family>
+</families>
+</database>

@@ -1,0 +1,18 @@
+# WebSync-API: alle Pfade unter /api/ laufen durch index.php.
+# Ausserdem wird der Authorization-Header an PHP weitergereicht
+# (notwendig fuer "Bearer"-Token-Authentifizierung).
+
+RewriteEngine On
+
+# Authorization-Header durchreichen (CGI/FastCGI-Szenarien)
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+# Bestehende Dateien/Verzeichnisse nicht umschreiben
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^ index.php [QSA,L]
+
+# Hinweis: fuer grosse Medien-Uploads (PUT mit rohem Body) muessen
+# post_max_size und upload_max_filesize in php.ini gross genug sein;
+# der Rohe Body laeuft bei PUT unabhaengig davon durch php://input,
+# wird aber von Apache requestBodyLimit begrenzt (XAMPP-Standard: 128 MB).

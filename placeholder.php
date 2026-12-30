@@ -10,7 +10,6 @@ $titles = [
     'tree'       => L('nav.tree'),
     'timeline'   => L('nav.timeline'),
     'map'        => L('nav.map'),
-    'dna'        => L('nav.dna'),
     'recent'     => L('nav.history'),
     'bookmarks'  => L('nav.bookmarks'),
     'tasks'      => L('nav.tasks'),

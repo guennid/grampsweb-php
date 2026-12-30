@@ -44,14 +44,19 @@ function note_target_link(string $refType, int $refId): string
     [$table, $script, $labelKey] = $map[$refType];
     $labelTpl = L($labelKey) . ' %s';
 
-    // Anzeigename je Typ ermitteln
-    $nameCol = match ($refType) {
-        'person'     => null, // eigener SELECT unten
-        'family', 'event', 'citation' => 'gramps_id',
-        'place', 'repository'         => 'name',
-        'source', 'media'             => 'title',
-        'note'                        => 'gramps_id',
-    };
+    // Anzeigename je Typ ermitteln (Array-Map statt match, laeuft ab PHP 7.4)
+    $nameMap = [
+        'person'   => null, // eigener SELECT unten
+        'family'   => 'gramps_id',
+        'event'    => 'gramps_id',
+        'citation' => 'gramps_id',
+        'place'    => 'name',
+        'repository' => 'name',
+        'source'   => 'title',
+        'media'    => 'title',
+        'note'     => 'gramps_id',
+    ];
+    $nameCol = $nameMap[$refType] ?? null;
 
     if ($refType === 'person') {
         $stmt = db()->prepare('SELECT prefix, given_name, surname FROM people WHERE id = ?');

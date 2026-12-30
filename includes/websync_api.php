@@ -17,9 +17,10 @@
  * Authentifizierung: HTTP-Header "Authorization: Bearer <token>" oder
  * Query-Parameter "jwt=<token>" (das Plugin braucht beides).
  *
- * Handle-Konvention: wie im Export handle = "_" + gramps_id. vom Plugin
- * selbst vergebene Handles (z. B. "O1abc..") werden in der Tabelle
- * sync_handles mitgeschrieben, damit Medien danach noch auffindbar sind.
+ * Handle-Konvention: Der Export schreibt die in sync_handles aufgezeichneten
+ * Desktop-Handles (vom Plugin per Upload gemeldet bzw. beim Import uebernommen);
+ * fuer bekannte Objekte lautet das XML-Handle dann "_" + Desktop-Handle,
+ * sonst "_" + gramps_id.
  *
  * Wichtig fuer die Transaktions-Verarbeitung: Der bestehende Importer
  * ersetzt Objekte per "DELETE + INSERT" (neue auto-increment-IDs!).
@@ -294,12 +295,51 @@ function ws_metadata(): void
 
 function ws_export(PDO $pdo): void
 {
-    $xml = grampsweb_export_xml($pdo, true); // inkl. Medienobjekte
-    if (!headers_sent()) {
-        header('Content-Type: application/gzip');
-        header('Content-Disposition: attachment; filename="grampsweb.gramps"');
+    // Streaming ueber Temp-Dateien: grosse Baeue erzeugt sonst eine XML-Zeile-
+    // Millionensammlung im Speicher -> OOM. Hier bleibt der RAM konstant klein.
+    $xmlPath = tempnam(sys_get_temp_dir(), 'gwexp');
+    $gzPath  = $xmlPath . '.gz';
+    $fh = fopen($xmlPath, 'wb');
+    if ($fh === false) {
+        ws_out(500, ['error' => 'Temp-Datei nicht oeffenbar']);
+        return;
     }
-    echo gzencode($xml, 6);
+    try {
+        grampsweb_export_xml($pdo, true, $fh); // inkl. Medienobjekte
+        fclose($fh);
+        $fh = null;
+
+        $gz = gzopen($gzPath, 'w6');
+        $src = fopen($xmlPath, 'rb');
+        while (!feof($src)) {
+            $chunk = fread($src, 262144);
+            if ($chunk !== false && $chunk !== '') {
+                gzwrite($gz, $chunk);
+            }
+        }
+        fclose($src);
+        gzclose($gz);
+
+        if (!headers_sent()) {
+            header('Content-Type: application/gzip');
+            header('Content-Disposition: attachment; filename="grampsweb.gramps"');
+        }
+        $in = fopen($gzPath, 'rb');
+        while (!feof($in)) {
+            $chunk = fread($in, 262144);
+            if ($chunk !== false && $chunk !== '') {
+                echo $chunk;
+                flush();
+            }
+        }
+        fclose($in);
+    } finally {
+        if ($fh !== null) {
+            fclose($fh);
+        }
+        @unlink($xmlPath);
+        @unlink($gzPath);
+    }
 }
 
 /**
@@ -687,14 +727,17 @@ function ws_apply_transactions(PDO $pdo, array $items, array $user): array
             continue;
         }
         $handle = trim((string)($obj['handle'] ?? $item['handle'] ?? ''));
-        [$gid] = ws_ids($obj);
-        if ($gid === '' && $handle !== '') {
-            $gid = ltrim($handle, '_');
-        }
+        $gid = trim((string)($obj['gramps_id'] ?? ''));
         if ($gid === '') {
             $gid = trim((string)($item['gramps_id'] ?? ''));
         }
-        if ($gid === '') {
+        if ($gid === '' && $handle !== '' && $class !== 'event') {
+            // Handle-Fallback nur fuer Nicht-Events: ID-lose Events muessen
+            // mit gid='' ankommen (id="" im XML), damit der Import sie als
+            // id-lostspeichert und der Export sie wieder id-lost liefert.
+            $gid = ltrim($handle, '_');
+        }
+        if ($gid === '' && $handle === '') {
             $errors[] = "Item $i: weder gramps_id noch Handle";
             continue;
         }
@@ -748,7 +791,7 @@ function ws_apply_transactions(PDO $pdo, array $items, array $user): array
     // --- Import mit reparierter Referenzpflege ------------------------
     $log = [];
 
-    // Schema + Handle-Map VOR der Transaktion vorbereiten: ensureSchema
+    // Schema VOR der Transaktion vorbereiten: ensureSchema
     // führt DDL aus (CREATE TABLE IF NOT EXISTS, ALTER TABLE) und DDL
     // loest in MySQL/MariaDB ein implizites Commit aus — innerhalb der
     // Transaktion wuerde das den gesamten Sync-Block unwiederufbar
@@ -758,7 +801,11 @@ function ws_apply_transactions(PDO $pdo, array $items, array $user): array
         try {
             $importer = new GrampsImporter($pdo, true, $log);
             $importer->ensureSchema();
-            $importer->primeExistingHandles();
+            // Kein Priming der Handle-Map: Die Aufloesung ist lazy
+            // (GrampsImporter::lookupHandle) — Referenzen auf unveraenderte
+            // Objekte werden bei erster Benutzung in der DB nachgeschlagen.
+            // Ein Voll-Priming wuerde bei grossen Datenbanken das
+            // Speicherlimit von PHP sprengen.
         } catch (Throwable $t) {
             return ['error' => 'Sync-Vorbereitung fehlgeschlagen: ' . $t->getMessage()];
         }
@@ -777,18 +824,33 @@ function ws_apply_transactions(PDO $pdo, array $items, array $user): array
         }
 
         if ($importer !== null) {
-            $importer->run($tmp, false, false); // Schema ist schon sichergestellt
+            // $recalcAll=false: evt_recalc_all ist O(gesamte DB) und würde
+            // auf der zweiten Verbindung (db()) an den Locks dieser
+            // Transaktion hängen — die Nachkalkulation fuer die Batch-
+            // Objekte erfolgt unten, bewusst ERST nach dem Commit.
+            $importer->run($tmp, false, false, false); // Schema ist schon sichergestellt
         }
 
         ws_reconcile($pdo, $oldIds, $deletes);
 
-        // Gesehene Handles aufzeichnen (fuer Medien-Zuordnung beim naechsten Sync)
+        // Gesehene Handles aufzeichnen (fuer Medien-Zuordnung und fuer den
+        // Export, der dieselben Handles schreibt wie Gramps lokal).
         if (!empty($handlePairs)) {
+            $old = $pdo->prepare('DELETE FROM sync_handles WHERE gramps_id = ? AND handle <> ?');
             $st = $pdo->prepare(
                 'INSERT INTO sync_handles (handle, gramps_id, ref_type) VALUES (?, ?, ?)
                  ON DUPLICATE KEY UPDATE gramps_id = VALUES(gramps_id), ref_type = VALUES(ref_type)'
             );
             foreach ($handlePairs as [$h, $g, $t]) {
+                // Aeltere Handles desselben Objekts entfernen (z. B. nach
+                // Import einer neu erzeugten Datenbank), damit pro gramps_id
+                // nur ein Handle existiert. Bei id-losen Events (g='') das
+                // NICHT tun: dort darf nur genau ein Handle stehen und das
+                // Loeschen mit gramps_id='' wuerde fremde ID-los-Zuordnungen
+                // vernichten.
+                if ($g !== '') {
+                    $old->execute([$g, $h]);
+                }
                 $st->execute([$h, $g, $t]);
             }
         }
@@ -806,6 +868,96 @@ function ws_apply_transactions(PDO $pdo, array $items, array $user): array
 
     $applied = array_sum(array_map('count', $buckets)) + array_sum(array_map('count', $deletes));
     $importErrors = $log['errors'] ?? [];
+
+    // Abgeleitete Spalten (birth_*/death_*/marriage_*) NUR fuer die Objekte
+    // des Batches nachfuehren (evt_recalc_all wäre O(gesamte DB)). Erst nach
+    // dem Commit, damit events_lib (zweite Verbindung db()) die neu
+    // importierten Zeilen sehen kann.
+    $pGids = $fGids = $eGids = [];
+    foreach ($items as $item) {
+        if (!is_array($item)) {
+            continue;
+        }
+        $class = ws_normalize_class((string)($item['_class'] ?? ''));
+        $obj   = $item['new'] ?? $item['old'] ?? null;
+        if (!is_array($obj)) {
+            continue;
+        }
+        if ($class === 'event') {
+            // ID-lose Events: rohe gramps_id ('' erlaubt) statt ws_ids-
+            // Handle-Fallback, damit die Nachkalkulation die ''-Zeile findet.
+            $gid = trim((string)($obj['gramps_id'] ?? ''));
+        } else {
+            [$gid] = ws_ids($obj);
+        }
+        if ($gid === '') {
+            if ($class !== 'event') {
+                continue;
+            }
+        }
+        if ($class === 'person') {
+            $pGids[$gid] = true;
+        } elseif ($class === 'family') {
+            $fGids[$gid] = true;
+        } elseif ($class === 'event') {
+            $eGids[$gid] = true;
+        }
+    }
+    $pIds = [];
+    $fIds = [];
+    if (!empty($eGids)) {
+        // Beteiligte Personen/Familien der Batch-Ereignisse mitnehmen
+        // (bei gelöschten Ereignissen liefert der Join nichts zurück —
+        // die Altdaten bleiben nach dem Altdaten-Schutz erhalten).
+        $eg = array_keys($eGids);
+        $in = implode(',', array_fill(0, count($eg), '?'));
+        $st = $pdo->prepare(
+            'SELECT DISTINCT ep.person_id FROM event_participants ep
+               JOIN events e ON e.id = ep.event_id
+              WHERE e.gramps_id IN (' . $in . ')'
+        );
+        $st->execute($eg);
+        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $pid) {
+            $pIds[] = (int)$pid;
+        }
+        $st = $pdo->prepare(
+            'SELECT DISTINCT ef.family_id FROM event_families ef
+               JOIN events e ON e.id = ef.event_id
+              WHERE e.gramps_id IN (' . $in . ')'
+        );
+        $st->execute($eg);
+        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $fid) {
+            $fIds[] = (int)$fid;
+        }
+    }
+    if (!empty($pGids)) {
+        $pg = array_keys($pGids);
+        $in = implode(',', array_fill(0, count($pg), '?'));
+        $st = $pdo->prepare('SELECT id FROM people WHERE gramps_id IN (' . $in . ')');
+        $st->execute($pg);
+        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $pid) {
+            $pIds[] = (int)$pid;
+        }
+    }
+    if (!empty($fGids)) {
+        $fg = array_keys($fGids);
+        $in = implode(',', array_fill(0, count($fg), '?'));
+        $st = $pdo->prepare('SELECT id FROM families WHERE gramps_id IN (' . $in . ')');
+        $st->execute($fg);
+        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $fid) {
+            $fIds[] = (int)$fid;
+        }
+    }
+    if (!empty($pIds) || !empty($fIds)) {
+        require_once __DIR__ . '/events_lib.php';
+        foreach (array_unique($pIds) as $pid) {
+            evt_recalc_person($pid, false);
+        }
+        foreach (array_unique($fIds) as $fid) {
+            evt_recalc_family($fid, false);
+        }
+    }
+
     return [
         'ok'      => true,
         'applied' => $applied,
@@ -862,9 +1014,11 @@ function ws_reconcile(PDO $pdo, array $oldIds, array $deleted): void
         ],
         'families' => [
             ['family_children', 'family_id', null, 'child_id'],
+            ['event_families', 'family_id', null, 'event_id'],
         ],
         'events' => [
             ['event_participants', 'event_id', null, 'person_id,role'],
+            ['event_families', 'event_id', null, 'family_id'],
             ['event_citations', 'event_id', null, 'citation_id'],
         ],
         'citations' => [
@@ -922,6 +1076,32 @@ function ws_reconcile(PDO $pdo, array $oldIds, array $deleted): void
                 }
                 // Zeilen mit neuer ID duplizieren (INSERT IGNORE faengt Kollisionen
                 // mit Zeilen, die Durchlauf 2 schon angelegt hat), dann Altzeilen loeschen
+                if ($jt === 'family_children') {
+                    // Sonderfall: Der Import hat fuer die neue ID schon eine
+                    // Zeile angelegt (aus <childof> bzw. <childref>) — die
+                    // fuehrt dann nur TEILORDNungen. INSERT IGNORE ueberspringt
+                    // die Altzeile (PK family_id+child_id kollidiert nach dem
+                    // Ummappen), die Sortierung waere verloren. Deshalb zuerst
+                    // fehlende Ordnungen aus der Altzeile in die Neuzeile
+                    // uebernehmen (COALESCE ueberschreibt nichts Vollstaendiges).
+                    if ($colA === 'child_id') {
+                        $pdo->prepare(
+                            'UPDATE family_children t JOIN family_children s
+                                ON s.family_id = t.family_id AND s.child_id = ?
+                             SET t.ord_childof  = COALESCE(t.ord_childof, s.ord_childof),
+                                 t.ord_childref = COALESCE(t.ord_childref, s.ord_childref)
+                             WHERE t.child_id = ?'
+                        )->execute([$oldId, $newId]);
+                    } else {
+                        $pdo->prepare(
+                            'UPDATE family_children t JOIN family_children s
+                                ON s.child_id = t.child_id AND s.family_id = ?
+                             SET t.ord_childof  = COALESCE(t.ord_childof, s.ord_childof),
+                                 t.ord_childref = COALESCE(t.ord_childref, s.ord_childref)
+                             WHERE t.family_id = ?'
+                        )->execute([$oldId, $newId]);
+                    }
+                }
                 if ($colB === null) {
                     $all = ws_junction_columns($pdo, $jt);
                     $sel = [];
@@ -960,12 +1140,20 @@ function ws_reconcile(PDO $pdo, array $oldIds, array $deleted): void
                 }
             }
         }
-        // Generische Verknuepfungstabellen (Objekt selbst ist referenziert)
+        // Generische Verknuepfungstabellen (Objekt selbst ist referenziert):
+        // NUR fuer tatsaechlich geaenderte Objekte. Der Import hat deren
+        // note_links/tag_links/attributes/urls-Zeilen mit der NEUEN ID neu
+        // angelegt; die Altzeilen (ref_id = oldId) sind Verwaiste.
+        // Unveraenderte Objekte behalten ihre ID — ihre Verknuepfungen
+        // bleiben gueltig und duerfen NICHT geloescht werden. (Zusaetzlich
+        // war die ungeschuetzte Version ein Performance-Killer: 4 Loesch-
+        // queries pro Objekt in der GESAMTEN Datenbank.)
         $rt = $refTypes[$t] ?? null;
         if ($rt !== null) {
             foreach ($olds as $gid => $oldId) {
-                if (!isset($newIds[$t][$gid])) {
-                    continue; // geloescht — wird unten behandelt
+                $newId = $newIds[$t][$gid] ?? null;
+                if ($newId === null || $newId === $oldId) {
+                    continue; // geloescht (unten behandelt) oder unveraendert
                 }
                 foreach ($linkTables as $lt) {
                     $pdo->prepare("DELETE FROM `$lt` WHERE ref_type = ? AND ref_id = ?")
@@ -1040,11 +1228,13 @@ function ws_junction_columns(PDO $pdo, string $table): array
 function ws_normalize_class(string $class): string
 {
     $class = strtolower(trim($class));
-    return match ($class) {
-        'placeobj'  => 'place',
-        'media', 'mediaobject' => 'object',
-        default     => $class,
-    };
+    if ($class === 'placeobj') {
+        return 'place';
+    }
+    if ($class === 'media' || $class === 'mediaobject') {
+        return 'object';
+    }
+    return $class;
 }
 
 /**
@@ -1125,6 +1315,32 @@ function ws_surname(array $n): string
     return '';
 }
 
+/**
+ * NameOriginType (Gramps 6.0: nameorigintype.py) -> XML-Name.
+ * UNKNOWN=-1 … LOCATION=12; NONE(1) schreibt Gramps als leeren String
+ * (Attribut entfaellt). Custom(0) fuehrt eigenen Text.
+ */
+function ws_name_origin_type($v): string
+{
+    $map = [
+        -1 => 'Unknown', 2 => 'Inherited', 3 => 'Given', 4 => 'Taken',
+        5 => 'Patronymic', 6 => 'Matronymic', 7 => 'Feudal', 8 => 'Pseudonym',
+        9 => 'Patrilineal', 10 => 'Matrilineal', 11 => 'Occupation', 12 => 'Location',
+    ];
+    if (is_array($v)) {
+        if (isset($v['value']) && is_numeric($v['value'])) {
+            $val = (int)$v['value'];
+            if ($val === 0) {
+                $s = trim((string)($v['string'] ?? ''));
+                return $s !== '' ? $s : 'Custom';
+            }
+            return $map[$val] ?? '';
+        }
+        return trim((string)($v['string'] ?? ''));
+    }
+    return is_string($v) ? trim($v) : '';
+}
+
 /** <name>-Element aus Gramps-Namen */
 function ws_name_xml(array $n): string
 {
@@ -1135,17 +1351,50 @@ function ws_name_xml(array $n): string
     $L = [];
     $L[] = '    <name type="' . ws_x($type) . '">';
     $L[] = '      <first>' . ws_x($n['first_name'] ?? '') . '</first>';
-    $L[] = '      <surname>' . ws_x(ws_surname($n)) . '</surname>';
-    // prefix ist in Gramps 6 deprecated, kommt in alten Instanzen aber vor
-    $prefix = '';
-    if (isset($n['prefix']) && is_string($n['prefix'])) {
-        $prefix = $n['prefix'];
-    } elseif (isset($n['prefix_list'][0])) {
-        $p = $n['prefix_list'][0];
-        $prefix = is_string($p) ? $p : (string)($p['value'] ?? $p['string'] ?? '');
-    }
-    if ($prefix !== '') {
-        $L[] = '      <prefix>' . ws_x($prefix) . '</prefix>';
+    // Surname-Liste: Gramps 6 erlaubt MEHRERE Nachnamen pro Name, jeder mit
+    // eigenem prefix/connector/origintype (Surname: surname, prefix, primary,
+    // origintype, connector). Jeder Eintrag wird ein eigenes
+    // <surname prefix="..." prim="0" connector="..." derivation="...">NAME</surname>-
+    // Element (wie Gramps-XML-Export). Ein einzelner <surname> ohne Attribute
+    // verliert surname_list[1..] und deren Prefix — das war der X17I8778-Bug.
+    $surList = (array)($n['surname_list'] ?? []);
+    if ($surList !== []) {
+        foreach ($surList as $s) {
+            if (is_string($s)) {
+                $s = ['surname' => $s];
+            }
+            if (!is_array($s)) {
+                continue;
+            }
+            $a = '';
+            $p = trim((string)($s['prefix'] ?? ''));
+            if ($p !== '') {
+                $a .= ' prefix="' . ws_x($p) . '"';
+            }
+            if (array_key_exists('primary', $s) && !$s['primary']) {
+                $a .= ' prim="0"';
+            }
+            $c = trim((string)($s['connector'] ?? ''));
+            if ($c !== '') {
+                $a .= ' connector="' . ws_x($c) . '"';
+            }
+            $der = ws_name_origin_type($s['origintype'] ?? '');
+            if ($der !== '') {
+                $a .= ' derivation="' . ws_x($der) . '"';
+            }
+            $L[] = '      <surname' . $a . '>' . ws_x(trim((string)($s['surname'] ?? ''))) . '</surname>';
+        }
+    } else {
+        // Legacy-Fallback: flache Felder (aeltere Plugin-/Export-Versionen)
+        $prefix = '';
+        if (isset($n['prefix']) && is_string($n['prefix'])) {
+            $prefix = $n['prefix'];
+        } elseif (isset($n['prefix_list'][0])) {
+            $p = $n['prefix_list'][0];
+            $prefix = is_string($p) ? $p : (string)($p['value'] ?? $p['string'] ?? '');
+        }
+        $a = $prefix !== '' ? ' prefix="' . ws_x($prefix) . '"' : '';
+        $L[] = '      <surname' . $a . '>' . ws_x(ws_surname($n)) . '</surname>';
     }
     if (!empty($n['suffix']) && is_string($n['suffix'])) {
         $L[] = '      <suffix>' . ws_x($n['suffix']) . '</suffix>';
@@ -1271,10 +1520,8 @@ function ws_date_text($d): string
     }
     $val = $mk($day, $mon, $yr);
     if ($val !== '') {
-        $prefix = match ($mod) {
-            1 => 'vor ', 2 => 'nach ', 3 => 'ca. ',
-            default => '',
-        };
+        $prefixMap = [1 => 'vor ', 2 => 'nach ', 3 => 'ca. '];
+        $prefix = $prefixMap[$mod] ?? '';
         return $prefix . $val;
     }
     return $text;
@@ -1327,10 +1574,8 @@ function ws_dateval_xml($d): string
     if ($val === '') {
         return $text !== '' ? '    <dateval val="' . ws_x($text) . '"/>' : '';
     }
-    $type = match ($mod) {
-        1 => 'before', 2 => 'after', 3 => 'about',
-        default => '',
-    };
+    $typeMap = [1 => 'before', 2 => 'after', 3 => 'about'];
+    $type = $typeMap[$mod] ?? '';
     if ($type === '' && ($qual & 1) !== 0) {
         $type = 'estimated'; // QUAL_ESTIMATED
     }
@@ -1353,13 +1598,18 @@ function ws_confidence_xml($v): string
         return (string)(int)$v;
     }
     $s = strtolower(ws_gtype($v));
-    return match (true) {
-        str_contains($s, 'very low')   => '0',
-        str_contains($s, 'low')        => '1',
-        str_contains($s, 'very high')  => '4',
-        str_contains($s, 'high')       => '3',
-        default                        => '2', // normal
-    };
+    switch (true) {
+        case str_contains($s, 'very low'):
+            return '0';
+        case str_contains($s, 'low'):
+            return '1';
+        case str_contains($s, 'very high'):
+            return '4';
+        case str_contains($s, 'high'):
+            return '3';
+        default:
+            return '2'; // normal
+    }
 }
 
 /** Tag-Farbe (int oder String) als #rrggbb */
@@ -1374,10 +1624,51 @@ function ws_tag_color($v): string
     return '';
 }
 
+/**
+ * EventType-Nummer -> englischer Name (Gramps eventtype.py _DATAMAP, Stand
+ * 6.0.x). Das Plugin liefert typischerweise {"value": <nr>, "string": ""} —
+ * ws_gtype() gibt dann "" zurueck, deshalb hier dieNUMmern-Auflösung.
+ */
+function ws_event_type_name($v): string
+{
+    static $map = [
+        -1 => 'Unknown', 0 => 'Custom', 1 => 'Marriage', 2 => 'Marriage Settlement',
+        3 => 'Marriage License', 4 => 'Marriage Contract', 5 => 'Marriage Banns',
+        6 => 'Engagement', 7 => 'Divorce', 8 => 'Divorce Filing', 9 => 'Annulment',
+        10 => 'Alternate Marriage', 11 => 'Adopted', 12 => 'Birth', 13 => 'Death',
+        14 => 'Adult Christening', 15 => 'Baptism', 16 => 'Bar Mitzvah',
+        17 => 'Bat Mitzvah', 18 => 'Blessing', 19 => 'Burial', 20 => 'Cause Of Death',
+        21 => 'Census', 22 => 'Christening', 23 => 'Confirmation', 24 => 'Cremation',
+        25 => 'Degree', 26 => 'Education', 27 => 'Elected', 28 => 'Emigration',
+        29 => 'First Communion', 30 => 'Immigration', 31 => 'Graduation',
+        32 => 'Medical Information', 33 => 'Military Service', 34 => 'Naturalization',
+        35 => 'Nobility Title', 36 => 'Number of Marriages', 37 => 'Occupation',
+        38 => 'Ordination', 39 => 'Probate', 40 => 'Property', 41 => 'Religion',
+        42 => 'Residence', 43 => 'Retirement', 44 => 'Will', 45 => 'Stillbirth',
+    ];
+    if (!is_numeric($v)) {
+        return '';
+    }
+    return $map[(int)$v] ?? '';
+}
+
 /** Ereignistyp aus event-JSON (type-Feld, sonst Attribut "Event Type") */
 function ws_event_type(array $o): string
 {
-    $type = ws_gtype($o['type'] ?? '');
+    $raw = $o['type'] ?? '';
+    if (is_array($raw)) {
+        $s = trim((string)($raw['string'] ?? ''));
+        if ($s === '') {
+            $s = ws_event_type_name($raw['value'] ?? '');
+        }
+    } else {
+        $s = trim((string)$raw);
+        if ($s === '' || ctype_digit($s) || (str_starts_with($s, '-') && ctype_digit(substr($s, 1)))) {
+            $n = ws_event_type_name($s);
+            $s = $n !== '' ? $n : (ctype_digit($s) ? '' : $s);
+        }
+    }
+    $type = $s;
     if ($type !== '') {
         return $type;
     }
@@ -1408,19 +1699,19 @@ function ws_textval($v): string
 /** JSON-Objekt -> Gramps-XML-Element; null wenn nicht konvertierbar */
 function ws_to_xml(string $class, array $o, PDO $pdo, array $batchEvents): ?string
 {
-    return match ($class) {
-        'person'     => ws_xml_person($o),
-        'family'     => ws_xml_family($o, $pdo, $batchEvents),
-        'event'      => ws_xml_event($o),
-        'place'      => ws_xml_place($o),
-        'citation'   => ws_xml_citation($o),
-        'source'     => ws_xml_source($o),
-        'repository' => ws_xml_repository($o),
-        'note'       => ws_xml_note($o),
-        'object'     => ws_xml_object($o),
-        'tag'        => ws_xml_tag($o),
-        default      => null,
-    };
+    switch ($class) {
+        case 'person':     return ws_xml_person($o);
+        case 'family':     return ws_xml_family($o, $pdo, $batchEvents);
+        case 'event':      return ws_xml_event($o);
+        case 'place':      return ws_xml_place($o);
+        case 'citation':   return ws_xml_citation($o);
+        case 'source':     return ws_xml_source($o);
+        case 'repository': return ws_xml_repository($o);
+        case 'note':       return ws_xml_note($o);
+        case 'object':     return ws_xml_object($o);
+        case 'tag':        return ws_xml_tag($o);
+        default:           return null;
+    }
 }
 
 function ws_xml_person(array $o): ?string
@@ -1435,7 +1726,8 @@ function ws_xml_person(array $o): ?string
     $g  = $o['gender'] ?? null;
     $gs = 'U';
     if (is_int($g)) {
-        $gs = match ($g) { 1 => 'M', 2 => 'F', default => 'U' };
+        $gsMap = [1 => 'M', 2 => 'F'];
+        $gs = $gsMap[$g] ?? 'U';
     } else {
         $s = strtoupper(ws_gtype($g));
         $gs = str_starts_with($s, 'M') ? 'M' : (str_starts_with($s, 'F') ? 'F' : 'U');
@@ -1457,15 +1749,21 @@ function ws_xml_person(array $o): ?string
         $L[] = '    <eventref hlink="' . ws_x($er['ref']) . '"'
              . ($role !== '' ? ' role="' . ws_x($role) . '"' : '') . '/>';
     }
-    $L[] = ws_refs('childof', $o['family_list'] ?? []);
-    $L[] = ws_refs('parentin', $o['parent_family_list'] ?? []);
+    // Gramps-Semantik (siehe exportxml.py): family_list = Familien, in
+    // denen die Person ELTERnteil ist (<parentin>), parent_family_list =
+    // Familien, in denen sie KIND ist (<childof>).
+    $L[] = ws_refs('childof', $o['parent_family_list'] ?? []);
+    $L[] = ws_refs('parentin', $o['family_list'] ?? []);
     foreach ((array)($o['person_ref_list'] ?? []) as $pr) {
         if (!is_array($pr) || trim((string)($pr['ref'] ?? '')) === '') {
             continue;
         }
         $rel = ws_gtype($pr['rel'] ?? '');
-        $L[] = '    <assoc hlink="' . ws_x($pr['ref']) . '"'
-             . ($rel !== '' ? ' type="' . ws_x($rel) . '"' : '') . '/>';
+        // Gramps-XML-Konvention: Assoziationen sind <personref hlink=".." rel="..">
+        // (siehe gramps_import.php pass2Person und xml_export.php) — der
+        // Importer kennt kein <assoc>-Element.
+        $L[] = '    <personref hlink="' . ws_x($pr['ref']) . '"'
+             . ($rel !== '' ? ' rel="' . ws_x($rel) . '"' : '') . '/>';
     }
     $L[] = ws_refs('citationref', $o['citation_list'] ?? []);
     $L[] = ws_refs('objref', $o['media_list'] ?? []);
@@ -1477,6 +1775,35 @@ function ws_xml_person(array $o): ?string
     return implode("\n", array_filter($L, static fn($s) => $s !== ''));
 }
 
+/**
+ * FamilyRelType (Gramps 6.0: familyreltype.py) -> XML-Name.
+ * Konstanten: MARRIED=0, UNMARRIED=1, CIVIL_UNION=2, UNKNOWN=3, CUSTOM=4.
+ * Custom fuehrt eigenen Text; unbekannte Werte liefern '' (Attribut weglassen).
+ */
+function ws_family_rel_name($v): string
+{
+    $map = [0 => 'Married', 1 => 'Unmarried', 2 => 'Civil Union', 3 => 'Unknown', 4 => 'Custom'];
+    if (is_array($v)) {
+        if (isset($v['value']) && is_numeric($v['value']) && isset($map[(int)$v['value']])) {
+            $name = $map[(int)$v['value']];
+            if ($name === 'Custom') {
+                $s = trim((string)($v['string'] ?? ''));
+                return $s !== '' ? $s : 'Custom';
+            }
+            return $name;
+        }
+        $s = trim((string)($v['string'] ?? ''));
+        return $s;
+    }
+    if (is_string($v)) {
+        return trim($v);
+    }
+    if (is_numeric($v) && isset($map[(int)$v])) {
+        return $map[(int)$v];
+    }
+    return '';
+}
+
 function ws_xml_family(array $o, PDO $pdo, array $batchEvents): ?string
 {
     [$gid, $handle, $change] = ws_ids($o);
@@ -1485,7 +1812,14 @@ function ws_xml_family(array $o, PDO $pdo, array $batchEvents): ?string
     }
     $L = [];
     $L[] = '  <family handle="' . ws_x($handle) . '" id="' . ws_x($gid) . '" change="' . $change . '">';
-    // Heirat: erstes Ereignis, das sich aufloesen laesst (Batch oder Datenbank)
+    // Familien-Beziehungsart (FamilyRelType) — Gramps schreibt <rel type="...">
+    // fuer JEDE Familie (Married/Unmarried/Civil Union/Unknown/Custom). Ohne
+    // das Element landet der Remote-Import bei UNKNOWN(3) und Married(0)
+    // erzeugt einen dauerhaften Diff. Der Date-Wert kommt vom ersten
+    // Heiratseignis (Batch oder Datenbank) und wird vom Import als
+    // families.marriage_date gespeichert.
+    $relType = ws_family_rel_name($o['type'] ?? '');
+    $relDate = '';
     foreach ((array)($o['event_ref_list'] ?? []) as $er) {
         $h = is_array($er) ? trim((string)($er['ref'] ?? '')) : '';
         if ($h === '') {
@@ -1504,10 +1838,13 @@ function ws_xml_family(array $o, PDO $pdo, array $batchEvents): ?string
             ] : null;
         }
         if ($ev !== null) {
-            $L[] = '    <rel type="' . ws_x($ev['type']) . '"'
-                 . ($ev['date'] !== '' ? ' date="' . ws_x($ev['date']) . '"' : '') . '/>';
+            $relDate = (string)($ev['date'] ?? '');
             break;
         }
+    }
+    if ($relType !== '' || $relDate !== '') {
+        $L[] = '    <rel type="' . ws_x($relType) . '"'
+             . ($relDate !== '' ? ' date="' . ws_x($relDate) . '"' : '') . '/>';
     }
     if (trim((string)($o['father_handle'] ?? '')) !== '') {
         $L[] = '    <father hlink="' . ws_x($o['father_handle']) . '"/>';
@@ -1526,9 +1863,19 @@ function ws_xml_family(array $o, PDO $pdo, array $batchEvents): ?string
 
 function ws_xml_event(array $o): ?string
 {
-    [$gid, $handle, $change] = ws_ids($o);
-    if ($gid === '') {
+    // Bewusst NICHT ws_ids(): Events ohne gramps_id bleiben id-lost
+    // (id="") — der Gramps-Import (legalize_id) behlaelt ein leeres
+    // id-Attribut bei, waehrend ein Handle-Fallback als echte ID
+    // Imported wuerde und bei jedem Sync einen dauerhaften Diff
+    // zwischen Desktop (id="") und Server erzeugen wuerde.
+    $gid    = trim((string)($o['gramps_id'] ?? ''));
+    $handle = trim((string)($o['handle'] ?? ''));
+    $change = (int)($o['change'] ?? 0);
+    if ($gid === '' && $handle === '') {
         return null;
+    }
+    if ($handle === '') {
+        $handle = '_' . $gid;
     }
     $L = [];
     $L[] = '  <event handle="' . ws_x($handle) . '" id="' . ws_x($gid) . '" change="' . $change . '">';

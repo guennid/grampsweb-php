@@ -7,6 +7,7 @@ require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/detail_helpers.php';
 require_login();
 require_once __DIR__ . '/includes/crud_form.php';
+require_once __DIR__ . '/includes/events_lib.php';
 crud_edit_mode('families', $_GET['id'] ?? $_GET['gid'] ?? '', 'family.php');
 
 $family = null;
@@ -42,7 +43,7 @@ $wifeHtml    = family_partner($family['wife_id'] ? (int)$family['wife_id'] : nul
 
 // Kinder
 $stmt = db()->prepare(
-    'SELECT p.id, p.gramps_id, p.prefix, p.given_name, p.surname, p.sex
+    'SELECT p.id, p.gramps_id, p.prefix, p.given_name, p.surname, p.sex, fc.priv
        FROM family_children fc
        JOIN people p ON p.id = fc.child_id
       WHERE fc.family_id = ?
@@ -50,6 +51,31 @@ $stmt = db()->prepare(
 );
 $stmt->execute([$fid]);
 $children = $stmt->fetchAll();
+
+// Ereignisse der Familie (Heirat, Scheidung, ...)
+$stmt = db()->prepare(
+    'SELECT ev.*, pl.name AS place_name
+       FROM event_families ef
+       JOIN events ev ON ev.id = ef.event_id
+       LEFT JOIN places pl ON pl.id = ev.place_id
+      WHERE ef.family_id = ?
+      ORDER BY ev.date_val IS NULL, ev.date_val'
+);
+$stmt->execute([$fid]);
+$famEvents = $stmt->fetchAll();
+
+// Vorausfuellung fuer den Ereignis-Editor (via ?edit_event=<id>)
+$editEvent = null;
+if (!empty($_GET['edit_event'])) {
+    $st = db()->prepare(
+        'SELECT e.*, pl.name AS place_name
+           FROM events e
+           LEFT JOIN places pl ON pl.id = e.place_id
+          WHERE e.id = ?'
+    );
+    $st->execute([(int)$_GET['edit_event']]);
+    $editEvent = $st->fetch() ?: null;
+}
 
 // ---------- Beziehungs-Aktionen: Partner setzen/leeren, Kinder (an/abmelden) ----------
 
@@ -71,6 +97,21 @@ function family_pick_person(string $raw): ?int
         $st->execute([$m[0]]);
         $id = $st->fetchColumn();
         return $id !== false ? (int)$id : null;
+    }
+    // Fallback: eindeutiger Name statt ID (siehe crud_resolve_ref)
+    $norm = trim((string)preg_replace('/\s+/u', ' ', $raw));
+    if ($norm !== '') {
+        $st = db()->prepare(
+            "SELECT id FROM people
+               WHERE CONCAT_WS(' ', TRIM(COALESCE(prefix, '')), COALESCE(given_name, ''), COALESCE(surname, '')) = ?
+                  OR CONCAT_WS(' ', COALESCE(given_name, ''), COALESCE(surname, '')) = ?
+               LIMIT 2"
+        );
+        $st->execute([$norm, $norm]);
+        $ids = $st->fetchAll(PDO::FETCH_COLUMN);
+        if (count($ids) === 1) {
+            return (int)$ids[0];
+        }
     }
     return null;
 }
@@ -101,15 +142,48 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['fam_action'] ?? '') !== ''
             }
             db()->prepare('INSERT IGNORE INTO family_children (family_id, child_id) VALUES (?, ?)')
                 ->execute([$fid, $cid]);
+            // Zeitstempel der Familie anheben, damit der Sync die Änderung sieht
+            db()->prepare('UPDATE families SET updated_at = NOW() WHERE id = ?')->execute([$fid]);
             $famMsg = L('family.child_added');
         } elseif ($action === 'del_child') {
             $cid = (int)($_POST['child_id'] ?? 0);
             db()->prepare('DELETE FROM family_children WHERE family_id = ? AND child_id = ?')
                 ->execute([$fid, $cid]);
+            db()->prepare('UPDATE families SET updated_at = NOW() WHERE id = ?')->execute([$fid]);
             $famMsg = L('family.child_link_removed');
         }
     } catch (RuntimeException $ex) {
         $famError = $ex->getMessage();
+    }
+}
+
+// ---------- Ereignis-Aktionen der Familie: anlegen / aendern / entfernen ----------
+$fevtMsg   = null;
+$fevtError = null;
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['fevt_action'] ?? '') !== '') {
+    require_editor();
+    csrf_check();
+    $action = (string)$_POST['fevt_action'];
+    try {
+        if ($action === 'save') {
+            $eid   = (int)($_POST['event_id'] ?? 0) ?: null;
+            $type  = (string)($_POST['event_type'] ?? '');
+            $newId = evt_upsert_family_event(
+                $fid, $eid, $type,
+                (string)($_POST['date_val'] ?? ''),
+                (string)($_POST['date_raw'] ?? ''),
+                (string)($_POST['place_name'] ?? ''),
+                (string)($_POST['description'] ?? '')
+            );
+            crud_log_change('events', $newId, evt_label(evt_canonical($type)), $eid ? 'Geändert' : 'Angelegt');
+            $fevtMsg = $eid ? L('event.updated') : L('event.added');
+        } elseif ($action === 'delete') {
+            $eid = (int)($_POST['event_id'] ?? 0);
+            evt_unlink_family_event($eid, $fid);
+            $fevtMsg = L('event.removed_family');
+        }
+    } catch (RuntimeException $ex) {
+        $fevtError = $ex->getMessage();
     }
 }
 
@@ -155,7 +229,7 @@ include __DIR__ . '/includes/header.php';
 <div class="card profile-head">
     <div class="profile-info">
         <?= crud_edit_button('family.php', (int)$family['id']) ?>
-        <h2 style="margin:0 0 4px"><?= e(L('family.title', $family['gramps_id'])) ?></h2>
+        <h2 style="margin:0 0 4px"><?= e(L('family.title', $family['gramps_id'])) ?> <?= dt_priv_badge($family['priv'] ?? 0) ?></h2>
         <?php if ($tags): ?>
             <p style="margin:0 0 10px">
                 <?php foreach ($tags as $t): ?>
@@ -176,6 +250,82 @@ include __DIR__ . '/includes/header.php';
 
 <div class="grid">
     <div>
+        <!-- ---------- Ereignisse (Heirat, Scheidung, ...) ---------- -->
+        <div class="card">
+            <h3><?= e(L('type.events')) ?> (<?= count($famEvents) ?>)</h3>
+            <?php if ($fevtMsg): ?>
+                <p style="margin:0 0 10px;color:var(--primary);font-size:14px">&#10003; <?= e($fevtMsg) ?></p>
+            <?php endif; ?>
+            <?php if ($fevtError): ?>
+                <p style="margin:0 0 10px;color:#c62828;font-size:14px"><?= e($fevtError) ?></p>
+            <?php endif; ?>
+            <?php if ($famEvents): ?>
+                <table class="data">
+                    <thead><tr><th><?= e(L('col.type')) ?></th><th><?= e(L('col.date')) ?></th><th><?= e(L('col.place')) ?></th><?php if (is_editor()): ?><th></th><?php endif; ?></tr></thead>
+                    <tbody>
+                    <?php foreach ($famEvents as $ev): ?>
+                        <tr>
+                            <td><a href="event.php?id=<?= (int)$ev['id'] ?>"><?= e(evt_label((string)$ev['event_type'])) ?></a></td>
+                            <td><?= e(dt_event_date($ev['date_val'], $ev['date_raw'])) ?></td>
+                            <td><?= e($ev['place_name'] ?? '–') ?></td>
+                            <?php if (is_editor()): ?>
+                                <td style="white-space:nowrap;text-align:right">
+                                    <a class="btn btn-sm" href="family.php?id=<?= $fid ?>&amp;edit_event=<?= (int)$ev['id'] ?>"><?= e(L('common.edit')) ?></a>
+                                    <form method="post" style="display:inline"
+                                          onsubmit="return confirm('<?= e(L("event.confirm_delete")) ?>')">
+                                        <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
+                                        <input type="hidden" name="fevt_action" value="delete">
+                                        <input type="hidden" name="event_id" value="<?= (int)$ev['id'] ?>">
+                                        <button class="btn btn-sm" style="color:#c62828"><?= e(L('common.delete')) ?></button>
+                                    </form>
+                                </td>
+                            <?php endif; ?>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            <?php else: ?>
+                <p style="color:var(--text-dim);margin:0"><?= e(L('event.none')) ?></p>
+            <?php endif; ?>
+
+            <?php if (is_editor()): ?>
+                <!-- Ereignis anlegen / bearbeiten -->
+                <form method="post" style="margin-top:14px;border-top:1px solid var(--border);padding-top:12px">
+                    <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
+                    <input type="hidden" name="fevt_action" value="save">
+                    <input type="hidden" name="event_id" value="<?= $editEvent ? (int)$editEvent['id'] : '' ?>">
+                    <datalist id="evt-type-dl">
+                        <?php foreach (evt_presets() as $t): ?>
+                            <option value="<?= e($t) ?>"></option>
+                        <?php endforeach; ?>
+                    </datalist>
+                    <label style="display:block;font-size:13px;font-weight:600;margin-bottom:6px">
+                        <?= $editEvent ? e(L('event.edit_title')) : e(L('event.new_title')) ?>
+                    </label>
+                    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+                        <input type="text" name="event_type" list="evt-type-dl" required
+                               style="max-width:170px" placeholder="<?= e(L('col.type')) ?>"
+                               value="<?= e($editEvent ? evt_label((string)$editEvent['event_type']) : '') ?>">
+                        <input type="date" name="date_val" title="<?= e(L('col.date')) ?>"
+                               value="<?= e($editEvent['date_val'] ?? '') ?>">
+                        <input type="text" name="date_raw" style="max-width:150px"
+                               placeholder="<?= e(L('field.date_raw')) ?>"
+                               value="<?= e($editEvent['date_raw'] ?? '') ?>">
+                        <input type="text" name="place_name" style="max-width:150px"
+                               placeholder="<?= e(L('col.place')) ?>"
+                               value="<?= e($editEvent['place_name'] ?? '') ?>">
+                        <input type="text" name="description" style="max-width:200px"
+                               placeholder="<?= e(L('col.description')) ?>"
+                               value="<?= e($editEvent['description'] ?? '') ?>">
+                        <button class="btn btn-sm"><?= e(L('common.save')) ?></button>
+                        <?php if ($editEvent): ?>
+                            <a class="btn btn-sm" href="family.php?id=<?= $fid ?>"><?= e(L('common.cancel')) ?></a>
+                        <?php endif; ?>
+                    </div>
+                </form>
+            <?php endif; ?>
+        </div>
+
         <?php if ($famMsg): ?>
             <div class="card"><p style="margin:0;color:var(--primary);font-size:14px">&#10003; <?= e($famMsg) ?></p></div>
         <?php endif; ?>
@@ -186,7 +336,9 @@ include __DIR__ . '/includes/header.php';
         <?php if (is_editor()): ?>
             <datalist id="people-search-dl">
                 <?php foreach ($allPeople as $p): ?>
-                    <option value="<?= e($p['gramps_id'] . ' · ' . trim($p['prefix'] . ' ' . $p['given_name'] . ' ' . $p['surname'])) ?>"></option>
+                    <?php // value = reine Gramps-ID (zuverlaessig aufloesbar),
+                          //angezeigt wird "ID · Name" ?>
+                    <option value="<?= e((string)$p['gramps_id']) ?>"><?= e($p['gramps_id'] . ' · ' . trim($p['prefix'] . ' ' . $p['given_name'] . ' ' . $p['surname'])) ?></option>
                 <?php endforeach; ?>
             </datalist>
             <div class="card">
@@ -205,7 +357,7 @@ include __DIR__ . '/includes/header.php';
                         <input type="hidden" name="fam_action" value="set_partner">
                         <input type="hidden" name="slot" value="<?= $slot ?>">
                         <label style="display:block;font-size:12px;font-weight:600;color:var(--text-dim);margin-bottom:4px">
-                            <?= e($label) ?><?= $curId ? ' (' . e(L('family.current', $curName)) . ')' : ': –)' ?>
+                            <?= e($label) ?><?= $curId ? ' (' . e(L('family.current', $curName)) . ')' : ':' ?>
                         </label>
                         <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
                             <input type="text" name="person_id" list="people-search-dl"
@@ -231,7 +383,7 @@ include __DIR__ . '/includes/header.php';
                     <tbody>
                     <?php foreach ($children as $c): ?>
                         <tr>
-                            <td><?= dt_person_link((int)$c['id'], trim($c['prefix'] . ' ' . $c['given_name'] . ' ' . $c['surname'])) ?></td>
+                            <td><?= dt_person_link((int)$c['id'], trim($c['prefix'] . ' ' . $c['given_name'] . ' ' . $c['surname'])) ?> <?= dt_priv_badge($c['priv'] ?? 0) ?></td>
                             <td><?= e(['M' => L('common.male'), 'F' => L('common.female')][$c['sex']] ?? L('common.unknown')) ?></td>
                             <td><?= e($c['gramps_id']) ?></td>
                             <?php if (is_editor()): ?>

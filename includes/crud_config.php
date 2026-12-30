@@ -25,12 +25,8 @@ function crud_types(): array
                 'prefix'     => ['label' => L('field.prefix'), 'type' => 'text'],
                 'sex'        => ['label' => L('col.gender'), 'type' => 'select',
                                  'options' => ['U' => L('common.unknown'), 'M' => L('common.male'), 'F' => L('common.female')]],
-                'birth_date' => ['label' => L('field.birth_date'), 'type' => 'date'],
-                'birth_date_raw' => ['label' => L('field.birth_date_raw'), 'type' => 'text'],
-                'birth_place' => ['label' => L('field.birth_place'), 'type' => 'text'],
-                'death_date' => ['label' => L('field.death_date'), 'type' => 'date'],
-                'death_date_raw' => ['label' => L('field.death_date_raw'), 'type' => 'text'],
-                'death_place' => ['label' => L('field.death_place'), 'type' => 'text'],
+                // Geburt/Tod werden als Ereignisse auf der Personenseite gepflegt
+                // (people.birth_*/death_* sind nur abgeleiteter Cache).
                 'is_main'    => ['label' => L('field.is_main'), 'type' => 'checkbox'],
             ],
         ],
@@ -46,9 +42,9 @@ function crud_types(): array
                                 'hint' => L('field.wife_id.hint')],
                 'rel_type'  => ['label' => L('field.rel_type'), 'type' => 'text',
                                 'hint' => L('field.rel_type.hint')],
-                'marriage_date' => ['label' => L('person.marriage_date'), 'type' => 'date'],
-                'marriage_date_raw' => ['label' => L('field.marriage_date_raw'), 'type' => 'text'],
-                'marriage_place'  => ['label' => L('family.marriage_place'), 'type' => 'text'],
+                'priv'      => ['label' => L('priv.label'), 'type' => 'checkbox'],
+                // Heirat wird als Ereignis auf der Familienseite gepflegt
+                // (families.marriage_* ist nur abgeleiteter Cache).
             ],
         ],
         'events' => [
@@ -64,6 +60,7 @@ function crud_types(): array
                 'date_raw'    => ['label' => L('field.date_raw'), 'type' => 'text'],
                 'place_id'    => ['label' => L('col.place'), 'type' => 'ref', 'ref' => 'places',
                                   'hint' => L('field.place_id.hint')],
+                'priv'        => ['label' => L('priv.label'), 'type' => 'checkbox'],
             ],
         ],
         'places' => [
@@ -116,6 +113,7 @@ function crud_types(): array
                 'confidence' => ['label' => L('field.confidence'), 'type' => 'number'],
                 'date_val'   => ['label' => L('col.date'), 'type' => 'date'],
                 'date_raw'   => ['label' => L('field.date_raw'), 'type' => 'text'],
+                'priv'       => ['label' => L('priv.label'), 'type' => 'checkbox'],
             ],
         ],
         'repositories' => [
@@ -212,7 +210,28 @@ function crud_resolve_ref(PDO $pdo, string $refType, string $value): ?int
     $stmt = $pdo->prepare("SELECT id FROM `{$table}` WHERE gramps_id = ?");
     $stmt->execute([$value]);
     $id = $stmt->fetchColumn();
-    return $id !== false ? (int)$id : null;
+    if ($id !== false) {
+        return (int)$id;
+    }
+    // Fallback: eindeutiger Name statt ID (z.B. bei freier Eingabe oder
+    // aelteren Auswahlguthaben "I0004 · Max Mustermann")
+    if ($table === 'people') {
+        $norm = trim((string)preg_replace('/\s+/u', ' ', $value));
+        if ($norm !== '') {
+            $st = $pdo->prepare(
+                "SELECT id FROM people
+                   WHERE CONCAT_WS(' ', TRIM(COALESCE(prefix, '')), COALESCE(given_name, ''), COALESCE(surname, '')) = ?
+                      OR CONCAT_WS(' ', COALESCE(given_name, ''), COALESCE(surname, '')) = ?
+                   LIMIT 2"
+            );
+            $st->execute([$norm, $norm]);
+            $ids = $st->fetchAll(PDO::FETCH_COLUMN);
+            if (count($ids) === 1) {
+                return (int)$ids[0];
+            }
+        }
+    }
+    return null;
 }
 
 /** Naechste freie Gramps-ID fuer einen Typ erzeugen (z. B. I0042) */

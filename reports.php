@@ -23,20 +23,31 @@ $reportSortMaps = [
         'birth' => 'birth_date',
         'age'   => '(YEAR(CURDATE())-SUBSTRING(birth_date FROM 1 FOR 4))',
     ],
+    'dup_names' => [
+        'id'    => 'gramps_id',
+        'name'  => 'nkey',
+        'birth' => 'birth_date',
+        'death' => 'death_date',
+    ],
 ];
 $sortMap = $reportSortMaps[$report] ?? [];
 $sort    = (string)($_GET['sort'] ?? '');
 $dir     = (($_GET['dir'] ?? '') === 'desc') ? 'desc' : 'asc';
-if ($sort !== '' && isset($sortMap[$sort])) {
-    $d       = $dir === 'desc' ? 'DESC' : 'ASC';
-    $orderBy = implode(', ', array_map(
-        static fn(string $p): string => trim($p) . ' ' . $d,
-        explode(',', $sortMap[$sort])
-    ));
-} else {
-    $sort    = '';
-    $orderBy = ($report === 'old_no_death') ? 'birth_date' : 'p.surname, p.given_name';
+if ($sort === '' || !isset($sortMap[$sort])) {
+    $sort = '';
 }
+// ORDER BY je Bericht: alle drei Abfragen laufen immer, durften sich
+// aber nicht ueber die Sortierung des jeweils anderen Berichts broken.
+$orderFor = static function (string $rep, string $default) use ($reportSortMaps, $report, $sort, $dir): string {
+    if ($rep !== $report || $sort === '' || !isset($reportSortMaps[$rep][$sort])) {
+        return $default;
+    }
+    $d = $dir === 'desc' ? 'DESC' : 'ASC';
+    return implode(', ', array_map(
+        static fn(string $p): string => trim($p) . ' ' . $d,
+        explode(',', $reportSortMaps[$rep][$sort])
+    ));
+};
 
 // Sortier-Header als Link (gleiche Optik/Verhalten wie list.php)
 $reportTh = static function (string $col, string $label) use ($sortMap, $sort, $dir, $report): string {
@@ -60,37 +71,95 @@ $exportQs = 'reports.php?report=' . urlencode($report)
           . ($sort !== '' ? '&sort=' . urlencode($sort) . '&dir=' . $dir : '');
 
 // ---------- Bericht: Personen ohne Eltern ----------
-$noParents = db()->query(
-    'SELECT p.id, p.gramps_id,
-            TRIM(CONCAT_WS(" ", p.prefix, p.given_name, p.surname)) AS pname,
-            p.birth_date, p.birth_place, p.death_date, p.death_place
-     FROM people p
-     LEFT JOIN family_children fc ON fc.child_id = p.id
-     WHERE fc.child_id IS NULL
-     ORDER BY ' . $orderBy
-)->fetchAll();
+$noParents = [];
+if ($report === 'no_parents') {
+    $noParents = db()->query(
+        'SELECT p.id, p.gramps_id,
+                TRIM(CONCAT_WS(" ", p.prefix, p.given_name, p.surname)) AS pname,
+                p.birth_date, p.birth_place, p.death_date, p.death_place
+         FROM people p
+         LEFT JOIN family_children fc ON fc.child_id = p.id
+         WHERE fc.child_id IS NULL
+         ORDER BY ' . $orderFor('no_parents', 'p.surname, p.given_name')
+    )->fetchAll();
+}
 
 // ---------- Bericht: ueber 100 Jahre alt, ohne Sterbedatum ----------
-$cutOff = date('Y-m-d', strtotime('-100 years'));
-$st = db()->prepare(
-    'SELECT id, gramps_id,
-            TRIM(CONCAT_WS(" ", prefix, given_name, surname)) AS pname,
-            birth_date, birth_place
-     FROM people p
-     WHERE (death_date IS NULL OR death_date = "")
-       AND birth_date IS NOT NULL AND birth_date <> ""
-       AND birth_date <= ?
-     ORDER BY ' . $orderBy
-);
-$st->execute([$cutOff]);
-$oldNoDeath = $st->fetchAll();
+$oldNoDeath = [];
+if ($report === 'old_no_death') {
+    $cutOff = date('Y-m-d', strtotime('-100 years'));
+    $st = db()->prepare(
+        'SELECT id, gramps_id,
+                TRIM(CONCAT_WS(" ", prefix, given_name, surname)) AS pname,
+                birth_date, birth_place
+         FROM people p
+         WHERE (death_date IS NULL OR death_date = "")
+           AND birth_date IS NOT NULL AND birth_date <> ""
+           AND birth_date <= ?
+         ORDER BY ' . $orderFor('old_no_death', 'birth_date')
+    );
+    $st->execute([$cutOff]);
+    $oldNoDeath = $st->fetchAll();
+}
+
+// ---------- Bericht: moegliche doppelte Personen ----------
+// Personen mit identischem (normalisiertem) Vor- und Nachnamen.
+// Gruppen mit gleichem Geburts-/Sterbedatum gelten als "wahrscheinlich".
+$dupPersons = [];
+$dupGroups  = [];
+if ($report === 'dup_names') {
+    $dupPersons = db()->query(
+        'SELECT p.id, p.gramps_id,
+                TRIM(CONCAT_WS(" ", p.prefix, p.given_name, p.surname)) AS pname,
+                p.birth_date, p.birth_place, p.death_date, p.death_place,
+                LOWER(TRIM(CONCAT_WS(" ", COALESCE(p.given_name, ""), COALESCE(p.surname, "")))) AS nkey
+         FROM people p
+         JOIN (SELECT LOWER(TRIM(CONCAT_WS(" ", COALESCE(given_name, ""), COALESCE(surname, "")))) AS nk
+                 FROM people
+                GROUP BY nk
+               HAVING COUNT(*) >= 2) d
+           ON LOWER(TRIM(CONCAT_WS(" ", COALESCE(p.given_name, ""), COALESCE(p.surname, "")))) = d.nk
+         ORDER BY ' . $orderFor('dup_names', 'nkey, birth_date')
+    )->fetchAll();
+
+    $dupGroups = [];
+    foreach ($dupPersons as $p) {
+        $dupGroups[$p['nkey']]['persons'][] = $p;
+    }
+    foreach ($dupGroups as &$g) {
+        $births = array_values(array_filter(array_column($g['persons'], 'birth_date')));
+        $deaths = array_values(array_filter(array_column($g['persons'], 'death_date')));
+        // Zwei oder mehr Personen mit gleichem (nicht-leerem) Datum => wahrscheinlich
+        $g['likely'] = count(array_unique($births)) < count($births)
+                    || count(array_unique($deaths)) < count($deaths);
+    }
+    unset($g);
+}
 
 // ---------- Druckansicht und PDF-Export ----------
 $isPrint = (($_GET['print'] ?? '') === '1');
 $isPdf   = (($_GET['pdf'] ?? '') === '1');
 
 if ($isPrint || $isPdf) {
-    if ($report === 'old_no_death') {
+    if ($report === 'dup_names') {
+        $repTitle = L('reports.dup_names');
+        $repDesc  = L('reports.dup_names_desc');
+        $headers  = [L('col.name'), L('col.id'), L('col.birth'), L('col.death'), L('reports.dup_hint')];
+        $rows = [];
+        foreach ($dupGroups as $g) {
+            $badge = $g['likely'] ? L('reports.dup_likely') : '';
+            foreach ($g['persons'] as $p) {
+                $rows[] = [
+                    trim($g['persons'][0]['pname']),
+                    $p['gramps_id'],
+                    fmt_date($p['birth_date']),
+                    fmt_date($p['death_date']),
+                    $badge,
+                ];
+            }
+        }
+        $widths = [50, 20, 42, 40, 28];
+    } elseif ($report === 'old_no_death') {
         $repTitle = L('reports.old_no_death');
         $repDesc  = L('reports.old_no_death_desc');
         $headers  = [L('col.id'), L('col.name'), L('col.birth'), L('reports.age')];
@@ -213,6 +282,7 @@ include __DIR__ . '/includes/header.php';
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
         <a class="btn" href="reports.php?report=no_parents"><?= e(L('reports.no_parents')) ?></a>
         <a class="btn" href="reports.php?report=old_no_death"><?= e(L('reports.old_no_death')) ?></a>
+        <a class="btn" href="reports.php?report=dup_names"><?= e(L('reports.dup_names')) ?></a>
     </div>
 </div>
 
@@ -286,6 +356,58 @@ include __DIR__ . '/includes/header.php';
                     <td><?= fmt_date($p['birth_date']) ?><?= $p['birth_place'] ? '<br><small>' . e($p['birth_place']) . '</small>' : '' ?></td>
                     <td><?= (int)date('Y') - (int)substr($p['birth_date'], 0, 4) ?></td>
                 </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+        </div>
+        <?php endif; ?>
+    </div>
+<?php endif; ?>
+
+<?php if ($report === 'dup_names'): ?>
+    <div class="card">
+        <h3 style="margin-top:0"><?= e(L('reports.dup_names')) ?></h3>
+        <p style="margin:0 0 12px;color:var(--text-dim);font-size:13px"><?= e(L('reports.dup_names_desc')) ?></p>
+        <p style="margin:0 0 12px"><?= e(L('reports.dup_count', (string)count($dupGroups), (string)count($dupPersons))) ?></p>
+        <p style="margin:0 0 12px">
+            <a class="btn" href="<?= e($exportQs . '&print=1') ?>"><?= e(L('reports.print')) ?></a>
+            <a class="btn" href="<?= e($exportQs . '&pdf=1') ?>"><?= e(L('reports.pdf')) ?></a>
+        </p>
+
+        <?php if (!$dupGroups): ?>
+            <p style="color:var(--text-dim);margin:0"><?= e(L('list.empty')) ?></p>
+        <?php else: ?>
+        <div class="table-wrap">
+        <table class="data">
+            <thead>
+                <tr>
+                    <?= $reportTh('id', L('col.id')) ?>
+                    <?= $reportTh('name', L('col.name')) ?>
+                    <?= $reportTh('birth', L('col.birth')) ?>
+                    <?= $reportTh('death', L('col.death')) ?>
+                </tr>
+            </thead>
+            <tbody>
+            <?php foreach ($dupGroups as $g): ?>
+                <tr>
+                    <td colspan="4" style="background:var(--bg-soft, #f5f5f5);font-weight:600">
+                        <?= e(trim($g['persons'][0]['pname'])) ?>
+                        &nbsp;·&nbsp; <?= e(L('reports.dup_persons', (string)count($g['persons']))) ?>
+                        <?php if ($g['likely']): ?>
+                            <span style="margin-left:8px;padding:1px 8px;border-radius:10px;background:#b60;color:#fff;font-size:11px;font-weight:600"><?= e(L('reports.dup_likely')) ?></span>
+                        <?php else: ?>
+                            <span style="margin-left:8px;padding:1px 8px;border-radius:10px;background:#888;color:#fff;font-size:11px;font-weight:600"><?= e(L('reports.dup_possible')) ?></span>
+                        <?php endif; ?>
+                    </td>
+                </tr>
+                <?php foreach ($g['persons'] as $p): ?>
+                <tr>
+                    <td><?= e($p['gramps_id']) ?></td>
+                    <td><a href="person.php?id=<?= (int)$p['id'] ?>"><?= e($p['pname']) ?></a></td>
+                    <td><?= fmt_date($p['birth_date']) ?><?= $p['birth_place'] ? '<br><small>' . e($p['birth_place']) . '</small>' : '' ?></td>
+                    <td><?= fmt_date($p['death_date']) ?><?= $p['death_place'] ? '<br><small>' . e($p['death_place']) . '</small>' : '' ?></td>
+                </tr>
+                <?php endforeach; ?>
             <?php endforeach; ?>
             </tbody>
         </table>

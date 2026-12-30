@@ -73,15 +73,16 @@ class GedcomImporter
         'JUL' => 7, 'AUG' => 8, 'SEP' => 9, 'OCT' => 10, 'NOV' => 11, 'DEC' => 12,
     ];
 
-    /** GEDCOM-Tag -> deutscher Ereignistyp */
-    private const EVENT_DE = [
-        'BIRT' => 'Geburt', 'DEAT' => 'Tod', 'CHR' => 'Taufe', 'BAPM' => 'Taufe',
-        'CONF' => 'Konfirmation', 'CREM' => 'Einäscherung', 'BURI' => 'Bestattung',
-        'ADOP' => 'Adoption', 'EMIG' => 'Auswanderung', 'EMIGR' => 'Auswanderung',
-        'IMMI' => 'Einbürgerung', 'IMMIG' => 'Einwanderung', 'NATI' => 'Staatsangehörigkeit',
-        'RESI' => 'Wohnort', 'RETI' => 'Pensionierung', 'OCCU' => 'Beruf',
-        'CENS' => 'Zensus', 'GRAD' => 'Abschluss', 'PROB' => 'Probateroeffnung',
-        'WILL' => 'Testament', 'RELI' => 'Religion',
+    /** GEDCOM-Tag -> kanonischer (englischer) Gramps-Ereignistyp */
+    private const EVENT_CANON = [
+        'BIRT' => 'Birth', 'DEAT' => 'Death', 'CHR' => 'Christening', 'BAPM' => 'Baptism',
+        'CONF' => 'Confirmation', 'CREM' => 'Cremation', 'BURI' => 'Burial',
+        'ADOP' => 'Adopted', 'EMIG' => 'Emigration', 'EMIGR' => 'Emigration',
+        'IMMI' => 'Immigration', 'IMMIG' => 'Immigration', 'NATI' => 'Naturalization',
+        'RESI' => 'Residence', 'RETI' => 'Retirement', 'OCCU' => 'Occupation',
+        'CENS' => 'Census', 'GRAD' => 'Graduation', 'PROB' => 'Probate',
+        'WILL' => 'Will', 'RELI' => 'Religion', 'MARR' => 'Marriage',
+        'DIV'  => 'Divorce', 'ENGA' => 'Engagement',
     ];
 
     public function __construct(PDO $pdo, bool $wipe, array &$log)
@@ -147,6 +148,11 @@ class GedcomImporter
             }
             throw $t;
         }
+
+        // Ereignisse sind die Quelle der Wahrheit: flache Spalten
+        // (birth/death/marriage) daraus neu ableiten, ohne Timestamp-Bump.
+        require_once __DIR__ . '/events_lib.php';
+        evt_recalc_all(false);
 
         return $this->stats;
     }
@@ -588,17 +594,18 @@ class GedcomImporter
                     $first = false;
                 }
 
-                // ---- Ereignisse (ausser Geburt/Tod/Heirat) ----
+                // ---- Ereignisse (BIRT/DEAT ebenfalls als Ereignis;
+                //      die flachen Spalten leitet evt_recalc_all ab) ----
                 foreach ($nodes[$rid]['kids'] as $kid) {
                     $tag = $nodes[$kid]['tag'];
-                    if (!isset(self::EVENT_DE[$tag]) && $tag !== 'EVEN') {
+                    if (!isset(self::EVENT_CANON[$tag]) && $tag !== 'EVEN') {
                         continue;
                     }
-                    if (in_array($tag, ['BIRT', 'DEAT', 'MARR'], true)) {
-                        continue;
+                    if ($tag === 'MARR') {
+                        continue; // Heirat haengt an der Familie
                     }
                     $type = $tag === 'EVEN' ? ($this->valOf($nodes, $kid, 'TYPE') ?: 'Ereignis')
-                                            : self::EVENT_DE[$tag];
+                                            : self::EVENT_CANON[$tag];
                     [$dv, $dr] = $this->parseDate($this->valOf($nodes, $kid, 'DATE'));
                     $placeId = $this->placeId($this->valOf($nodes, $kid, 'PLAC'));
                     $egid = $this->nextId('E');
@@ -676,6 +683,11 @@ class GedcomImporter
         );
         $stNoteF = $this->pdo->prepare('INSERT INTO notes (gramps_id, text) VALUES (?, ?)');
         $stNlF   = $this->pdo->prepare('INSERT INTO note_links (note_id, ref_type, ref_id) VALUES (?, ?, ?)');
+        $stE2    = $this->pdo->prepare(
+            'INSERT INTO events (gramps_id, event_type, description, date_val, date_raw, place_id)
+             VALUES (?, ?, ?, ?, ?, ?)'
+        );
+        $stEF    = $this->pdo->prepare('INSERT IGNORE INTO event_families (event_id, family_id) VALUES (?, ?)');
 
         foreach ($this->fams as $f) {
             try {
@@ -699,6 +711,17 @@ class GedcomImporter
                 $fid = (int)$this->pdo->lastInsertId();
                 $this->xref[$f['xref']] = ['t' => 'family', 'id' => $fid];
                 $this->stats['family']++;
+
+                // Heirat als Ereignis an der Familie (Gramps-Modell); die
+                // flachen marriage_*-Spalten leitet evt_recalc_all() ab.
+                if ($marr !== null) {
+                    $stE2->execute([
+                        $this->nextId('E'), 'Marriage', '', $md[0], $md[1],
+                        $this->placeId($this->valOf($nodes, $marr, 'PLAC')),
+                    ]);
+                    $stEF->execute([(int)$this->pdo->lastInsertId(), $fid]);
+                    $this->stats['event']++;
+                }
 
                 // Kinder aus CHIL/CHIN
                 foreach (['CHIL', 'CHIN'] as $ctag) {
@@ -845,7 +868,7 @@ class GedcomImporter
         $tables = [
             'person_names', 'place_alt_names', 'attributes', 'urls', 'tag_links',
             'person_citations', 'event_citations', 'note_links', 'person_associations',
-            'family_children', 'event_participants', 'families', 'people',
+            'family_children', 'event_participants', 'event_families', 'families', 'people',
             'events', 'places', 'citations', 'sources', 'repositories', 'notes',
             'media', 'tags', 'changes',
         ];

@@ -1,25 +1,58 @@
 <?php
 /**
- * Hub-Seite "Import/Export": zwei getrennte Punkte fuer Import und Export.
+ * Hub-Seite "Import/Export": Import-Formular und Export direkt auf einer
+ * Seite. Laeuft ein Import, wird nur die Statuskarte (Worker) gezeigt.
  */
 require_once __DIR__ . '/includes/functions.php';
+require_once __DIR__ . '/includes/import_jobs.php';
 require_login();
+
+$user    = current_user();
+$isAdmin = (($user['role'] ?? '') === 'admin');
+
+// --- CSRF-Schutz fuer das Import-Formular ------------------------------
+start_session();
+if (empty($_SESSION['csrf_import'])) {
+    $_SESSION['csrf_import'] = bin2hex(random_bytes(16));
+}
+$csrf = $_SESSION['csrf_import'];
+
+// Laufender/wartender Import direkt auf der Hub-Seite zeigen
+$job = null;
+import_jobs_ensure_schema(db());
+$activeJob = import_jobs_active(db());
+if ($activeJob) {
+    $st = db()->prepare('SELECT * FROM import_jobs WHERE id = ?');
+    $st->execute([(int)$activeJob['id']]);
+    $job = $st->fetch() ?: null;
+}
+$cardBackUrl = 'importexport.php';
+
+$replace = false;
+$wipe    = false;
 
 $page_title = L('nav.import_export');
 $active     = 'importexport';
 include __DIR__ . '/includes/header.php';
 ?>
 
+<?php if ($job !== null): ?>
+    <?php // Solange ein Import laeuft/wartet: nur der Worker sichtbar ?>
+    <?php include __DIR__ . '/includes/import_job_card.php'; ?>
+<?php else: ?>
+
 <div class="card" style="margin-bottom:16px">
     <h3 style="margin-top:0"><?= e(L('importexport.heading')) ?></h3>
     <p style="margin:0;color:var(--text-dim)"><?= e(L('importexport.intro')) ?></p>
 </div>
 
+<?php if ($isAdmin): ?>
 <div class="card" style="margin-bottom:16px">
     <h3 style="margin-top:0"><?= e(L('nav.import')) ?></h3>
     <p style="margin:0 0 12px;color:var(--text-dim);font-size:13px"><?= e(L('importexport.import_desc')) ?></p>
-    <a class="btn" href="import.php"><?= e(L('importexport.open')) ?></a>
+    <?php include __DIR__ . '/includes/import_form.php'; ?>
 </div>
+<?php endif; ?>
 
 <div class="card">
     <h3 style="margin-top:0"><?= e(L('nav.export')) ?></h3>
@@ -51,5 +84,7 @@ include __DIR__ . '/includes/header.php';
         </button>
     </p>
 </div>
+
+<?php endif; ?>
 
 <?php include __DIR__ . '/includes/footer.php'; ?>

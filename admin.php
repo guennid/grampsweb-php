@@ -66,6 +66,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             setting_set('default_lang', $l);
             setting_set('max_image_mb', (string)$imgMb);
             setting_set('max_import_mb', (string)$impMb);
+            setting_set('allow_registration', isset($_POST['allow_registration']) ? '1' : '0');
             $flash = L('admin.settings_saved');
         }
     }
@@ -164,6 +165,9 @@ if ($curImgMb < 1 || $curImgMb > 500) { $curImgMb = 8; }
 $curImpMb = (int)setting_get('max_import_mb', '50');
 if ($curImpMb < 1 || $curImpMb > 500) { $curImpMb = 50; }
 
+// Neue Registrierungen erlauben? (Default: ja, wie bisher)
+$curRegAllowed = setting_get('allow_registration', '1') !== '0';
+
 $users = ($section === 'benutzer')
     ? db()->query('SELECT * FROM users ORDER BY role, username')->fetchAll()
     : [];
@@ -201,7 +205,7 @@ include __DIR__ . '/includes/header.php';
                 <strong><?= e(L('admin.default_lang_heading')) ?></strong>
                 <p style="margin:4px 0 8px;font-size:13px;color:var(--text-dim)"><?= e(L('admin.default_lang_hint')) ?></p>
                 <div style="display:flex;align-items:center;gap:8px">
-                    <img id="admin-flag" src="<?= $curDefaultFlag !== '' ? 'assets/img/flags/' . e($curDefaultFlag) . '.svg' : '' ?>"
+                    <img id="admin-flag" src="<?= $curDefaultFlag !== '' ? 'assets/img/flags/' . e($curDefaultFlag) : '' ?>"
                          width="32" height="21" alt=""
                          onerror="this.style.display='none'"
                          style="border:1px solid rgba(0,0,0,.25);border-radius:2px">
@@ -236,6 +240,15 @@ include __DIR__ . '/includes/header.php';
                            style="padding:8px;width:110px">
                     <span>MB</span>
                 </div>
+            </div>
+
+            <!-- Option 4: Neue Registrierungen erlauben -->
+            <div style="margin-bottom:18px">
+                <label style="display:flex;align-items:center;gap:8px;font-weight:600">
+                    <input type="checkbox" name="allow_registration" value="1" <?= $curRegAllowed ? 'checked' : '' ?>>
+                    <?= e(L('admin.allow_registration_heading')) ?>
+                </label>
+                <p style="margin:4px 0 0;font-size:13px;color:var(--text-dim)"><?= e(L('admin.allow_registration_hint')) ?></p>
             </div>
 
             <button type="submit" class="btn"><?= e(L('common.save')) ?></button>

@@ -2,19 +2,33 @@
 /**
  * Stammbaum (Ahnenkarte / Nachkommenbaum)
  * Aufruf: tree.php?id=<person>  oder  tree.php?gid=<Gramps-ID>
- *         tree.php?gen=2..5 (Anzahl Generationen, Standard 4)
+ *         tree.php?gen=1..10 oder 0 (Alle — bis zum letzten bekannten
+ *         Ahnen/Nachkommen) (Anzahl Generationen, Standard 4)
  *         tree.php?view=anc|desc|hour|rel|fan (Ahnen, Nachkommen, Sanduhr, Beziehung)
+ *         tree.php?dir=h|v (Darstellungsrichtung, nur für anc/desc sinnvoll:
+ *         h = links→rechts, v = Ahnenkarte unten→oben bzw. Nachkommen oben→unten)
  *         tree.php?q=<Suchbegriff> (Personensuche zur Auswahl)
  */
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/detail_helpers.php';
 require_login();
 
-$gen = min(5, max(2, (int)($_GET['gen'] ?? 4)));
+/** Generationen: 1..10 oder 0 = Alle. Bei 0 endet die Rekursion, wenn
+ *  keine bekannten Eltern/Kinder mehr folgen ($path verhindert Zyklen). */
+$genArg = (int)($_GET['gen'] ?? 4);
+$gen    = $genArg === 0 ? 0 : min(10, max(1, $genArg));
 
 /** Ansichts-Typ: 'anc' = Ahnenkarte, 'desc' = Nachkommenbaum, 'hour' = Sanduhr-Diagramm, 'rel' = Beziehungsdiagramm */
 $viewArg = (string)($_GET['view'] ?? '');
 $treeView = in_array($viewArg, ['desc', 'hour', 'rel', 'fan'], true) ? $viewArg : 'anc';
+
+/** Darstellungsrichtung: 'h' = waagerecht (links → rechts), 'v' = senkrecht.
+ *  Sinnvoll nur bei Ahnenkarte ('v' = unten → oben) und Nachkommenbaum
+ *  ('v' = oben → unten); alle anderen Ansichten bleiben waagerecht. */
+$treeDir = (($_GET['dir'] ?? '') === 'v') ? 'v' : 'h';
+$dirClass = ($treeDir === 'v' && in_array($treeView, ['anc', 'desc'], true))
+    ? ($treeView === 'anc' ? ' gw-anc-v' : ' gw-desc-v')
+    : '';
 
 /** Eltern eines Kindes ermitteln (Vater, Mutter); bevorzugt die Familie
  *  mit den meisten-eltern-Angaben. */
@@ -73,6 +87,30 @@ function tree_name(?array $p): string
     return $n !== '' ? $n : $p['gramps_id'];
 }
 
+/**
+ * Namenssuche über alle Namen einer Person (auch alternative Namen in
+ * person_names). Jedes Suchwort muss irgendwo im Namen vorkommen (Reihenfolge
+ * egal), Umlaute werden auch als ae/oe/ue bzw. ue/ae/oe gefunden.
+ * Die gemeinsame Suchlogik kommt aus search_like_cond() (functions.php).
+ */
+function tree_search(PDO $pdo, string $q, int $limit = 20): array
+{
+    [$cond, $params] = search_like_cond(['CONCAT_WS(" ", pn.prefix, pn.given_names, pn.surname)'], $q);
+    if ($cond === '') {
+        return [];
+    }
+    $stmt = $pdo->prepare(
+        'SELECT DISTINCT p.id, p.prefix, p.given_name, p.surname, p.birth_date
+           FROM person_names pn
+           JOIN people p ON p.id = pn.person_id
+          WHERE ' . $cond . '
+          ORDER BY p.surname, p.given_name
+          LIMIT ' . (int)$limit
+    );
+    $stmt->execute($params);
+    return $stmt->fetchAll();
+}
+
 /** Lebensdaten als Untertitel */
 function tree_lifespan(?array $p): string
 {
@@ -121,7 +159,7 @@ function tree_photo(PDO $pdo, ?array $p): ?string
  *  (wie im Original); das kleine Symbol rechts öffnet das Profil. */
 function tree_card(PDO $pdo, ?array $p, bool $center, bool $chev, int $gen): string
 {
-    global $treeView;
+    global $treeView, $treeDir;
     if (!$p) {
         return '<div class="gw-card gw-unknown">'
              . '<div class="gw-avatar">?</div>'
@@ -151,7 +189,7 @@ function tree_card(PDO $pdo, ?array $p, bool $center, bool $chev, int $gen): str
     $name = e(tree_name($p));
 
     return '<div class="' . $cls . '">'
-         . '<a class="gw-main" href="tree.php?id=' . $pid . '&gen=' . $gen . '&view=' . e($treeView) . '"'
+         . '<a class="gw-main" href="tree.php?id=' . $pid . '&gen=' . $gen . '&view=' . e($treeView) . '&dir=' . e($treeDir) . '"'
          .   ' title="' . e(L('tree.show_main', tree_name($p))) . '">'
          .   $avatar
          .   '<div class="gw-cardinfo">'
@@ -169,7 +207,7 @@ function tree_card(PDO $pdo, ?array $p, bool $center, bool $chev, int $gen): str
 function tree_box(PDO $pdo, ?array $person, int $depth, int $maxGen, array $path): string
 {
     $pid     = $person ? (int)$person['id'] : 0;
-    $recurse = $pid !== 0 && $depth < $maxGen && !in_array($pid, $path, true);
+    $recurse = $pid !== 0 && ($maxGen === 0 || $depth < $maxGen) && !in_array($pid, $path, true);
     [$fatherId, $motherId] = $recurse ? tree_parents($pdo, $pid) : [null, null];
     $recurse = $recurse && ($fatherId || $motherId);
 
@@ -199,13 +237,14 @@ function tree_families(PDO $pdo, int $personId): array
     }
     $stmt = $pdo->prepare(
         'SELECT id, husband_id, wife_id FROM families
-          WHERE husband_id = ? OR wife_id = ? ORDER BY id'
+          WHERE husband_id = ? OR wife_id = ?
+          ORDER BY (marriage_date IS NULL OR marriage_date = ""), marriage_date, id'
     );
     $stmt->execute([$personId, $personId]);
     return $cache[$personId] = $stmt->fetchAll();
 }
 
-/** Kinder einer Familie (alphabetisch nach Name) */
+/** Kinder einer Familie (nach Geburtsdatum, Unbekannte danach alphabetisch) */
 function tree_children(PDO $pdo, int $familyId): array
 {
     static $cache = [];
@@ -215,7 +254,8 @@ function tree_children(PDO $pdo, int $familyId): array
     $stmt = $pdo->prepare(
         'SELECT p.id FROM family_children fc
           JOIN people p ON p.id = fc.child_id
-          WHERE fc.family_id = ? ORDER BY p.surname, p.given_name'
+          WHERE fc.family_id = ?
+          ORDER BY (p.birth_date IS NULL OR p.birth_date = ""), p.birth_date, p.surname, p.given_name'
     );
     $stmt->execute([$familyId]);
     return $cache[$familyId] = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
@@ -229,7 +269,7 @@ function tree_desc_box(PDO $pdo, ?array $person, int $depth, int $maxGen, array 
     if ($pid === 0) {
         return '<div class="gw-node">' . tree_card($pdo, null, false, false, $maxGen) . '</div>';
     }
-    $recurse = $depth < $maxGen && !in_array($pid, $path, true);
+    $recurse = ($maxGen === 0 || $depth < $maxGen) && !in_array($pid, $path, true);
 
     // Partner und Kinder aus allen eigenen Familien sammeln
     $spouses = [];
@@ -309,7 +349,7 @@ function tree_hour_family(PDO $pdo, int $pid, bool $recurse): array
 function tree_hour_anc(PDO $pdo, ?array $person, int $depth, int $maxGen, array $path): string
 {
     $pid     = $person ? (int)$person['id'] : 0;
-    $recurse = $pid !== 0 && $depth < $maxGen && !in_array($pid, $path, true);
+    $recurse = $pid !== 0 && ($maxGen === 0 || $depth < $maxGen) && !in_array($pid, $path, true);
     [$fatherId, $motherId] = $recurse ? tree_parents($pdo, $pid) : [null, null];
     $hasParents = (bool)($fatherId || $motherId);
     $card = tree_card($pdo, $person, $depth === 1, false, $maxGen);
@@ -338,7 +378,7 @@ function tree_hour_desc(PDO $pdo, ?array $person, int $depth, int $maxGen, array
     if ($pid === 0) {
         return '<div class="hg-node">' . tree_card($pdo, null, false, false, $maxGen) . '</div>';
     }
-    [$spouses, $childIds] = tree_hour_family($pdo, $pid, $depth < $maxGen && !in_array($pid, $path, true));
+    [$spouses, $childIds] = tree_hour_family($pdo, $pid, ($maxGen === 0 || $depth < $maxGen) && !in_array($pid, $path, true));
 
     $couple = '<div class="hg-couple">' . tree_card($pdo, $person, false, false, $maxGen);
     foreach ($spouses as $sid) {
@@ -353,7 +393,7 @@ function tree_hour_desc(PDO $pdo, ?array $person, int $depth, int $maxGen, array
 function tree_hour_kids(PDO $pdo, ?array $person, int $depth, int $maxGen, array $path): string
 {
     $pid = $person ? (int)$person['id'] : 0;
-    if ($pid === 0 || $depth >= $maxGen) {
+    if ($pid === 0 || ($maxGen !== 0 && $depth >= $maxGen)) {
         return '';
     }
     [, $childIds] = tree_hour_family($pdo, $pid, true);
@@ -539,19 +579,9 @@ function tree_rel(PDO $pdo, ?array $person, int $gen): string
             $put($g, $slotC + (int)round(($j - (count($gcs) - 1) / 2) * 250), 710);
         }
     }
-    // Notfall: unverortete Beteiligte im Ring um die Mitte
-    $others = [];
-    foreach ($fams as $f) {
-        foreach ([$f['husband_id'], $f['wife_id']] as $v) {
-            if ($v) { $others[(int)$v] = true; }
-        }
-        foreach (tree_children($pdo, (int)$f['id']) as $ch) { $others[$ch] = true; }
-    }
-    $free = array_values(array_diff(array_keys($others), array_keys($pos)));
-    foreach ($free as $k => $id) {
-        $ang = ($k / max(1, count($free))) * 2 * M_PI;
-        $put($id, (int)round($cx + 560 * cos($ang)), (int)round($cy + 260 * sin($ang)));
-    }
+    // Hinweis: Entfernte Verwandte (z.B. Geschwister der Eltern) werden bewusst
+    // NICHT mehr über einen Hilfring um die Mitte platziert — das führte zu
+    // überlagerten Karten und vielen sich kreuzenden Linien.
 
     // ---- Verbindungen: orthogonale Linien pro Familie (wie in Gramps Web) ----
     // Vom Mittelpunkt des Elternpaars senkrecht auf einen Quer-Bus, dann
@@ -612,7 +642,32 @@ function tree_fan(PDO $pdo, ?array $person, int $gen): string
         return '<div style="text-align:center;padding:30px">' . tree_card($pdo, null, false, false, $gen) . '</div>';
     }
     $cid = (int)$person['id'];
-    $gen = max(1, min(5, $gen));
+    if ($gen === 0) {
+        // "Alle": So viele Ringe, wie mindestens einen bekannten Ahnen
+        // enthalten — geometrisch begrenzt auf 10 (360° / 2^G Sektoren).
+        $gen = 0;
+        $cur = [$cid];
+        while ($gen < 10) {
+            $has  = false;
+            $next = [];
+            foreach ($cur as $pid) {
+                [$f, $m] = $pid ? tree_parents($pdo, $pid) : [null, null];
+                $has  = $has || $f !== null || $m !== null;
+                $next[] = $f ?: 0;
+                $next[] = $m ?: 0;
+            }
+            if (!$has) {
+                break;
+            }
+            $gen++;
+            $cur = $next;
+        }
+        if ($gen < 1) {
+            $gen = 1;
+        }
+    } else {
+        $gen = max(1, min(10, $gen));
+    }
 
     $R0   = 70;                 // Radius des Mittelkreises
     $RW   = 62;                 // Breite eines Ahnenrings
@@ -730,14 +785,8 @@ if (!empty($_GET['id'])) {
     $person = $pid ? tree_person(db(), (int)$pid) : null;
 }
 if (!$person && !empty($_GET['q'])) {
-    $stmt = db()->prepare(
-        'SELECT id FROM people
-          WHERE CONCAT(prefix," ",given_name," ",surname) LIKE ?
-          ORDER BY surname, given_name LIMIT 1'
-    );
-    $stmt->execute(['%' . $_GET['q'] . '%']);
-    $pid = $stmt->fetchColumn();
-    $person = $pid ? tree_person(db(), (int)$pid) : null;
+    $hits   = tree_search(db(), (string)$_GET['q'], 1);
+    $person = $hits ? tree_person(db(), (int)$hits[0]['id']) : null;
 }
 if (!$person) {
     // Standard: Hauptperson, sonst erste Person alphabetisch
@@ -775,14 +824,7 @@ if (!empty($_SESSION['tree_hist'])) {
 // Suchergebnisse zur Personenauswahl
 $searchResults = [];
 if (!empty($_GET['q'])) {
-    $stmt = db()->prepare(
-        'SELECT id, prefix, given_name, surname, birth_date
-           FROM people
-          WHERE CONCAT(prefix," ",given_name," ",surname) LIKE ?
-          ORDER BY surname, given_name LIMIT 20'
-    );
-    $stmt->execute(['%' . $_GET['q'] . '%']);
-    $searchResults = $stmt->fetchAll();
+    $searchResults = tree_search(db(), (string)$_GET['q'], 20);
 }
 
 $page_title = L('nav.tree');
@@ -801,15 +843,26 @@ include __DIR__ . '/includes/header.php';
         <div class="field" style="margin:0">
             <label for="gen" style="display:block;font-size:13px;color:var(--text-dim);margin-bottom:4px"><?= e(L('tree.generations')) ?></label>
             <select id="gen" name="gen" style="padding:9px 12px;border:1px solid var(--border);border-radius:4px;font-size:14px">
-                <?php for ($g = 2; $g <= 5; $g++): ?>
+                <?php for ($g = 1; $g <= 10; $g++): ?>
                     <option value="<?= $g ?>" <?= $g === $gen ? 'selected' : '' ?>><?= $g ?></option>
                 <?php endfor; ?>
+                <option value="0" <?= $gen === 0 ? 'selected' : '' ?>><?= e(L('common.all')) ?></option>
             </select>
         </div>
+        <?php if (in_array($treeView, ['anc', 'desc'], true)): ?>
+            <div class="field" style="margin:0">
+                <label for="dir" style="display:block;font-size:13px;color:var(--text-dim);margin-bottom:4px"><?= e(L('tree.direction')) ?></label>
+                <select id="dir" name="dir" style="padding:9px 12px;border:1px solid var(--border);border-radius:4px;font-size:14px">
+                    <option value="h" <?= $treeDir === 'h' ? 'selected' : '' ?>><?= e(L('tree.dir_lr')) ?></option>
+                    <option value="v" <?= $treeDir === 'v' ? 'selected' : '' ?>><?= e($treeView === 'anc' ? L('tree.dir_ub') : L('tree.dir_ot')) ?></option>
+                </select>
+            </div>
+        <?php endif; ?>
         <div style="margin:0">
             <?php if ($person): ?>
                 <input type="hidden" name="id" value="<?= (int)$person['id'] ?>">
             <?php endif; ?>
+            <input type="hidden" name="view" value="<?= e($treeView) ?>">
             <button type="submit" class="btn"><?= e(L('tree.show')) ?></button>
         </div>
     </form>
@@ -821,7 +874,7 @@ include __DIR__ . '/includes/header.php';
             <?php foreach ($searchResults as $r): ?>
                 <li><span class="item-main">
                     <span class="item-title">
-                        <a href="tree.php?id=<?= (int)$r['id'] ?>&gen=<?= $gen ?>&view=<?= $treeView ?>"><?= e(tree_name($r)) ?></a>
+                        <a href="tree.php?id=<?= (int)$r['id'] ?>&gen=<?= $gen ?>&view=<?= $treeView ?>&dir=<?= $treeDir ?>"><?= e(tree_name($r)) ?></a>
                     </span>
                     <?php if ($r['birth_date']): ?>
                         <span class="item-sub">* <?= e(fmt_date($r['birth_date'])) ?></span>
@@ -830,6 +883,10 @@ include __DIR__ . '/includes/header.php';
             <?php endforeach; ?>
             </ul>
         </div>
+    <?php elseif (!empty($_GET['q'])): ?>
+        <div style="margin-top:12px;border-top:1px solid var(--border);padding-top:10px">
+            <p style="margin:0;font-size:13px;color:var(--text-dim)"><?= e(L('tree.no_hits', (string)$_GET['q'])) ?></p>
+        </div>
     <?php endif; ?>
 </div>
 
@@ -837,19 +894,14 @@ include __DIR__ . '/includes/header.php';
 <?php if ($person): ?>
     <?php $cPhoto = tree_photo(db(), $person); ?>
     <div class="card">
-        <div class="gw-tabs">
-            <a class="gw-tab<?= $treeView === 'anc' ? ' active' : '' ?>"
-               href="tree.php?id=<?= (int)$person['id'] ?>&gen=<?= $gen ?>&view=anc">&#127807; <?= e(L('tree.ancestor_chart')) ?></a>
-            <a class="gw-tab<?= $treeView === 'desc' ? ' active' : '' ?>"
-               href="tree.php?id=<?= (int)$person['id'] ?>&gen=<?= $gen ?>&view=desc">&#127793; <?= e(L('tree.descendant_chart')) ?></a>
-            <a class="gw-tab<?= $treeView === 'hour' ? ' active' : '' ?>"
-               href="tree.php?id=<?= (int)$person['id'] ?>&gen=<?= $gen ?>&view=hour">&#8987; <?= e(L('tree.hourglass')) ?></a>
-            <a class="gw-tab<?= $treeView === 'rel' ? ' active' : '' ?>"
-               href="tree.php?id=<?= (int)$person['id'] ?>&gen=<?= $gen ?>&view=rel">&#128279; <?= e(L('tree.relationship_chart')) ?></a>
-            <a class="gw-tab<?= $treeView === 'fan' ? ' active' : '' ?>"
-               href="tree.php?id=<?= (int)$person['id'] ?>&gen=<?= $gen ?>&view=fan">&#127744; <?= e(L('tree.fan_chart')) ?></a>
-            <a class="gw-tab" href="lifespans.php">&#128101; <?= e(L('tree.lifespans')) ?></a>
-        </div>
+        <?php
+        $tabPid    = (int)$person['id'];
+        $tabGen    = $gen;
+        $tabView   = $treeView;
+        $tabDir    = $treeDir;
+        $tabActive = 'tree';
+        include __DIR__ . '/includes/tree_tabs.php';
+        ?>
 
         <div class="gw-toolbar">
             <div class="gw-avatar gw-avatar-lg">
@@ -867,19 +919,21 @@ include __DIR__ . '/includes/header.php';
 
         <?php if ($backPerson): ?>
             <div class="gw-backbar">
-                <a class="btn btn-sm" href="tree.php?back=1&gen=<?= $gen ?>&view=<?= $treeView ?>">&#8679; <?= e(L('tree.higher_level')) ?></a>
+                <a class="btn btn-sm" href="tree.php?back=1&gen=<?= $gen ?>&view=<?= $treeView ?>&dir=<?= $treeDir ?>">&#8679; <?= e(L('tree.higher_level')) ?></a>
                 <span class="gw-backinfo"><?= e(L('tree.back_to', tree_name($backPerson))) ?></span>
             </div>
         <?php endif; ?>
 
-        <div class="gw-scroll" style="padding:10px 0">
-            <?= match ($treeView) {
-                'desc' => tree_desc_box(db(), $person, 1, $gen, []),
-                'hour' => tree_hour(db(), $person, $gen),
-                'rel'  => tree_rel(db(), $person, $gen),
-                'fan'  => tree_fan(db(), $person, $gen),
-                default => tree_box(db(), $person, 1, $gen, []),
-            } ?>
+        <div class="gw-scroll<?= $dirClass ?>">
+            <?php
+            switch ($treeView) {
+                case 'desc': echo tree_desc_box(db(), $person, 1, $gen, []); break;
+                case 'hour': echo tree_hour(db(), $person, $gen); break;
+                case 'rel':  echo tree_rel(db(), $person, $gen); break;
+                case 'fan':  echo tree_fan(db(), $person, $gen); break;
+                default:     echo tree_box(db(), $person, 1, $gen, []); break;
+            }
+            ?>
         </div>
 
         <p style="margin:14px 0 0;font-size:12px;color:var(--text-dim)">
@@ -888,7 +942,7 @@ include __DIR__ . '/includes/header.php';
             &nbsp; <span style="display:inline-block;width:12px;height:12px;background:#fff;border:1px solid #c62828;vertical-align:-1px"></span> <span style="color:#c62828"><?= e(L('tree.living_person')) ?></span> (<?= e(L('tree.no_death_date')) ?>)
             &nbsp; <span style="display:inline-block;width:12px;height:12px;background:#fafafa;border:1px dashed #bdbdbd;vertical-align:-1px"></span> <?= e(L('tree.unknown')) ?>
             <?php if ($treeView === 'desc'): ?>
-            &nbsp; <?= e(L('tree.legend_desc')) ?>
+            &nbsp; <?= e($treeDir === 'v' ? L('tree.legend_desc_v') : L('tree.legend_desc')) ?>
             <?php elseif ($treeView === 'hour'): ?>
             &nbsp; <?= e(L('tree.legend_hour')) ?>
             <?php elseif ($treeView === 'rel'): ?>
@@ -899,12 +953,70 @@ include __DIR__ . '/includes/header.php';
             &nbsp; &rsaquo; = <?= e(L('tree.legend_more_ancestors')) ?>
             <?php endif; ?>
             — <?= e(L('tree.legend_click_hint')) ?>
+            — <?= e(L('tree.legend_drag_hint')) ?>
         </p>
     </div>
 <?php else: ?>
+    <?php
+    // Frischinstallation (noch keine Personen) oder Suche ohne Treffer:
+    // Die Tab-Leiste bleibt sichtbar, damit die Seite nicht tot wirkt.
+    $tabPid    = 0;
+    $tabGen    = $gen;
+    $tabView   = $treeView;
+    $tabDir    = $treeDir;
+    $tabActive = 'tree';
+    $dbEmpty   = ((int)db()->query('SELECT COUNT(*) FROM people')->fetchColumn()) === 0;
+    include __DIR__ . '/includes/tree_tabs.php';
+    ?>
     <div class="card">
-        <p style="color:var(--text-dim);margin:0"><?= e(L('tree.no_person_found')) ?></p>
+        <?php if ($dbEmpty): ?>
+            <h2 style="margin:0 0 8px;font-size:18px"><?= e(L('nav.tree')) ?></h2>
+            <p style="color:var(--text-dim);margin:0 0 14px"><?= e(L('tree.empty')) ?></p>
+            <p style="margin:0">
+                <a class="btn" href="edit.php?type=people"><?= e(L('tree.empty_new')) ?></a>
+                &nbsp;
+                <a class="btn" href="import.php"><?= e(L('nav.import')) ?></a>
+            </p>
+        <?php else: ?>
+            <p style="color:var(--text-dim);margin:0"><?= e(L('tree.no_person_found')) ?></p>
+        <?php endif; ?>
     </div>
 <?php endif; ?>
 
+<script>
+/* Baum per Maus verschieben: Maustaste gedrueckt halten und ziehen.
+   Ein Klick ohne Bewegung bleibt ein normaler Linksklick auf die Karten. */
+(function () {
+    var sc = document.querySelector('.gw-scroll');
+    if (!sc) return;
+    var active = false, moved = false, sx = 0, sy = 0, sl = 0, st = 0;
+    sc.addEventListener('pointerdown', function (e) {
+        if (e.pointerType !== 'mouse' || e.button !== 0) return;
+        active = true; moved = false;
+        sx = e.clientX; sy = e.clientY; sl = sc.scrollLeft; st = sc.scrollTop;
+        e.preventDefault();
+    });
+    document.addEventListener('pointermove', function (e) {
+        if (!active) return;
+        var dx = e.clientX - sx, dy = e.clientY - sy;
+        if (!moved && Math.abs(dx) + Math.abs(dy) > 4) { moved = true; sc.classList.add('grabbing'); }
+        if (moved) { e.preventDefault(); sc.scrollLeft = sl - dx; sc.scrollTop = st - dy; }
+    });
+    function end() { active = false; sc.classList.remove('grabbing'); }
+    document.addEventListener('pointerup', end);
+    document.addEventListener('pointercancel', end);
+    /* Nach dem Ziehen keinen Link ausloesen */
+    sc.addEventListener('click', function (e) {
+        if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; }
+    }, true);
+
+    /* Diagramme sind oft breiter als der Viewport: beim Laden die Hauptperson
+       horizontal zentrieren, damit nicht links leerer Raum steht. */
+    var main = sc.querySelector('.gw-relnode') || sc.querySelector('.hg > .hg-node > .hg-here');
+    if (main && sc.scrollWidth > sc.clientWidth) {
+        var want = main.getBoundingClientRect().left + sc.scrollLeft - (sc.clientWidth - main.offsetWidth) / 2;
+        sc.scrollLeft = Math.max(0, Math.round(want));
+    }
+})();
+</script>
 <?php include __DIR__ . '/includes/footer.php'; ?>

@@ -1,10 +1,14 @@
 <?php
 /**
- * Lebensdauern — Balkendiagramm je Person von der Geburt bis zum Tod
+ * Lebensdauern — Balkendiagramm von der Geburt bis zum Tod
  * (wie das Lifespans-Diagramm in Gramps Web).
+ * Bezogen auf EINE Person: gezeigt werden nur die Balken der Personen,
+ * die in der gewaehlten Stammbaum-Ansicht mit den gewaehlten Generationen
+ * sichtbar sind (Kontext: ?id=&gen=&view=, wie in tree.php/timeline.php).
  * Blau = verstorben, Grün = lebend, halbtransparent = Geburtsjahr geschätzt.
  */
 require_once __DIR__ . '/includes/functions.php';
+require_once __DIR__ . '/includes/tree_scope.php';
 require_login();
 
 /** Jahr aus einem Datumsfeld ziehen (funktioniert auch mit „ca. 1865“) */
@@ -46,6 +50,35 @@ usort($people, function ($a, $b) {
     return [($a['b'] ?? PHP_INT_MAX), $a['name']] <=> [($b['b'] ?? PHP_INT_MAX), $b['name']];
 });
 
+// Personen-Scope wie in timeline.php: Hauptperson + Verwandte bis $lsGen
+// Generationen (je nach Stammbaum-Ansicht). ?q waehlt die Hauptperson ueber
+// die Trefferliste; ohne ?id gilt die Default-Person wie in tree.php.
+$lsGen     = min(10, max(0, (int)($_GET['gen'] ?? 4)));
+$lsViewArg = (string)($_GET['view'] ?? '');
+$lsView    = in_array($lsViewArg, ['desc', 'hour', 'rel', 'fan'], true) ? $lsViewArg : 'anc';
+
+$lsQ      = trim((string)($_GET['q'] ?? ''));
+$lsSearch = [];
+$lsPidArg = (int)($_GET['id'] ?? 0);
+if ($lsQ !== '') {
+    $stmt = db()->prepare(
+        'SELECT id, prefix, given_name, surname, birth_date
+           FROM people
+          WHERE CONCAT(prefix," ",given_name," ",surname) LIKE ?
+          ORDER BY surname, given_name LIMIT 20'
+    );
+    $stmt->execute(['%' . $lsQ . '%']);
+    $lsSearch = $stmt->fetchAll();
+    if ($lsPidArg <= 0 && $lsSearch) {
+        $lsPidArg = (int)$lsSearch[0]['id'];
+    }
+}
+$mainPerson = tl_main_person(db(), $lsPidArg);
+$scopeIds   = $mainPerson ? tl_scope_ids(db(), (int)$mainPerson['id'], $lsView, $lsGen) : [];
+$people     = $scopeIds
+    ? array_values(array_filter($people, fn($p) => in_array($p['id'], $scopeIds, true)))
+    : [];
+
 // Gesamtbereich aus den Daten ableiten
 $minB = null; $maxE = null;
 foreach ($people as $p) {
@@ -69,21 +102,78 @@ for ($t = (int)floor($y0 / $step) * $step; $t <= $y1; $t += $step) {
 }
 
 $page_title = L('lifespans.title');
-$active     = 'timeline';
+$active     = 'tree'; // Lebensspannen gehoeren zum Stammbaum-Bereich (Sidebar-Markierung)
 include __DIR__ . '/includes/header.php';
 ?>
 
+<!-- Auswahlleiste (Position wie in tree.php: Suche oberhalb der Tabs) -->
 <div class="card">
-    <div class="gw-tabs" style="margin-bottom:10px">
-        <a class="gw-tab" href="tree.php">&#127807; <?= e(L('tree.ancestor_chart')) ?></a>
-        <a class="gw-tab" href="tree.php?view=desc">&#127793; <?= e(L('tree.descendant_chart')) ?></a>
-        <a class="gw-tab" href="tree.php?view=hour">&#8987; <?= e(L('tree.hourglass')) ?></a>
-        <a class="gw-tab" href="tree.php?view=rel">&#128279; <?= e(L('tree.relationship_chart')) ?></a>
-        <a class="gw-tab" href="tree.php?view=fan">&#127744; <?= e(L('tree.fan_chart')) ?></a>
-        <a class="gw-tab" href="timeline.php">&#128337; <?= e(L('nav.timeline')) ?></a>
-        <a class="gw-tab active" href="lifespans.php">&#128101; <?= e(L('lifespans.title')) ?></a>
-    </div>
+    <!-- Personensuche + Generationen wie in tree.php/timeline.php -->
+    <form method="get" action="lifespans.php" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+        <div class="field" style="flex:1;min-width:220px;margin:0">
+            <label for="q" style="display:block;font-size:13px;color:var(--text-dim);margin-bottom:4px"><?= e(L('tree.search_person')) ?></label>
+            <input type="text" id="q" name="q" value="<?= e($lsQ) ?>" placeholder="<?= e(L('tree.enter_name')) ?>"
+                   style="width:100%;box-sizing:border-box;padding:9px 12px;border:1px solid var(--border);border-radius:4px;font-size:14px">
+        </div>
+        <div class="field" style="margin:0">
+            <label for="gen" style="display:block;font-size:13px;color:var(--text-dim);margin-bottom:4px"><?= e(L('tree.generations')) ?></label>
+            <select id="gen" name="gen" style="padding:9px 12px;border:1px solid var(--border);border-radius:4px;font-size:14px">
+                <?php for ($g = 1; $g <= 10; $g++): ?>
+                    <option value="<?= $g ?>" <?= $g === $lsGen ? 'selected' : '' ?>><?= $g ?></option>
+                <?php endfor; ?>
+                <option value="0" <?= $lsGen === 0 ? 'selected' : '' ?>><?= e(L('common.all')) ?></option>
+            </select>
+        </div>
+        <?php if ($mainPerson): ?>
+            <input type="hidden" name="id" value="<?= (int)$mainPerson['id'] ?>">
+        <?php endif; ?>
+        <input type="hidden" name="view" value="<?= e($lsView) ?>">
+        <div style="margin:0">
+            <button type="submit" class="btn"><?= e(L('tree.show')) ?></button>
+        </div>
+    </form>
+    <?php if ($lsSearch): ?>
+        <div style="margin-top:12px;border-top:1px solid var(--border);padding-top:10px">
+            <p style="margin:0 0 6px;font-size:13px;color:var(--text-dim)"><?= e(L('tree.hits_hint')) ?></p>
+            <ul class="item-list" style="margin:0">
+            <?php foreach ($lsSearch as $r): ?>
+                <li><span class="item-main">
+                    <span class="item-title">
+                        <a href="lifespans.php?id=<?= (int)$r['id'] ?>&gen=<?= $lsGen ?>&view=<?= e($lsView) ?>"><?= e(trim(($r['prefix'] ?? '') . ' ' . $r['given_name'] . ' ' . $r['surname'])) ?></a>
+                    </span>
+                    <?php if ($r['birth_date']): ?>
+                        <span class="item-sub">* <?= e(fmt_date($r['birth_date'])) ?></span>
+                    <?php endif; ?>
+                </span></li>
+            <?php endforeach; ?>
+            </ul>
+        </div>
+    <?php endif; ?>
+</div>
+
+<div class="card">
+    <?php
+    $tabPid    = $mainPerson ? (int)$mainPerson['id'] : 0;
+    $tabGen    = $lsGen;
+    $tabView   = $lsView;
+    $tabActive = 'lifespans';
+    include __DIR__ . '/includes/tree_tabs.php';
+    ?>
     <h2 style="margin:0 0 4px;font-size:18px"><?= e(L('lifespans.title')) ?></h2>
+    <?php if ($mainPerson):
+        $lsViewKeys = ['anc'  => 'tree.ancestor_chart', 'desc' => 'tree.descendant_chart',
+                       'hour' => 'tree.hourglass',      'rel'  => 'tree.relationship_chart',
+                       'fan'  => 'tree.fan_chart'];
+        $lsName = trim((string)($mainPerson['prefix'] ?? '') . ' ' . (string)($mainPerson['given_name'] ?? '')
+                     . ' ' . (string)($mainPerson['surname'] ?? ''));
+    ?>
+        <p style="margin:0 0 6px;font-size:13px;color:var(--text-dim)">
+            <?= e(L('lifespans.scope')) ?>:
+            <strong><a href="person.php?id=<?= (int)$mainPerson['id'] ?>"><?= e($lsName !== '' ? $lsName : '?') ?></a></strong>
+            &middot; <?= e(L($lsViewKeys[$lsView])) ?>
+            &middot; <?= count($scopeIds) ?> <?= e(L('timeline.persons')) ?>
+        </p>
+    <?php endif; ?>
     <p style="margin:0 0 14px;font-size:13px;color:var(--text-dim)">
         <?= e(L('lifespans.intro')) ?>
         &nbsp;
@@ -93,7 +183,14 @@ include __DIR__ . '/includes/header.php';
     </p>
 
     <?php if (!$people): ?>
-        <p style="color:var(--text-dim);margin:0"><?= e(L('lifespans.empty')) ?></p>
+        <p style="color:var(--text-dim);margin:0">
+            <?php if ($lsQ !== ''): ?>
+                <?= e(L('lifespans.no_match', $lsQ)) ?>
+                &nbsp;<a href="lifespans.php"><?= e(L('lifespans.reset')) ?></a>
+            <?php else: ?>
+                <?= e(L('lifespans.empty')) ?>
+            <?php endif; ?>
+        </p>
     <?php else: ?>
     <div class="tl-wrap">
         <div class="tl-plot">

@@ -1,0 +1,1 @@
+# Minimal gi stub for headless Gramps XML import testing.

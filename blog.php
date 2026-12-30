@@ -61,17 +61,6 @@ include __DIR__ . '/includes/header.php';
     <?php endif; ?>
 </div>
 
-<?php if ($pageCount > 1): ?>
-<nav class="pagination" aria-label="<?= e(L('common.page_nav')) ?>">
-    <?php for ($p = 1; $p <= $pageCount; $p++):
-        $href = 'blog.php?page=' . $p;
-        if ($p === $page): ?>
-        <span class="current"><?= $p ?></span>
-    <?php else: ?>
-        <a href="<?= e($href) ?>"><?= $p ?></a>
-    <?php endif;
-    endfor; ?>
-</nav>
-<?php endif; ?>
+<?= pager_nav($page, $pageCount, static fn (int $p): string => 'blog.php?page=' . $p) ?>
 
 <?php include __DIR__ . '/includes/footer.php'; ?>

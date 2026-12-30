@@ -31,7 +31,7 @@ if ($event['place_id']) {
 
 // Beteiligte Personen
 $stmt = db()->prepare(
-    'SELECT p.id, p.gramps_id, p.prefix, p.given_name, p.surname, ep.role
+    'SELECT p.id, p.gramps_id, p.prefix, p.given_name, p.surname, ep.role, ep.priv
        FROM event_participants ep
        JOIN people p ON p.id = ep.person_id
       WHERE ep.event_id = ?
@@ -87,7 +87,7 @@ include __DIR__ . '/includes/header.php';
 <div class="card profile-head">
     <div class="profile-info">
         <?= crud_edit_button('event.php', (int)$event['id']) ?>
-        <h2 style="margin:0 0 4px"><?= e($event['event_type']) ?></h2>
+        <h2 style="margin:0 0 4px"><?= e($event['event_type']) ?> <?= dt_priv_badge($event['priv'] ?? 0) ?></h2>
         <p style="margin:0 0 10px;color:var(--text-dim);font-size:13px"><?= e($event['gramps_id']) ?></p>
 
         <?php if ($tags): ?>
@@ -119,7 +119,7 @@ include __DIR__ . '/includes/header.php';
                     <?php foreach ($participants as $p): ?>
                         <tr>
                             <td><?= dt_person_link((int)$p['id'], trim($p['prefix'] . ' ' . $p['given_name'] . ' ' . $p['surname'])) ?></td>
-                            <td><?= e($p['role'] ?: '–') ?></td>
+                            <td><?= e($p['role'] ?: '–') ?> <?= dt_priv_badge($p['priv'] ?? 0) ?></td>
                         </tr>
                     <?php endforeach; ?>
                     </tbody>
