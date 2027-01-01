@@ -13,7 +13,8 @@ Webspace oder mit XAMPP/LAMP läuft.
 | Registrierung (standardmäßig deaktiviert, im Admin-Bereich freischaltbar) | ✅ `register.php` |
 | Startseite (Hauptperson, Jahrestage, zuletzt geändert, Blog, Statistik) | ✅ |
 | Listen mit Suche, Sortierung und Blättern: Personen, Familien, Ereignisse, Orte, Quellen, Zitate, Archive, Notizen, Medien | ✅ `list.php?type=…` |
-| **Erweiterte Suche & globale Suche (Strg+K):** alle 9 Objekttypen, Filter nach Ort, Zeitraum, Tag und Quelle, gespeicherte Suchen je Benutzer | ✅ `search.php`, `search_suggest.php`, `includes/search_lib.php` |
+| **Erweiterte Suche & globale Suche (Strg+K):** alle 9 Objekttypen, Filter nach Ort, Zeitraum, Tag und Quelle, gespeicherte Suchen je Benutzer; **FULLTEXT-Suche für Personennamen** (Prefix, Umlaut-Varianten) | ✅ `search.php`, `search_suggest.php`, `includes/search_lib.php` |
+| **Performance in Listen/Detailseiten:** zusätzliche Indizes (Namen, Daten, Orte), aggregierte Sortierungen ohne korrelierte Subqueries, gebündelte Abfragen statt N+1, Lazy-Loading (`loading="lazy"`, `decoding="async"`) mit festen Bildmaßen | ✅ `list.php`, `note.php`, `family.php`, `bookmarks.php`, `tasks.php`, `includes/search_lib.php` |
 | Detailseiten für alle 9 Objekttypen inkl. Verknüpfungen, Medien, Quellen, Notizen, Attributen und Tags | ✅ `person.php`, `family.php`, `event.php`, `place.php`, `source.php`, `media.php`, `citation.php`, `repository.php`, `note.php` |
 | Bearbeiten/Anlegen/Löschen aller Objekttypen (nur Redakteure/Admins), Änderungsprotokoll | ✅ `edit.php`, `delete.php`, `includes/crud_form.php` |
 | **Papierkorb** je Benutzer; Admins sehen und verwalten alle Benutzer (Filter, Wiederherstellen, endgültig löschen) | ✅ `trash.php`, `includes/trash_lib.php` |
@@ -61,11 +62,14 @@ Webspace oder mit XAMPP/LAMP läuft.
    Datei absichtlich **nicht** – eine frische Installation ist leer.
 
 **Schema:** Der Installer spielt `sql/schema.sql` (47 Tabellen) ein und
-ergänzt danach über `GrampsImporter::ensureSchema()` alle Laufzeit-Tabellen und
--spalten (u. a. `saved_searches`, `tree_views`). Eine frische Installation entspricht damit dem vollständigen
-Datenbankschema (Tabellen, Spalten und Indizes). `sql/.htaccess` und
-`includes/.htaccess` sperren den direkten Web-Zugriff auf SQL-Skripte bzw.
-Include-Dateien.
+ergänzt danach über `GrampsImporter::ensureSchema()` alle Laufzeit-Tabellen,
+-spalten und Performance-Indizes (u. a. `saved_searches`, `tree_views`,
+`idx_people_name`, `idx_events_place_date` sowie die FULLTEXT-Indizes
+`ft_people_name`/`ft_person_names`). Eine frische Installation entspricht damit dem vollständigen
+Datenbankschema (Tabellen, Spalten und Indizes). Bestehende Installationen
+erhalten die neuen Indizes idempotent beim nächsten Import bzw. über
+`ensureSchema()`. `sql/.htaccess` und `includes/.htaccess` sperren den direkten
+Web-Zugriff auf SQL-Skripte bzw. Include-Dateien.
 
 **Sicherheit:**
 
@@ -370,7 +374,12 @@ anlegen.
 - **Erweiterte Suche** (`search.php`): durchsucht Personen, Familien, Ereignisse,
   Orte, Quellen, Zitate, Archive, Notizen und Medien (Textsuche über Namen,
   Gramps-IDs, Beschreibungen usw. inkl. Umlaut-Varianten) und kombinierbar mit
-  Filtern:
+  Filtern. Personennamen mit mindestens 4 Buchstaben je Suchwort nutzen den
+  FULLTEXT-Index (Wortanfang, Umlaut-Varianten wie `Guenter`/`Günter` und
+  `Boettcher`/`Böttcher`); kurze Begriffe, Gramps-IDs, Sonderzeichen und die
+  übrigen Objekttypen verwenden weiterhin die LIKE-Suche. Die Suche nach
+  Partnernamen bei Familien ist als IN-Subquery formuliert und vermeidet
+  korrelierte Vollscans. Filter:
   - **Ort** (Ortsname/Gramps-ID; für Personen, Familien, Ereignisse und Orte)
   - **Zeitraum** (Jahr von/bis; für Personen, Familien, Ereignisse, Zitate und
     Medien)
@@ -585,6 +594,28 @@ entfernt, sofern sie nicht mehr referenziert ist.
     des Plugins inklusive TLS-Verifizierung; erwartet ein Admin-Testkonto
     `ws_pytest` (Passwort `PyTest!234`) in der Datenbank
 
+## Performance und Medien
+
+- **Datenbank-Indizes:** `people(surname, given_name)`, Geburts-/Sterbedaten,
+  `events(date_val)` und `events(place_id, date_val)`,
+  `families(marriage_date)`, `places(name)`, `repositories(name)` sowie
+  FULLTEXT-Indizes auf `people(prefix, given_name, surname)` und
+  `person_names(prefix, given_names, surname)` (in `sql/schema.sql` und
+  `GrampsImporter::ensureSchema()`).
+- **Listen:** Die Gesamtzahl wird ohne Darstellungs-JOINs/Ausdrücke berechnet.
+  Sortierungen nach Kinderzahl bzw. Ereignisteilnehmern aggregieren einmal und
+  holen nur die Seiteneinträge (erst IDs sortieren, dann Zeilen per Primärschlüssel);
+  Familien-Sortierung nach Kindern nutzt eine aggregierte Tabelle.
+- **N+1 beseitigt:** Detailseiten laden Notiz-Verknüpfungen (`note.php`) und
+  Familienpartner (`family.php`) gebündelt; Lesezeichen (`bookmarks.php`) und
+  Aufgaben (`tasks.php`) nutzen `bm_fetch_objects()`; Baum-Avatare werden in
+  `tree_photo()` einmalig für alle Personen geladen.
+- **Medien und Layout:** Medienbilder, Avatare und Thumbnails tragen
+  `loading="lazy"`, `decoding="async"` sowie feste `width`/`height`-Attribute
+  passend zu den CSS-Größen (`.profile-photo` 96/160 px, `.media-thumb` 32/40 px,
+  Baum-Avatare 38/46 px); kleine Sprachflaggen bleiben ohne Lazy-Loading, haben
+  aber feste Maße und `decoding="async"`.
+
 ## Tests und CI
 
 Die automatisierte Testsuite liegt unter `test/` (nur im Git-Repo, nicht in der
@@ -601,8 +632,11 @@ php test/websync_test.php        # WebSync End-to-End gegen laufenden Server
 - **Isolierte Tests:** `import_test.php` (Gramps `.gramps`/`.gpkg`, Ersetzen/Wipe,
   GEDCOM 5.5.1, Schema mit 47 Tabellen), `media_test.php` (Umlaute/Dateinamen,
   GPKG-Deduplizierung gleicher Bytes, Cleanup mit Dry-Run/Backup/`keep`/Papierkorb-
-  Schutz) und `crud_test.php` (Validierung, Anlegen/Bearbeiten/Loeschen,
-  Referenzaufloesung, `person_names`-Spiegelung, Protokoll, Papierkorb-Restore).
+  Schutz), `crud_test.php` (Validierung, Anlegen/Bearbeiten/Loeschen,
+  Referenzaufloesung, `person_names`-Spiegelung, Protokoll, Papierkorb-Restore)
+  und `search_ui_test.php` (FULLTEXT-Indizes und Personensuche inkl.
+  Umlaut-Varianten, LIKE-Fallback, Familiensuche ohne korreliertes `EXISTS`,
+  gebuendeltes Laden mit `bm_fetch_objects()`, Lazy-Loading-Attribute).
   Sie legen temporaere Datenbanken und Medienordner an und raeumen sie am Ende
   vollstaendig auf; Live-Daten und `assets/media/` werden nie beruehrt.
 - **Testkonfiguration:** Fuer CI/Testlaeufe werden `GRAMPS_TEST_DB_NAME`,

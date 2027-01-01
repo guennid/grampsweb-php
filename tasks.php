@@ -77,16 +77,20 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 
 // ---------- Aufgaben laden ----------
 $tasks = ['open' => [], 'work' => [], 'done' => []];
-foreach (db()->query('SELECT * FROM tasks ORDER BY due_date IS NULL, due_date, id DESC')->fetchAll() as $row) {
+$taskRows = db()->query('SELECT * FROM tasks ORDER BY due_date IS NULL, due_date, id DESC')->fetchAll();
+$taskRefs = [];
+foreach ($taskRows as $row) {
+    if ($row['object_type'] && in_array($row['object_type'], array_keys(list_types()), true)) {
+        $taskRefs[] = ['type' => (string)$row['object_type'], 'id' => (int)$row['object_id']];
+    }
+}
+$taskObjects = bm_fetch_objects($taskRefs);
+foreach ($taskRows as $row) {
     $s = isset($statusKeys[$row['status']]) ? $row['status'] : 'open';
     // Verknuepftes Objekt aufloesen
     $objLink = null;
     if ($row['object_type'] && in_array($row['object_type'], array_keys(list_types()), true)) {
-        $q = db()->prepare(
-            'SELECT ' . bm_obj_cols($row['object_type']) . ' FROM `' . list_types()[$row['object_type']]['table'] . '` WHERE id = ?'
-        );
-        $q->execute([(int)$row['object_id']]);
-        $o = $q->fetch();
+        $o = $taskObjects[$row['object_type']][(int)$row['object_id']] ?? null;
         if ($o) {
             $info = bm_obj_info($row['object_type'], $o);
             if ($info) {

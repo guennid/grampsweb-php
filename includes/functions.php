@@ -99,6 +99,37 @@ function search_like_cond(array $exprs, string $q): array
     return ['(' . implode(' AND ', $conds) . ')', $params];
 }
 
+/**
+ * Boolean-Fulltext-Ausdruck fuer die Personensuche oder null, wenn der
+ * LIKE-Fallback noetig ist (kurze Tokens < 4 Zeichen, Ziffern wie Gramps-IDs,
+ * Sonderzeichen). Jedes Suchwort muss als Wortanfang vorkommen; Umlaut-
+ * Varianten werden wie bei search_like_cond() beruecksichtigt.
+ * Erwartet FULLTEXT-Indizes auf people(prefix, given_name, surname) bzw.
+ * person_names(prefix, given_names, surname).
+ */
+function search_fulltext_query(string $q): ?string
+{
+    $tokens = preg_split('/\s+/u', trim($q), -1, PREG_SPLIT_NO_EMPTY);
+    if (!$tokens || count($tokens) > 8) {
+        return null;
+    }
+    $parts = [];
+    foreach (array_slice($tokens, 0, 8) as $t) {
+        if (mb_strlen($t) < 4 || preg_match('/^\p{L}+$/u', $t) !== 1) {
+            return null;
+        }
+        $variants = [];
+        foreach (name_variants($t) as $v) {
+            if (preg_match('/^\p{L}+$/u', $v) !== 1) {
+                return null;
+            }
+            $variants[] = $v . '*';
+        }
+        $parts[] = '+(' . implode(' ', array_unique($variants)) . ')';
+    }
+    return implode(' ', $parts);
+}
+
 /** Laeuft die Seite ueber HTTPS? (fuer das Secure-Flag des Session-Cookies) */
 function is_https_request(): bool
 {
@@ -1204,6 +1235,37 @@ function bm_obj_cols(string $type): string
     }
     return 'id';
 }
+
+/**
+ * Mehrere Objekte (auch verschiedener Typen) in gebuendelten Abfragen laden.
+ * $refs: Liste [['type' => 'people', 'id' => 12], ...]
+ * Rueckgabe: [type][id] => Datenzeile (fehlende Objekte fehlen im Array).
+ */
+function bm_fetch_objects(array $refs): array
+{
+    $types  = list_types();
+    $groups = [];
+    foreach ($refs as $ref) {
+        $t  = (string)($ref['type'] ?? '');
+        $id = (int)($ref['id'] ?? 0);
+        if ($id > 0 && isset($types[$t])) {
+            $groups[$t][$id] = true;
+        }
+    }
+    $out = [];
+    foreach ($groups as $t => $ids) {
+        $ids  = array_keys($ids);
+        $in   = implode(',', array_fill(0, count($ids), '?'));
+        $cols = bm_obj_cols($t);
+        $stmt = db()->prepare("SELECT $cols FROM {$types[$t]['table']} WHERE id IN ($in)");
+        $stmt->execute($ids);
+        foreach ($stmt->fetchAll() as $row) {
+            $out[$t][(int)$row['id']] = $row;
+        }
+    }
+    return $out;
+}
+
 /** Anzeigename eines Benutzers (fuer Aufgaben etc.) */
 function user_display_name(int $uid): string
 {

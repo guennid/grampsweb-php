@@ -103,7 +103,11 @@ ergänzt Laufzeit-Tabellen und -Spalten (u. a. `saved_searches`, `tree_views`,
 ## 7. Betriebshinweise und Tuning
 
 - **PHP/DB tunen:** OPcache aktivieren, InnoDB-Bufferpool auf 25–50 % des RAM
-  setzen, Slow-Query-Log bei Bedarf einschalten.
+  setzen, Slow-Query-Log bei Bedarf einschalten. Nach Updates einmal
+  `GrampsImporter::ensureSchema()` (z. B. über einen Import oder `install.php`)
+  laufen lassen, damit neue Performance- und FULLTEXT-Indizes angelegt werden;
+  auf MariaDB/MySQL unterstützt InnoDB FULLTEXT standardmäßig ab 3 Zeichen
+  Tokengröße (die App nutzt FULLTEXT für Personennamen ab 4 Zeichen).
 - **Upload-/Importgrenzen:** `upload_max_filesize`, `post_max_size`,
   `max_execution_time` und `memory_limit` in `php.ini` passend wählen; die App
   zeigt die Grenzen im Import-/Upload-Bereich an.

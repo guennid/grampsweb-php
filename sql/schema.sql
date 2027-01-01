@@ -175,6 +175,8 @@ CREATE TABLE IF NOT EXISTS `events` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_gramps_id` (`gramps_id`),
   KEY `idx_place` (`place_id`),
+  KEY `idx_events_date` (`date_val`),
+  KEY `idx_events_place_date` (`place_id`,`date_val`),
   CONSTRAINT `fk_evt_place` FOREIGN KEY (`place_id`) REFERENCES `places` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
@@ -197,6 +199,7 @@ CREATE TABLE IF NOT EXISTS `families` (
   UNIQUE KEY `uq_gramps_id` (`gramps_id`),
   KEY `idx_husband` (`husband_id`),
   KEY `idx_wife` (`wife_id`),
+  KEY `idx_families_marriage` (`marriage_date`),
   CONSTRAINT `fk_fam_husband` FOREIGN KEY (`husband_id`) REFERENCES `people` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_fam_wife` FOREIGN KEY (`wife_id`) REFERENCES `people` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
@@ -367,6 +370,10 @@ CREATE TABLE IF NOT EXISTS `people` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_gramps_id` (`gramps_id`),
   KEY `idx_surname` (`surname`),
+  KEY `idx_people_name` (`surname`,`given_name`),
+  KEY `idx_people_birth` (`birth_date`),
+  KEY `idx_people_death` (`death_date`),
+  FULLTEXT KEY `ft_people_name` (`prefix`,`given_name`,`surname`),
   KEY `fk_plo_place` (`lds_ord_place_id`),
   CONSTRAINT `fk_plo_place` FOREIGN KEY (`lds_ord_place_id`) REFERENCES `places` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
@@ -437,6 +444,7 @@ CREATE TABLE IF NOT EXISTS `person_names` (
   `surname_present` tinyint(1) NOT NULL DEFAULT 1,
   PRIMARY KEY (`id`),
   KEY `idx_person` (`person_id`),
+  FULLTEXT KEY `ft_person_names` (`prefix`,`given_names`,`surname`),
   CONSTRAINT `fk_pn_person` FOREIGN KEY (`person_id`) REFERENCES `people` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
@@ -546,6 +554,7 @@ CREATE TABLE IF NOT EXISTS `places` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_gramps_id` (`gramps_id`),
   KEY `idx_parent` (`parent_id`),
+  KEY `idx_places_name` (`name`),
   CONSTRAINT `fk_place_parent` FOREIGN KEY (`parent_id`) REFERENCES `places` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
@@ -569,7 +578,8 @@ CREATE TABLE IF NOT EXISTS `repositories` (
   `addr_phone` varchar(50) NOT NULL DEFAULT '',
   `has_address` tinyint(1) NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uq_gramps_id` (`gramps_id`)
+  UNIQUE KEY `uq_gramps_id` (`gramps_id`),
+  KEY `idx_repositories_name` (`name`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- ------------------------------------------------------------

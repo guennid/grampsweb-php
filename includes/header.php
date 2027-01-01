@@ -83,9 +83,9 @@ function nav_link(string $href, string $label, string $key, string $active, stri
             <span class="lang-picker">
                 <?php if ($curFlag !== ''): ?>
                     <img id="lang-flag" class="lang-flag" src="assets/img/flags/<?= e($curFlag) ?>" width="18" height="12" alt=""
-                         data-hide-on-error="1">
+                         decoding="async" data-hide-on-error="1">
                 <?php else: ?>
-                    <img id="lang-flag" class="lang-flag u-display-none" src="" alt="">
+                    <img id="lang-flag" class="lang-flag u-display-none" src="" width="18" height="12" alt="" decoding="async">
                 <?php endif; ?>
                 <select class="lang-select" aria-label="<?= e(L('nav.language')) ?>"
                         data-lang-switch="1" data-flag="lang-flag" data-back="<?= e($backEnc) ?>">

@@ -70,7 +70,13 @@ function tree_name(?array $p): string
  */
 function tree_search(PDO $pdo, string $q, int $limit = 20): array
 {
-    [$cond, $params] = search_like_cond(['pn.prefix', 'pn.given_names', 'pn.surname'], $q);
+    $ft = search_fulltext_query($q);
+    if ($ft !== null) {
+        $cond   = 'MATCH(pn.prefix, pn.given_names, pn.surname) AGAINST (? IN BOOLEAN MODE)';
+        $params = [$ft];
+    } else {
+        [$cond, $params] = search_like_cond(['pn.prefix', 'pn.given_names', 'pn.surname'], $q);
+    }
     if ($cond === '') {
         return [];
     }
@@ -114,19 +120,26 @@ function tree_photo(PDO $pdo, ?array $p): ?string
     if (!$p) {
         return null;
     }
-    static $cache = [];
+    static $cache = null;
     $id = (int)$p['id'];
-    if (array_key_exists($id, $cache)) {
-        return $cache[$id];
+    if ($cache === null) {
+        // Einmalig alle Bild-Medien laden statt einer Query pro Baumknoten.
+        $cache = [];
+        $stmt = $pdo->query(
+            "SELECT person_id, file_name FROM media
+              WHERE person_id IS NOT NULL AND mime_type LIKE 'image/%'
+              ORDER BY gramps_id"
+        );
+        foreach ($stmt->fetchAll() as $m) {
+            $pid = (int)$m['person_id'];
+            if (array_key_exists($pid, $cache)) {
+                continue; // erstes Bild je Person zaehlt (wie ORDER BY gramps_id LIMIT 1)
+            }
+            $f = (string)$m['file_name'];
+            $cache[$pid] = ($f !== '' && is_file(__DIR__ . '/../assets/media/' . $f)) ? $f : null;
+        }
     }
-    $stmt = $pdo->prepare(
-        "SELECT file_name FROM media
-          WHERE person_id = ? AND mime_type LIKE 'image/%'
-          ORDER BY gramps_id LIMIT 1"
-    );
-    $stmt->execute([$id]);
-    $f = $stmt->fetchColumn();
-    return $cache[$id] = ($f && is_file(__DIR__ . '/../assets/media/' . $f)) ? (string)$f : null;
+    return $cache[$id] ?? null;
 }
 
 /** Familien einer Person (als Ehemann oder Ehefrau), inkl. Partner-IDs */

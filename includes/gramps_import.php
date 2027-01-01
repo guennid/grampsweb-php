@@ -1713,6 +1713,19 @@ class GrampsImporter
         foreach ($modDefs as $sql) {
             try { $this->pdo->exec($sql); } catch (PDOException $e) { /* schon so */ }
         }
+
+        // Performance-Indizes fuer Listen und Suche (idempotent).
+        // FULLTEXT-Indizes beschleunigen die Personensuche (search_fulltext_query()).
+        $this->ensureIndex('people', 'idx_people_name', 'KEY idx_people_name (surname, given_name)');
+        $this->ensureIndex('people', 'idx_people_birth', 'KEY idx_people_birth (birth_date)');
+        $this->ensureIndex('people', 'idx_people_death', 'KEY idx_people_death (death_date)');
+        $this->ensureIndex('people', 'ft_people_name', 'FULLTEXT KEY ft_people_name (prefix, given_name, surname)');
+        $this->ensureIndex('person_names', 'ft_person_names', 'FULLTEXT KEY ft_person_names (prefix, given_names, surname)');
+        $this->ensureIndex('events', 'idx_events_date', 'KEY idx_events_date (date_val)');
+        $this->ensureIndex('events', 'idx_events_place_date', 'KEY idx_events_place_date (place_id, date_val)');
+        $this->ensureIndex('families', 'idx_families_marriage', 'KEY idx_families_marriage (marriage_date)');
+        $this->ensureIndex('places', 'idx_places_name', 'KEY idx_places_name (name)');
+        $this->ensureIndex('repositories', 'idx_repositories_name', 'KEY idx_repositories_name (name)');
     }
 
     private function ensureColumn(string $table, string $column, string $definition): void

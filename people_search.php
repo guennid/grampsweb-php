@@ -31,31 +31,42 @@ if (mb_strlen($q) < 2) {
 
 // Bis zu 4 Suchwoerter, jedes muss in Gramps-ID oder Name vorkommen
 // (Umlaut-Varianten wie in search_like_cond(), aber begrenzt auf 25 Treffer).
-$tokens = array_slice(
-    preg_split('/\s+/u', $q, -1, PREG_SPLIT_NO_EMPTY) ?: [],
-    0,
-    4
-);
-$conds  = [];
-$params = [];
-foreach ($tokens as $t) {
-    $ors = [];
-    foreach (name_variants($t) as $v) {
-        foreach (['gramps_id', 'given_name', 'surname'] as $col) {
-            $ors[]    = $col . ' LIKE ?';
-            $params[] = '%' . $v . '%';
+// Fuer reine Namen (Tokens >= 4 Zeichen) nutzt die Suche den FULLTEXT-Index.
+$ft = search_fulltext_query($q);
+if ($ft !== null) {
+    $sql = 'SELECT id, gramps_id, prefix, given_name, surname
+              FROM people
+             WHERE MATCH(prefix, given_name, surname) AGAINST (? IN BOOLEAN MODE)
+             ORDER BY surname, given_name, prefix
+             LIMIT 25';
+    $params = [$ft];
+} else {
+    $tokens = array_slice(
+        preg_split('/\s+/u', $q, -1, PREG_SPLIT_NO_EMPTY) ?: [],
+        0,
+        4
+    );
+    $conds  = [];
+    $params = [];
+    foreach ($tokens as $t) {
+        $ors = [];
+        foreach (name_variants($t) as $v) {
+            foreach (['gramps_id', 'given_name', 'surname'] as $col) {
+                $ors[]    = $col . ' LIKE ?';
+                $params[] = '%' . $v . '%';
+            }
         }
+        $conds[] = '(' . implode(' OR ', $ors) . ')';
     }
-    $conds[] = '(' . implode(' OR ', $ors) . ')';
-}
-
-$results = [];
-try {
     $sql = 'SELECT id, gramps_id, prefix, given_name, surname
               FROM people
              WHERE ' . implode(' AND ', $conds) . '
              ORDER BY surname, given_name, prefix
              LIMIT 25';
+}
+
+$results = [];
+try {
     $stmt = db()->prepare($sql);
     $stmt->execute($params);
     foreach ($stmt->fetchAll() as $r) {

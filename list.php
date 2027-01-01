@@ -260,11 +260,12 @@ function row_cells(string $type, array $r): array
                 'person'    => e($r['person_name'] ?? '–'),
             ];
         case 'media':
+            $hasFile = $r['file_name'] ? media_file_exists($r) : false;
             $thumb = '';
             if (media_is_image($r['mime_type'] ?? null, $r['file_name'] ?? '')
-                && media_file_exists($r)) {
+                && $hasFile) {
                 $thumb = '<img class="media-thumb u-width-32px u-height-32px" src="' . e(media_url($r['file_name']))
-                       . '" alt="">';
+                       . '" alt="" loading="lazy" decoding="async" width="32" height="32">';
             }
             return [
                 'gramps_id' => $r['gramps_id'],
@@ -273,7 +274,7 @@ function row_cells(string $type, array $r): array
                 'file'      => empty($r['file_name'])
                     ? '<span class="u-color-c62828">' . e(L('list.no_file')) . '</span>'
                     : ($thumb . e($r['file_name'])
-                        . (media_file_exists($r) ? '' : '<br><small class="u-color-c62828">' . e(L('list.file_missing')) . '</small>')),
+                        . ($hasFile ? '' : '<br><small class="u-color-c62828">' . e(L('list.file_missing')) . '</small>')),
                 'person'    => !empty($r['person_pk'])
                     ? '<a href="person.php?id=' . (int)$r['person_pk'] . '">' . e(trim((string)$r['person_name'])) . '</a>'
                     : '<span class="u-color-text-dim">–</span>',
@@ -288,6 +289,7 @@ $queries = [
     // vorkommen muss - siehe search_like_cond() in functions.php
     'people' => [
         'sql'    => 'SELECT * FROM people',
+        'count'  => 'SELECT COUNT(*) FROM people',
         'exprs'  => ['given_name', 'surname', 'gramps_id'],
         'order'  => 'surname, given_name',
     ],
@@ -301,6 +303,9 @@ $queries = [
                      FROM families f
                      LEFT JOIN people h ON h.id = f.husband_id
                      LEFT JOIN people w ON w.id = f.wife_id',
+        'count'  => 'SELECT COUNT(*) FROM families f
+                     LEFT JOIN people h ON h.id = f.husband_id
+                     LEFT JOIN people w ON w.id = f.wife_id',
         'exprs'  => ['h.given_name', 'h.surname', 'w.given_name', 'w.surname', 'f.gramps_id'],
         'order'  => 'f.gramps_id',
     ],
@@ -308,16 +313,19 @@ $queries = [
         'sql'    => 'SELECT ev.*, p.name AS place_name
                      FROM events ev
                      LEFT JOIN places p ON p.id = ev.place_id',
+        'count'  => 'SELECT COUNT(*) FROM events ev',
         'exprs'  => ['ev.description', 'ev.event_type', 'ev.gramps_id'],
         'order'  => 'ev.date_val',
     ],
     'places' => [
         'sql'    => 'SELECT * FROM places',
+        'count'  => 'SELECT COUNT(*) FROM places',
         'exprs'  => ['name', 'gramps_id'],
         'order'  => 'name',
     ],
     'sources' => [
         'sql'    => 'SELECT * FROM sources',
+        'count'  => 'SELECT COUNT(*) FROM sources',
         'exprs'  => ['title', 'author', 'gramps_id'],
         'order'  => 'gramps_id',
     ],
@@ -325,11 +333,13 @@ $queries = [
         'sql'    => 'SELECT c.*, s.title AS source_title
                      FROM citations c
                      LEFT JOIN sources s ON s.id = c.source_id',
+        'count'  => 'SELECT COUNT(*) FROM citations c',
         'exprs'  => ['c.text', 'c.page', 'c.gramps_id'],
         'order'  => 'c.gramps_id',
     ],
     'repositories' => [
         'sql'    => 'SELECT * FROM repositories',
+        'count'  => 'SELECT COUNT(*) FROM repositories',
         'exprs'  => ['name', 'gramps_id'],
         'order'  => 'name',
     ],
@@ -337,6 +347,7 @@ $queries = [
         'sql'    => 'SELECT n.*, CONCAT(p.given_name," ",p.surname) AS person_name
                      FROM notes n
                      LEFT JOIN people p ON p.id = n.person_id',
+        'count'  => 'SELECT COUNT(*) FROM notes n',
         'exprs'  => ['n.text', 'n.gramps_id'],
         'order'  => 'n.gramps_id',
     ],
@@ -346,6 +357,7 @@ $queries = [
                         p.id AS person_pk
                      FROM media m
                      LEFT JOIN people p ON p.id = m.person_id',
+        'count'  => 'SELECT COUNT(*) FROM media m',
         'exprs'  => ['m.title', 'm.description', 'm.gramps_id'],
         'order'  => 'm.gramps_id',
     ],
@@ -376,7 +388,7 @@ $sortMaps = [
         'description' => 'ev.description',
         'date'        => 'ev.date_val',
         'place'       => 'place_name',
-        'persons'     => '(SELECT COUNT(*) FROM event_participants ep2 WHERE ep2.event_id = ev.id)',
+        'persons'     => 'person_count',
     ],
     'places' => [
         'gramps_id'  => 'gramps_id',
@@ -423,37 +435,25 @@ if ($sort !== '' && !isset($sortMap[$sort])) {
     $sort = '';
 }
 
-// Performance: Statt einer korrelierten Subquery je Person (bei 37k Personen
-// + 27k Familienkindern Minuten) wird die Anzahl einmal aggregiert und als
-// abgeleitete Tabelle gejoint. Ergebnis ist identisch (Anzahl Kinder ueber
-// alle Familien, in denen die Person Ehepartner ist; Anzahl Eltern).
-if ($type === 'people' && $sort === 'children') {
-    $plan['sql'] = 'SELECT p.*, COALESCE(cc.cnt, 0) AS sort_children
-                      FROM people p
-                      LEFT JOIN (
-                          SELECT pid, SUM(cnt) AS cnt FROM (
-                              SELECT f.husband_id AS pid, COUNT(*) AS cnt
-                                FROM families f
-                                JOIN family_children fc ON fc.family_id = f.id
-                               WHERE f.husband_id IS NOT NULL
-                               GROUP BY f.husband_id
-                              UNION ALL
-                              SELECT f.wife_id AS pid, COUNT(*) AS cnt
-                                FROM families f
-                                JOIN family_children fc ON fc.family_id = f.id
-                               WHERE f.wife_id IS NOT NULL
-                                 AND (f.husband_id IS NULL OR f.husband_id <> f.wife_id)
-                               GROUP BY f.wife_id
-                          ) u GROUP BY pid
-                      ) cc ON cc.pid = p.id';
-} elseif ($type === 'people' && $sort === 'parents') {
-    $plan['sql'] = 'SELECT p.*, COALESCE(pc.cnt, 0) AS sort_parents
-                      FROM people p
-                      LEFT JOIN (
-                          SELECT child_id AS pid, COUNT(*) AS cnt
-                            FROM family_children
-                           GROUP BY child_id
-                      ) pc ON pc.pid = p.id';
+// Sortierung nach aggregierten Werten (Kinderzahl je Person/Familie,
+// Teilnehmerzahl je Ereignis): aggregierte Tabelle einmal joinen und die
+// Seite in zwei Schritten holen (erst IDs sortieren, dann Zeilen per PK),
+// statt korrelierter Subqueries oder einer Sortierung aller Vollzeilen.
+if ($type === 'families' && $sort === 'children') {
+    $plan['sql'] = 'SELECT f.*,
+                        CONCAT(h.prefix," ",h.given_name," ",h.surname) AS husband_name,
+                        h.id AS husband_pk,
+                        CONCAT(w.prefix," ",w.given_name," ",w.surname) AS wife_name,
+                        w.id AS wife_pk,
+                        COALESCE(fc.cnt, 0) AS child_count
+                     FROM families f
+                     LEFT JOIN people h ON h.id = f.husband_id
+                     LEFT JOIN people w ON w.id = f.wife_id
+                     LEFT JOIN (
+                         SELECT family_id, COUNT(*) AS cnt
+                           FROM family_children
+                          GROUP BY family_id
+                     ) fc ON fc.family_id = f.id';
 }
 
 $where    = '';
@@ -462,11 +462,20 @@ if ($q !== '') {
     if ($type === 'people') {
         // Personenliste durchsucht zusaetzlich alle alternativen Namen
         // (person_names), damit z.B. auch "Guenter Michael Denz" findet,
-        // wer im Datenbestand als "Guent(er) …" bzw. "Guenter …" gespeichert ist
-        [$c1, $p1] = search_like_cond($plan['exprs'], $q);
-        [$c2, $p2] = search_like_cond(['pn.prefix', 'pn.given_names', 'pn.surname'], $q);
-        $where  = ' WHERE ' . $c1 . ' OR id IN (SELECT person_id FROM person_names pn WHERE ' . $c2 . ')';
-        $params = array_merge($p1, $p2);
+        // wer im Datenbestand als "Guent(er) …" bzw. "Guenter …" gespeichert ist.
+        // Bei reinen Namen (>= 4 Zeichen) nutzt die Suche den FULLTEXT-Index.
+        $ft = search_fulltext_query($q);
+        if ($ft !== null) {
+            $where  = ' WHERE (MATCH(prefix, given_name, surname) AGAINST (? IN BOOLEAN MODE)'
+                    . ' OR id IN (SELECT pn.person_id FROM person_names pn'
+                    . ' WHERE MATCH(pn.prefix, pn.given_names, pn.surname) AGAINST (? IN BOOLEAN MODE)))';
+            $params = [$ft, $ft];
+        } else {
+            [$c1, $p1] = search_like_cond($plan['exprs'], $q);
+            [$c2, $p2] = search_like_cond(['pn.prefix', 'pn.given_names', 'pn.surname'], $q);
+            $where  = ' WHERE ' . $c1 . ' OR id IN (SELECT person_id FROM person_names pn WHERE ' . $c2 . ')';
+            $params = array_merge($p1, $p2);
+        }
     } else {
         [$c1, $params] = search_like_cond($plan['exprs'], $q);
         $where    = ' WHERE ' . $c1;
@@ -474,8 +483,8 @@ if ($q !== '') {
 }
 
 // Sortierung aus der URL (nur erlaubte Spalten, Richtung nur asc/desc)
+$d = $dir === 'desc' ? 'DESC' : 'ASC';
 if ($sort !== '' && isset($sortMap[$sort])) {
-    $d       = $dir === 'desc' ? 'DESC' : 'ASC';
     $orderBy = implode(', ', array_map(
         static fn(string $p): string => trim($p) . ' ' . $d,
         explode(',', $sortMap[$sort])
@@ -491,19 +500,101 @@ if ($sort !== '' && isset($sortMap[$sort])) {
     $orderBy = $plan['order'];
 }
 
-// Gesamtzahl fuer Pagination
-$countStmt = db()->prepare('SELECT COUNT(*) c FROM (' . $plan['sql'] . $where . ') x');
+// Gesamtzahl fuer Pagination (ohne SELECT-Ausdruecke/JOINs, die nur der
+// Darstellung dienen; vermeidet insbesondere das Aggregieren aller Zeilen)
+if ($type === 'families' && $q === '') {
+    $countSql = 'SELECT COUNT(*) FROM families';
+} else {
+    $countSql = (string)($plan['count'] ?? ('SELECT COUNT(*) FROM (' . $plan['sql'] . ') x'));
+}
+$countStmt = db()->prepare($countSql . $where);
 $countStmt->execute($params);
-$total     = (int) $countStmt->fetch()['c'];
+$total     = (int) $countStmt->fetchColumn();
 $pageCount = max(1, (int)ceil($total / $per));
 $page      = min($page, $pageCount);
 $offset    = ($page - 1) * $per;
 
 // Daten + Seite abwaehlen (Platzhalter werden gebunden, LIMIT mit Integer)
-$sql  = $plan['sql'] . $where . ' ORDER BY ' . $orderBy . ' LIMIT ' . $per . ' OFFSET ' . (int)$offset;
-$stmt = db()->prepare($sql);
-$stmt->execute($params);
-$rows = $stmt->fetchAll();
+$aggregateSort = in_array($sort, ['children', 'parents', 'persons'], true)
+    && (($type === 'people' && in_array($sort, ['children', 'parents'], true))
+        || ($type === 'events' && $sort === 'persons'));
+if ($aggregateSort) {
+    if ($type === 'people' && $sort === 'children') {
+        $idFrom = 'FROM people p
+                   LEFT JOIN (
+                       SELECT pid, SUM(cnt) AS cnt FROM (
+                           SELECT f.husband_id AS pid, COUNT(*) AS cnt
+                             FROM families f
+                             JOIN family_children fc ON fc.family_id = f.id
+                            WHERE f.husband_id IS NOT NULL
+                            GROUP BY f.husband_id
+                           UNION ALL
+                           SELECT f.wife_id AS pid, COUNT(*) AS cnt
+                             FROM families f
+                             JOIN family_children fc ON fc.family_id = f.id
+                            WHERE f.wife_id IS NOT NULL
+                              AND (f.husband_id IS NULL OR f.husband_id <> f.wife_id)
+                            GROUP BY f.wife_id
+                       ) u GROUP BY pid
+                   ) cc ON cc.pid = p.id';
+        $aggExpr = 'COALESCE(cc.cnt, 0)';
+        $idOrder = $aggExpr . ' ' . $d . ', p.surname ' . $d . ', p.given_name ' . $d . ', p.id ' . $d;
+    } elseif ($type === 'people') {
+        $idFrom = 'FROM people p
+                   LEFT JOIN (
+                       SELECT child_id AS pid, COUNT(*) AS cnt
+                         FROM family_children
+                        GROUP BY child_id
+                   ) pc ON pc.pid = p.id';
+        $aggExpr = 'COALESCE(pc.cnt, 0)';
+        $idOrder = $aggExpr . ' ' . $d . ', p.surname ' . $d . ', p.given_name ' . $d . ', p.id ' . $d;
+    } else {
+        $idFrom = 'FROM events ev
+                   LEFT JOIN (
+                       SELECT event_id, COUNT(*) AS cnt
+                         FROM event_participants
+                        GROUP BY event_id
+                   ) epc ON epc.event_id = ev.id';
+        $aggExpr = 'COALESCE(epc.cnt, 0)';
+        $idOrder = $aggExpr . ' ' . $d . ', ev.id ' . $d;
+    }
+    $idStmt = db()->prepare(
+        ($type === 'events' ? 'SELECT ev.id ' : 'SELECT p.id ')
+        . $idFrom . $where . ' ORDER BY ' . $idOrder
+        . ' LIMIT ' . $per . ' OFFSET ' . (int)$offset
+    );
+    $idStmt->execute($params);
+    $pageIds = array_map('intval', $idStmt->fetchAll(PDO::FETCH_COLUMN));
+    $rows = [];
+    if ($pageIds) {
+        $in = implode(',', array_fill(0, count($pageIds), '?'));
+        if ($type === 'events') {
+            $st = db()->prepare(
+                'SELECT ev.*, p.name AS place_name
+                   FROM events ev
+                   LEFT JOIN places p ON p.id = ev.place_id
+                  WHERE ev.id IN (' . $in . ')'
+            );
+        } else {
+            $st = db()->prepare('SELECT * FROM people WHERE id IN (' . $in . ')');
+        }
+        $st->execute($pageIds);
+        $byId = [];
+        foreach ($st->fetchAll() as $row) {
+            $byId[(int)$row['id']] = $row;
+        }
+        foreach ($pageIds as $pid) {
+            if (isset($byId[$pid])) {
+                $rows[] = $byId[$pid];
+            }
+        }
+    }
+} else {
+    $sql  = $plan['sql'] . $where . ' ORDER BY ' . $orderBy . ' LIMIT ' . $per . ' OFFSET ' . (int)$offset;
+    $stmt = db()->prepare($sql);
+    $stmt->execute($params);
+    $rows = $stmt->fetchAll();
+}
 
 // Ereignisse: beteiligte Personen (event_participants) fuer die Liste nachladen
 $GLOBALS['event_participants'] = [];

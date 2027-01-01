@@ -24,8 +24,44 @@ if (!$note) {
 
 $nid = (int)$note['id'];
 
+/** Anzeigenamen aller verknuepften Objekte in gebuendelten Abfragen laden */
+function note_link_names(PDO $pdo, array $links): array
+{
+    $spec = [
+        'person'     => ['people',       "TRIM(CONCAT_WS(' ', prefix, given_name, surname))"],
+        'family'     => ['families',     'gramps_id'],
+        'event'      => ['events',       'gramps_id'],
+        'place'      => ['places',       'name'],
+        'citation'   => ['citations',    'gramps_id'],
+        'source'     => ['sources',      'title'],
+        'repository' => ['repositories', 'name'],
+        'media'      => ['media',        'title'],
+        'note'       => ['notes',        'gramps_id'],
+    ];
+    $groups = [];
+    foreach ($links as $l) {
+        $t = (string)($l['ref_type'] ?? '');
+        $id = (int)($l['ref_id'] ?? 0);
+        if (isset($spec[$t]) && $id > 0) {
+            $groups[$t][$id] = true;
+        }
+    }
+    $names = [];
+    foreach ($groups as $type => $ids) {
+        [$table, $expr] = $spec[$type];
+        $ids = array_keys($ids);
+        $in  = implode(',', array_fill(0, count($ids), '?'));
+        $st  = $pdo->prepare("SELECT id, $expr AS label FROM `$table` WHERE id IN ($in)");
+        $st->execute($ids);
+        foreach ($st->fetchAll() as $row) {
+            $names[$type][(int)$row['id']] = (string)$row['label'];
+        }
+    }
+    return $names;
+}
+
 /** Zielobjekt einer Notiz-Verknuepfung als Link bauen */
-function note_target_link(string $refType, int $refId): string
+function note_target_link(string $refType, int $refId, ?array $preloaded = null): string
 {
     $map = [
         'person'     => ['people',     'person.php',     'type.person'],
@@ -59,15 +95,28 @@ function note_target_link(string $refType, int $refId): string
     $nameCol = $nameMap[$refType] ?? null;
 
     if ($refType === 'person') {
-        $stmt = db()->prepare('SELECT prefix, given_name, surname FROM people WHERE id = ?');
-        $stmt->execute([$refId]);
-        $row = $stmt->fetch();
-        $name = $row ? trim($row['prefix'] . ' ' . $row['given_name'] . ' ' . $row['surname']) : L('type.person') . ' #' . $refId;
+        if ($preloaded !== null) {
+            $name = array_key_exists($refId, $preloaded)
+                ? trim((string)$preloaded[$refId])
+                : L('type.person') . ' #' . $refId;
+        } else {
+            $stmt = db()->prepare('SELECT prefix, given_name, surname FROM people WHERE id = ?');
+            $stmt->execute([$refId]);
+            $row = $stmt->fetch();
+            $name = $row ? trim($row['prefix'] . ' ' . $row['given_name'] . ' ' . $row['surname']) : L('type.person') . ' #' . $refId;
+        }
     } else {
-        $stmt = db()->prepare("SELECT `{$nameCol}` FROM `{$table}` WHERE id = ?");
-        $stmt->execute([$refId]);
-        $val  = $stmt->fetchColumn();
-        $name = $val !== false && $val !== '' && $val !== null
+        if ($preloaded !== null) {
+            $val = array_key_exists($refId, $preloaded) ? $preloaded[$refId] : null;
+        } else {
+            $stmt = db()->prepare("SELECT `{$nameCol}` FROM `{$table}` WHERE id = ?");
+            $stmt->execute([$refId]);
+            $val = $stmt->fetchColumn();
+            if ($val === false) {
+                $val = null;
+            }
+        }
+        $name = $val !== null && $val !== ''
             ? sprintf($labelTpl, $val)
             : sprintf($labelTpl, '#' . $refId);
     }
@@ -81,6 +130,7 @@ $stmt = db()->prepare(
 );
 $stmt->execute([$nid]);
 $links = $stmt->fetchAll();
+$linkNames = note_link_names(db(), $links);
 
 // Fallback: direkt zugeordnete Person (aeltere Importe / manuelle Daten)
 $directPerson = null;
@@ -143,7 +193,7 @@ include __DIR__ . '/includes/header.php';
                 <h3><?= e(L('note.linked')) ?></h3>
                 <ul class="item-list">
                 <?php foreach ($links as $l): ?>
-                    <li><span class="item-main"><span class="item-title"><?= note_target_link($l['ref_type'], (int)$l['ref_id']) ?></span></span></li>
+                    <li><span class="item-main"><span class="item-title"><?= note_target_link($l['ref_type'], (int)$l['ref_id'], $linkNames[$l['ref_type']] ?? []) ?></span></span></li>
                 <?php endforeach; ?>
                 <?php if ($directPerson && !in_array('person', array_column($links, 'ref_type'), true)): ?>
                     <li><span class="item-main"><span class="item-title">

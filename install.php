@@ -219,11 +219,11 @@ if ($step === 'config' && $posted && in_array($action, ['test', 'install'], true
                 <div class="u-display-flex u-align-items-center u-gap-8px">
                     <?php $curFlag = lang_flag_file($lang); ?>
                     <?php if ($curFlag !== ''): ?>
-                        <img class="u-border-1px-solid-rgba-0-0-0-25 u-border-radius-2px" id="inst-flag" src="assets/img/flags/<?= e($curFlag) ?>" width="27" height="18" alt=""
+                        <img class="u-border-1px-solid-rgba-0-0-0-25 u-border-radius-2px" id="inst-flag" src="assets/img/flags/<?= e($curFlag) ?>" width="27" height="18" alt="" decoding="async"
                              data-hide-on-error="1"
                             >
                     <?php else: ?>
-                        <img class="u-display-none" id="inst-flag" src="" alt="">
+                        <img class="u-display-none" id="inst-flag" src="" width="27" height="18" alt="" decoding="async">
                     <?php endif; ?>
                     <select class="u-flex-1 u-padding-8px" id="l" name="l"
                             data-lang-preview="1" data-flag="inst-flag">

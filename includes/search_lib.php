@@ -207,10 +207,18 @@ function search_build_type_query(string $type, array $f, array $placeIds, array 
         $select = 'p.id, p.gramps_id, p.prefix, p.given_name, p.surname, p.birth_date, p.death_date';
         $from   = 'FROM people p';
         if ($q !== '') {
-            [$c1, $p1] = search_like_cond(['p.given_name', 'p.surname', 'p.prefix', 'p.gramps_id'], $q);
-            [$c2, $p2] = search_like_cond(['pn.given_names', 'pn.surname', 'pn.prefix'], $q);
-            $conds[] = "(($c1) OR p.id IN (SELECT pn.person_id FROM person_names pn WHERE $c2))";
-            $params = array_merge($params, $p1, $p2);
+            $ft = search_fulltext_query($q);
+            if ($ft !== null) {
+                $conds[] = "((MATCH(p.prefix, p.given_name, p.surname) AGAINST (? IN BOOLEAN MODE))
+                    OR p.id IN (SELECT pn.person_id FROM person_names pn WHERE MATCH(pn.prefix, pn.given_names, pn.surname) AGAINST (? IN BOOLEAN MODE)))";
+                $params[] = $ft;
+                $params[] = $ft;
+            } else {
+                [$c1, $p1] = search_like_cond(['p.given_name', 'p.surname', 'p.prefix', 'p.gramps_id'], $q);
+                [$c2, $p2] = search_like_cond(['pn.given_names', 'pn.surname', 'pn.prefix'], $q);
+                $conds[] = "(($c1) OR p.id IN (SELECT pn.person_id FROM person_names pn WHERE $c2))";
+                $params = array_merge($params, $p1, $p2);
+            }
         }
         if ($f['place'] !== '') {
             if (!$placeIds) {
@@ -253,9 +261,18 @@ function search_build_type_query(string $type, array $f, array $placeIds, array 
         $from = 'FROM families f';
         if ($q !== '') {
             [$c1, $p1] = search_like_cond(['f.gramps_id', 'f.rel_type', 'f.marriage_place'], $q);
-            [$c2, $p2] = search_like_cond(['sp.given_name', 'sp.surname', 'sp.prefix'], $q);
-            $conds[] = "(($c1) OR EXISTS (SELECT 1 FROM people sp WHERE (sp.id = f.husband_id OR sp.id = f.wife_id) AND $c2))";
-            $params = array_merge($params, $p1, $p2);
+            // Partnernamen als eigene IN-Subquery statt korreliertem EXISTS mit
+            // OR auf sp.id: vermeidet Full-Scans von people je Familie (Slow-Log).
+            $ft = search_fulltext_query($q);
+            if ($ft !== null) {
+                $pc = 'MATCH(prefix, given_name, surname) AGAINST (? IN BOOLEAN MODE)';
+                $pp = [$ft];
+            } else {
+                [$pc, $pp] = search_like_cond(['given_name', 'surname', 'prefix'], $q);
+            }
+            $conds[] = "(($c1) OR f.husband_id IN (SELECT id FROM people WHERE $pc)"
+                . " OR f.wife_id IN (SELECT id FROM people WHERE $pc))";
+            $params = array_merge($params, $p1, $pp, $pp);
         }
         if ($f['place'] !== '') {
             if (!$placeIds) {
@@ -657,6 +674,10 @@ function search_run(PDO $pdo, array $filters, int $perType = 10, int $page = 1, 
         }
         if ($isSelected && $count === 0) {
             $out['groups'][] = ['type' => $type, 'label' => search_type_label($type), 'items' => [], 'count' => 0, 'supported' => $qinfo['supported']];
+            continue;
+        }
+        if (!$isSelected && $count === 0) {
+            // Gesamtansicht blendet leere Gruppen ohnehin aus -> zweite Query sparen
             continue;
         }
         if (!$qinfo['supported']) {

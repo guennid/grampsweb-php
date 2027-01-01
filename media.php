@@ -126,7 +126,8 @@ include __DIR__ . '/includes/header.php';
     <?php if ($isImage): ?>
         <a href="<?= e($mediaUrl) ?>" target="_blank" rel="noopener">
             <img class="profile-photo u-width-160px u-height-160px" src="<?= e($mediaUrl) ?>"
-                 alt="<?= e($media['title']) ?>">
+                 alt="<?= e($media['title']) ?>" width="160" height="160"
+                 loading="lazy" decoding="async">
         </a>
     <?php else: ?>
         <div class="profile-photo placeholder u-font-size-20px">&#128247;</div>

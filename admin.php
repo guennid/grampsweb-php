@@ -240,7 +240,7 @@ include __DIR__ . '/includes/header.php';
                 <p class="u-margin-4px-0-8px u-font-size-13px u-color-text-dim"><?= e(L('admin.default_lang_hint')) ?></p>
                 <div class="u-display-flex u-align-items-center u-gap-8px">
                     <img class="u-border-1px-solid-rgba-0-0-0-25 u-border-radius-2px" id="admin-flag" src="<?= $curDefaultFlag !== '' ? 'assets/img/flags/' . e($curDefaultFlag) : '' ?>"
-                         width="32" height="21" alt=""
+                         width="32" height="21" alt="" decoding="async"
                          data-hide-on-error="1"
                         >
                     <select class="u-padding-8px" name="default_lang"

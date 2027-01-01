@@ -39,15 +39,18 @@ $groups = [];
 $types  = list_types();
 $stmt = db()->prepare('SELECT obj_type, obj_id, created_at FROM bookmarks WHERE user_id = ? ORDER BY created_at DESC');
 $stmt->execute([$uid]);
-foreach ($stmt->fetchAll() as $bm) {
+$bmRows = $stmt->fetchAll();
+$bmRefs = [];
+foreach ($bmRows as $bm) {
+    $bmRefs[] = ['type' => (string)$bm['obj_type'], 'id' => (int)$bm['obj_id']];
+}
+$bmObjects = bm_fetch_objects($bmRefs);
+foreach ($bmRows as $bm) {
     $t = (string)$bm['obj_type'];
     if (!isset($types[$t])) {
         continue;   // unbekannt/deinstallierter Typ: ignorieren
     }
-    $cols = bm_obj_cols($t);
-    $q = db()->prepare("SELECT $cols FROM {$types[$t]['table']} WHERE id = ?");
-    $q->execute([(int)$bm['obj_id']]);
-    $obj = $q->fetch();
+    $obj = $bmObjects[$t][(int)$bm['obj_id']] ?? null;
     if (!$obj) {
         continue;   // Objekt inzwischen geloescht
     }

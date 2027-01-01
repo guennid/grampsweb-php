@@ -20,6 +20,7 @@ $isolated = [
     'Import-Test' => 'import_test.php',
     'Medien-Test' => 'media_test.php',
     'CRUD-Test'   => 'crud_test.php',
+    'Such-/UI-Test' => 'search_ui_test.php',
 ];
 $runWebsync = getenv('GRAMPS_TEST_BASE') !== false && getenv('GRAMPS_TEST_BASE') !== ''
     || in_array('--all', $argv ?? [], true);

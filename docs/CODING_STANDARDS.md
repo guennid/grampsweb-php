@@ -63,7 +63,14 @@
 - Laufzeit-`ensureSchema()`-Aufrufe nur außerhalb laufender Transaktionen
   (DDL committet implizit).
 - Bezeichner: Tabellen/Spalten `snake_case`, Indizes `idx_*`, Unique-Keys
-  `uq_*`, Foreign Keys `fk_*`.
+  `uq_*`, Foreign Keys `fk_*`, FULLTEXT-Indizes `ft_*`.
+- Performance-Indizes und FULLTEXT-Indizes (`ft_people_name` auf
+  `people(prefix, given_name, surname)`, `ft_person_names` auf
+  `person_names(prefix, given_names, surname)`) in `sql/schema.sql` und über
+  `ensureIndex()` in `GrampsImporter::ensureSchema()` pflegen. Die
+  FULLTEXT-Bedingung (`search_fulltext_query()`) nur für reine Buchstaben-Tokens
+  ab 4 Zeichen verwenden; kurze Begriffe, Gramps-IDs und Sonderzeichen fallen
+  auf `search_like_cond()` zurück.
 - Keine `db()`-Aufrufe in Funktionen, die mit einer abweichenden PDO-Instanz
   arbeiten sollen (z. B. Import/WebSync/Tests).
 
@@ -88,6 +95,10 @@
   keine `innerHTML`-Eingaben ohne Escaping.
 - Barrierefreiheit: Labels, `aria-*`, Fokusführung in Dialogen, Touch-Ziele
   ≥ 44 px, `prefers-reduced-motion` respektieren.
+- Medienbilder erhalten `loading="lazy"`, `decoding="async"` und feste
+  `width`/`height`-Attribute passend zur CSS-Größe (gegen Layout-Verschiebungen);
+  kleine UI-Symbole wie Sprachflaggen bleiben ohne Lazy-Loading, haben aber
+  feste Maße.
 
 ## 6. Tests und Qualitätssicherung
 
@@ -106,6 +117,9 @@
   - `crud_test.php`: Validierung, Anlegen/Bearbeiten/Löschen aller
     Objekttypen, Referenzauflösung, `person_names`-Spiegelung,
     Änderungsprotokoll, Papierkorb/Wiederherstellen/endgültig Löschen
+  - `search_ui_test.php`: FULLTEXT-Indizes und Personensuche inkl.
+    Umlaut-Varianten, LIKE-Fallback, Familiensuche ohne korreliertes `EXISTS`,
+    gebündeltes Laden (`bm_fetch_objects`), Lazy-Loading-Attribute
   - `websync_test.php`: WebSync-API End-to-End (HTTP + DB, räumt `TST-`Objekte
     selbst auf)
   - Die isolierten Tests legen temporäre Datenbanken und Medienordner an

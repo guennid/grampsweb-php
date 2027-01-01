@@ -22,15 +22,28 @@ if (!$family) {
 
 $fid = (int)$family['id'];
 
+/** Partner-Namen (fuer Anzeige und Bearbeitungsformular) gebuendelt laden */
+$partnerRows = [];
+$partnerIds  = [];
+if (!empty($family['husband_id'])) $partnerIds[] = (int)$family['husband_id'];
+if (!empty($family['wife_id']))    $partnerIds[] = (int)$family['wife_id'];
+if ($partnerIds) {
+    $partnerIds = array_values(array_unique($partnerIds));
+    $pIn = implode(',', array_fill(0, count($partnerIds), '?'));
+    $pSt = db()->prepare("SELECT id, prefix, given_name, surname FROM people WHERE id IN ($pIn)");
+    $pSt->execute($partnerIds);
+    foreach ($pSt->fetchAll() as $pr) {
+        $partnerRows[(int)$pr['id']] = $pr;
+    }
+}
+
 /** Partner-Name (inkl. Link) bauen */
-function family_partner(?int $id, string $fallback): string
+function family_partner(?int $id, string $fallback, array $partnerRows = []): string
 {
     if (!$id) {
         return e($fallback);
     }
-    $stmt = db()->prepare('SELECT prefix, given_name, surname FROM people WHERE id = ?');
-    $stmt->execute([$id]);
-    $p = $stmt->fetch();
+    $p = $partnerRows[$id] ?? null;
     if (!$p) {
         return e($fallback);
     }
@@ -38,8 +51,8 @@ function family_partner(?int $id, string $fallback): string
     return dt_person_link($id, $name);
 }
 
-$husbandHtml = family_partner($family['husband_id'] ? (int)$family['husband_id'] : null, '–');
-$wifeHtml    = family_partner($family['wife_id'] ? (int)$family['wife_id'] : null, '–');
+$husbandHtml = family_partner($family['husband_id'] ? (int)$family['husband_id'] : null, '-', $partnerRows);
+$wifeHtml    = family_partner($family['wife_id'] ? (int)$family['wife_id'] : null, '-', $partnerRows);
 
 // Kinder
 $stmt = db()->prepare(
@@ -335,9 +348,7 @@ include __DIR__ . '/includes/header.php';
                 <?php foreach (['husband' => [L('family.husband_slot'), $family['husband_id']], 'wife' => [L('family.wife_slot'), $family['wife_id']]] as $slot => [$label, $curId]):
                     $curName = '';
                     if ($curId) {
-                        $st = db()->prepare('SELECT prefix, given_name, surname FROM people WHERE id = ?');
-                        $st->execute([$curId]);
-                        $p0     = $st->fetch();
+                        $p0 = $partnerRows[(int)$curId] ?? null;
                         $curName = $p0 ? trim($p0['prefix'] . ' ' . $p0['given_name'] . ' ' . $p0['surname']) : '?';
                     }
                 ?>
