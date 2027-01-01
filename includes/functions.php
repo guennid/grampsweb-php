@@ -48,6 +48,41 @@ if (!function_exists('array_is_list')) {
     }
 }
 
+/**
+ * Betriebsmodus anwenden: In Produktion werden PHP-Fehler nie im Browser
+ * angezeigt, sondern zentral protokolliert (display_errors aus,
+ * log_errors an). Im Entwicklungsmodus bleiben Fehlermeldungen sichtbar.
+ * CLI-Tests behalten ihre eigene display_errors-Einstellung.
+ */
+function app_apply_runtime_config(?bool $isWeb = null): void
+{
+    if (!defined('APP_PRODUCTION')) {
+        define('APP_PRODUCTION', true);
+    }
+    $isWeb = $isWeb !== null
+        ? $isWeb
+        : !in_array(PHP_SAPI, ['cli', 'phpdbg'], true);
+    if (APP_PRODUCTION) {
+        if ($isWeb) {
+            @ini_set('display_errors', '0');
+            @ini_set('display_startup_errors', '0');
+            @ini_set('html_errors', '0');
+        }
+        @ini_set('log_errors', '1');
+    } elseif ($isWeb) {
+        @ini_set('display_errors', '1');
+        @ini_set('display_startup_errors', '1');
+    }
+    @error_reporting(E_ALL);
+}
+
+function app_is_production(): bool
+{
+    return defined('APP_PRODUCTION') ? (bool)APP_PRODUCTION : true;
+}
+
+app_apply_runtime_config();
+
 /** PDO-Verbindung (Singleton) */
 function db(): PDO
 {

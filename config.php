@@ -36,4 +36,25 @@ if (!defined('DB_CHARSET')) { define('DB_CHARSET', 'utf8mb4'); }
 define('SITE_NAME', 'Gramps Web');
 define('PER_PAGE', 20);         // Eintraege pro Seite auf den Listenseiten
 
+// Betriebsmodus: 'production' (Standard) oder 'development'
+// (per Umgebungsvariable GRAMPS_APP_ENV ueberschreibbar).
+if (!defined('APP_ENV')) {
+    $appEnvRaw = getenv('GRAMPS_APP_ENV');
+    define('APP_ENV', ($appEnvRaw !== false && $appEnvRaw !== '') ? strtolower((string)$appEnvRaw) : 'production');
+}
+if (!defined('APP_PRODUCTION')) {
+    define('APP_PRODUCTION', APP_ENV !== 'development' && APP_ENV !== 'dev');
+}
+// Zentrales Fehlerlog: Aufbewahrung/Rotation (DB + Fallback-Datei)
+if (!defined('APP_LOG_RETENTION_DAYS')) { define('APP_LOG_RETENTION_DAYS', 90); }
+if (!defined('APP_LOG_MAX_ROWS'))       { define('APP_LOG_MAX_ROWS', 2000); }
+if (!defined('APP_LOG_FILE_MAX_BYTES')) { define('APP_LOG_FILE_MAX_BYTES', 1048576); } // 1 MB
+if (!defined('APP_LOG_FILE_KEEP'))      { define('APP_LOG_FILE_KEEP', 5); }
+if (!defined('APP_LOG_DIR')) {
+    $appLogDirEnv = getenv('GRAMPS_LOG_DIR');
+    define('APP_LOG_DIR', ($appLogDirEnv !== false && $appLogDirEnv !== '')
+        ? rtrim((string)$appLogDirEnv, '/\\')
+        : __DIR__ . '/logs');
+}
+
 date_default_timezone_set('Europe/Berlin');

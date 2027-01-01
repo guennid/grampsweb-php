@@ -11,6 +11,14 @@ $dbInfo  = monitoring_db_size($pdo);
 $jobsInfo = monitoring_jobs_status($pdo);
 $orphans = monitoring_media_orphans($pdo);
 $logInfo = monitoring_error_log($pdo, 50);
+$prodChecks = monitoring_production_checks($pdo);
+$prodMeta = [
+    'https'          => ['label' => L('sys.prod_item_https'), 'hint' => L('sys.prod_hint_https')],
+    'installer'      => ['label' => L('sys.prod_item_installer'), 'hint' => L('sys.prod_hint_installer')],
+    'environment'    => ['label' => L('sys.prod_item_environment'), 'hint' => L('sys.prod_hint_environment')],
+    'display_errors' => ['label' => L('sys.prod_item_display_errors'), 'hint' => L('sys.prod_hint_display_errors')],
+    'log_dir'        => ['label' => L('sys.prod_item_log_dir'), 'hint' => L('sys.prod_hint_log_dir')],
+];
 $typeLabels = [
     'people' => L('type.people'), 'families' => L('type.families'),
     'events' => L('type.events'), 'places' => L('type.places'),
@@ -22,6 +30,43 @@ $fmtTime = static function (string $dt): string {
     return $ts ? date('d.m.Y H:i:s', $ts) : $dt;
 };
 ?>
+
+<div class="card">
+    <div class="u-display-flex u-flex-wrap-wrap u-gap-8px u-align-items-center u-margin-bottom-8px">
+        <h3 class="u-margin-0">&#128274; <?= e(L('sys.prod_heading')) ?></h3>
+        <span class="stat-pill <?= $prodChecks['ok'] ? 'stat-ok' : 'stat-warn' ?>">
+            <?= e($prodChecks['ok'] ? L('sys.prod_ok') : L('sys.prod_warn')) ?>
+        </span>
+    </div>
+    <p class="u-margin-0-0-10px u-font-size-13px u-color-text-dim"><?= e(L('sys.prod_intro')) ?></p>
+    <ul class="item-list">
+        <?php foreach ($prodChecks['items'] as $it):
+            $ok = (bool)$it['ok'];
+            $meta = $prodMeta[$it['key']] ?? ['label' => (string)$it['key'], 'hint' => ''];
+        ?>
+            <li>
+                <span class="stat-pill <?= $ok ? 'stat-ok' : 'stat-warn' ?>"><?= e($ok ? L('sys.prod_ok') : L('sys.prod_warn')) ?></span>
+                <span class="item-main">
+                    <span class="item-title"><?= e($meta['label']) ?>
+                        <?php if ((string)($it['detail'] ?? '') !== ''): ?>
+                            <span class="mono"><?= e((string)$it['detail']) ?></span>
+                        <?php endif; ?>
+                    </span>
+                    <?php if (!$ok && $meta['hint'] !== ''): ?>
+                        <br><span class="item-sub"><?= e($meta['hint']) ?></span>
+                    <?php endif; ?>
+                </span>
+            </li>
+        <?php endforeach; ?>
+    </ul>
+    <p class="u-margin-10px-0-0 u-font-size-12px u-color-text-dim">
+        <?= e(L('sys.prod_log_info',
+            (string)$prodChecks['log_retention_days'],
+            (string)$prodChecks['log_max_rows'],
+            (string)$prodChecks['log_file'],
+            monitoring_format_bytes((int)$prodChecks['log_size']))) ?>
+    </p>
+</div>
 
 <div class="card">
     <h3 class="u-margin-top-0"><?= e(L('sys.php_heading')) ?></h3>

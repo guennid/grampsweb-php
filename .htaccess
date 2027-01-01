@@ -1,0 +1,7 @@
+# Produktionskonfiguration (Apache)
+# Hinweis: Bei anderem Unterordner als /grampsweb-php/ die Pfade unten anpassen.
+Options -Indexes
+
+ErrorDocument 403 /grampsweb-php/error.php?code=403
+ErrorDocument 404 /grampsweb-php/error.php?code=404
+ErrorDocument 500 /grampsweb-php/error.php?code=500

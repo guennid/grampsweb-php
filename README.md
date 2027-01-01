@@ -36,6 +36,7 @@ Webspace oder mit XAMPP/LAMP läuft.
 | **Rollen und Datenschutz:** `admin`, `editor`, `viewer` (nur lesen, alle Daten inkl. lebender Personen), `guest` (nur lesen; Daten lebender Personen und verknüpfte Objekte ausgeblendet); optional öffentliche Lese-Links mit Ablaufdatum und Widerruf | ✅ `admin.php`, `share.php`, `includes/share_page.php` |
 | Administration: Benutzerverwaltung, Standardsprache, Upload-/Importgrenzen, Registrierung, Passwortregeln | ✅ `admin.php` |
 | **Monitoring & Systemstatus:** zentrales Fehlerlog, PHP/Extensions, DB-Größe, Import-Worker/Cron-Status, Medien-Waisen-Dry-Run, Health-Endpunkt | ✅ `admin.php?section=system`, `health.php`, `includes/monitoring_lib.php` |
+| **Fehlerbehandlung & Produktionsmodus:** `display_errors` in Produktion aus, zentrales Fehlerlog (DB + rotierende Datei), saubere 403/404/500-Seiten, HTTPS-/Installer-Hinweise im Systemstatus und Installer | ✅ `error.php`, `.htaccess`, `includes/monitoring_lib.php`, `config.php` |
 | **Automatisierte Tests & CI:** `php -l` über alle Dateien, PHPStan (Level 3), isolierte Tests für Import (Gramps/GEDCOM), Medien-Dedup/Cleanup, CRUD/Papierkorb und WebSync; GitHub-Actions-Matrix PHP 7.4/8.2 mit MariaDB | ✅ `test/`, `composer.json`, `phpstan.neon`, `.github/workflows/ci.yml` |
 | Sprachen Deutsch / Englisch (umschaltbar, Standardsprache im Admin-Bereich) | ✅ `lang/de.php`, `lang/en.php` |
 | **Modernes UI & Barrierefreiheit:** helles Designsystem mit Systemschriften, Sticky-Topbar, mobile Off-Canvas-Navigation, Skip-Link, Fokus-Indikatoren, Dialog-Fokusfallen, Touch-Ziele und `prefers-reduced-motion` | ✅ `assets/css/style.css`, `assets/js/ui.js`, `includes/header.php` |
@@ -111,6 +112,18 @@ Web-Zugriff auf SQL-Skripte bzw. Include-Dateien.
   Utility-/Semantik-Klassen oder dynamisch per CSSOM (`data-css`,
   `assets/js/site.js`), Druck-Layouts als externe CSS-Dateien. Externe
   Skripte, Schriften, Frames und Objekte bleiben blockiert.
+- **Produktionsmodus & Fehlerbehandlung:** `APP_ENV` ist standardmäßig
+  `production` (per `GRAMPS_APP_ENV` bzw. Konstante änderbar); dann werden
+  `display_errors`/`display_startup_errors` auf `Off` gesetzt und Fehler
+  zentral protokolliert. Das Fehlerlog liegt in `app_errors` (Rotation nach
+  90 Tagen bzw. 2000 Einträgen) und zusätzlich als rotierende Datei unter
+  `logs/error.log` (1 MB, 5 Backups; per `.htaccess` gesperrt). Saubere
+  Fehlerseiten liefert `error.php` (403/404/500) über die Root-`.htaccess`
+  (`ErrorDocument`) sowie die zentralen Handler; im
+  **Systemstatus** zeigt „Produktionshinweise“ fehlendes HTTPS, vorhandenes
+  `install.php`, aktives `display_errors`, Entwicklungsmodus oder nicht
+  beschreibbaren Logordner an. `install.php` selbst warnt vor erneuter
+  Installation und vor HTTP-Betrieb.
 - **Dokumentation:** `docs/DEPLOYMENT.md` (Installation, HTTPS/CSP, Cron,
   Backups, Updates, WebSync-Fehlersuche) und `docs/CODING_STANDARDS.md`
   (PHP-7.4-Basis, PHP-8.5-Bereitschaft, Sicherheits-/CSP-Regeln, i18n,
@@ -295,6 +308,8 @@ grampsweb-php/
 ├── .github/workflows/ci.yml # CI-Matrix PHP 7.4/8.2 + MariaDB (Lint, PHPStan, Tests)
 ├── install.php             # Einmaliger Installer (danach löschen!)
 ├── login.php / logout.php  # Anmeldung
+├── error.php               # Saubere 403/404/500-Fehlerseite (ErrorDocument-Ziel)
+├── .htaccess               # ErrorDocument 403/404/500, Options -Indexes
 ├── share.php               # Einstieg für öffentliche Lese-Links (Token, Ablauf, Cookie)
 ├── register.php            # Registrierung (wenn freigeschaltet)
 ├── password.php            # Passwort ändern
@@ -365,7 +380,8 @@ grampsweb-php/
 │   ├── system_status.php   # Admin-Seite Systemstatus/Monitoring
 │   ├── fpdf.php            # PDF-Bibliothek für Berichte
 │   └── .htaccess           # Sperrt direkten Web-Zugriff auf Includes
-├── lang/de.php / lang/en.php  # Sprachdateien (1242 Schlüssel je Sprache)
+├── logs/                   # Laufzeit-Fehlerlog (error.log + Rotation; .htaccess schützt)
+├── lang/de.php / lang/en.php  # Sprachdateien (1264 Schlüssel je Sprache)
 ├── assets/css/style.css    # Designsystem (Tokens, moderne Optik, Mobile, A11y)
 ├── assets/css/utilities.css # Utility-Klassen (Ersatz statischer Inline-Styles)
 ├── assets/css/tree-print.css / report-print.css (+ -landscape) # Druck-Layouts
@@ -385,6 +401,7 @@ grampsweb-php/
 │   ├── search_ui_test.php  # FULLTEXT-Suche, Indizes, Lazy-Loading
 │   ├── privacy_test.php    # Rolle viewer, DSGVO-Maskierung, öffentliche Lese-Links
 │   ├── media_gallery_test.php # Thumbnails (GD/Fallback), Galerie-Markup, Dropzone
+│   ├── error_handling_test.php # Produktionsmodus, Logrotation, Fehlerseiten, Hinweise
 │   ├── websync_test.php    # WebSync-API End-to-End (HTTP + DB, 113 Pruefungen)
 │   ├── lint.php / run_tests.php / ci_setup_db.php / server_router.php
 │   └── ingalls.gramps / periodical.gramps / ... (Fixtures)
@@ -666,6 +683,29 @@ entfernt, sofern sie nicht mehr referenziert ist.
   geliefert (Fallback Original); der `.thumbs/`-Cache liegt geschützt unter
   `assets/media/`.
 
+## Fehlerbehandlung und Produktionsmodus
+
+- **Betriebsmodus:** `config.php` definiert `APP_ENV` (Standard `production`,
+  per Umgebungsvariable `GRAMPS_APP_ENV=development` für lokale Entwicklung).
+  In Produktion setzt der Bootstrap `display_errors=0`,
+  `display_startup_errors=0` und `log_errors=1`; PHP-Fehler werden nie an
+  Besucher ausgeliefert.
+- **Zentrales Fehlerlog:** `app_log()` schreibt in die Tabelle `app_errors`
+  (Admin → Systemstatus) **und** in die rotierende Datei `logs/error.log`
+  (max. 1 MB je Datei, 5 Backups; Pfad per `GRAMPS_LOG_DIR` änderbar). Die
+  DB-Einträge werden automatisch nach `APP_LOG_RETENTION_DAYS` (90) Tagen bzw.
+  auf `APP_LOG_MAX_ROWS` (2000) Einträge begrenzt (`app_errors_rotate()`).
+  `logs/` ist per `.htaccess` gesperrt.
+- **Saubere Fehlerseiten:** `error.php?code=403|404|500` rendert eine
+  generische, gestaltete Fehlerseite ohne interne Meldungen/Stacktraces
+  (`app_error_document()`); die Root-`.htaccess` verweist per `ErrorDocument`
+  darauf (Pfad `/grampsweb-php/` bei anderem Unterordner anpassen).
+  Unbehandelte Exceptions/Fatals liefern eine 500-Seite bzw. im API-Pfad JSON.
+- **Produktionshinweise:** `monitoring_production_checks()` prüft HTTPS,
+  vorhandenes `install.php`, `APP_ENV`, `display_errors` und Schreibbarkeit des
+  Logordners und zeigt das Ergebnis im Systemstatus. `install.php` selbst
+  warnt bei bereits abgeschlossener Installation und bei HTTP-Betrieb.
+
 ## Tests und CI
 
 Die automatisierte Testsuite liegt unter `test/` (nur im Git-Repo, nicht in der
@@ -675,7 +715,7 @@ Live-Webroot; `test/.htaccess` sperrt den Web-Zugriff).
 composer install                 # Dev-Abhaengigkeit PHPStan
 php test/lint.php                # php -l ueber alle Projektdateien
 vendor/bin/phpstan analyse       # statische Analyse (Level 3)
-php test/run_tests.php           # Import-, Medien-, CRUD-Tests (+ WebSync, wenn GRAMPS_TEST_BASE gesetzt)
+php test/run_tests.php           # Isolierte Tests (+ WebSync, wenn GRAMPS_TEST_BASE gesetzt)
 php test/websync_test.php        # WebSync End-to-End gegen laufenden Server
 ```
 
@@ -693,7 +733,9 @@ php test/websync_test.php        # WebSync End-to-End gegen laufenden Server
   `media_gallery_test.php` (Thumbnail-Erzeugung via GD bzw. Original-Fallback,
   Thumbnail-Cleanup, Galerie-Markup/Lightbox-Attribute, DSGVO-Filter für
   Medien, Drag-&-Drop-Markup; mit `php -d extension=gd test/media_gallery_test.php`
-  wird der GD-Pfad lokal mitgetestet).
+  wird der GD-Pfad lokal mitgetestet) sowie `error_handling_test.php`
+  (Produktionsmodus/display_errors, DB- und Datei-Logrotation, saubere
+  403/404/500-Seiten, ErrorDocument, Produktionshinweise).
   Sie legen temporaere Datenbanken und Medienordner an und raeumen sie am Ende
   vollstaendig auf; Live-Daten und `assets/media/` werden nie beruehrt.
 - **Testkonfiguration:** Fuer CI/Testlaeufe werden `GRAMPS_TEST_DB_NAME`,

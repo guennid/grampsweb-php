@@ -68,6 +68,14 @@
   `dt_upload_dropzone()` mit progressivem Drag-&-Drop; Thumbnail-Cache liegt in
   `.thumbs/` unter `assets/media/` und wird über `media_url($datei, true)`
   referenziert.
+- **Fehlerbehandlung/Produktionsmodus:** Fehler nie direkt ausgeben; zentral
+  über `app_log()` protokollieren (DB `app_errors` + rotierende Datei
+  `logs/error.log`). `APP_ENV=production` (Standard) setzt `display_errors` aus;
+  für Entwicklung `GRAMPS_APP_ENV=development` verwenden. Besucher sehen nur
+  generische Seiten aus `app_error_document()` (403/404/500, `error.php`);
+  keine Exception-Texte, Dateipfade oder Stacktraces in Antworten. Rotation
+  nicht umgehen: `APP_LOG_RETENTION_DAYS`, `APP_LOG_MAX_ROWS`,
+  `APP_LOG_FILE_MAX_BYTES`, `APP_LOG_FILE_KEEP` und `GRAMPS_LOG_DIR` beachten.
 
 ## 3. Datenbank und Schema
 
@@ -141,6 +149,9 @@
     Thumbnail-Cleanup, `dt_object_media` inkl. DSGVO-Filter, Galerie- und
     Lightbox-Markup, Drag-&-Drop-Dropzone (GD-Pfad lokal mit
     `php -d extension=gd test/media_gallery_test.php` prüfbar)
+  - `error_handling_test.php`: Produktionsmodus (`display_errors` aus),
+    DB-/Datei-Logrotation, saubere 403/404/500-Seiten, Apache-ErrorDocument,
+    Produktionshinweise
   - `websync_test.php`: WebSync-API End-to-End (HTTP + DB, räumt `TST-`Objekte
     selbst auf)
   - Die isolierten Tests legen temporäre Datenbanken und Medienordner an

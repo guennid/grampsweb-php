@@ -24,6 +24,12 @@ $GLOBALS['__t_fail'] = 0;
 $GLOBALS['__t_dbs'] = [];
 $GLOBALS['__t_dirs'] = [];
 
+// Fehlerlog-Dateien der Tests nicht im Live-/Repo-Ordner anlegen
+$__testLogDir = rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR
+    . 'grampsweb_test_logs_' . getmypid() . '_' . bin2hex(random_bytes(3));
+putenv('GRAMPS_LOG_DIR=' . $__testLogDir);
+$GLOBALS['__t_dirs'][] = $__testLogDir;
+
 /** Einzelne Pruefung protokollieren. */
 function test_ok(string $name, bool $cond, string $detail = ''): void
 {

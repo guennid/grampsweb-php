@@ -10,7 +10,18 @@
  * WICHTIG: nach der Installation diese Datei löschen!
  */
 require_once __DIR__ . '/includes/functions.php';
+if (!headers_sent()) {
+    header('X-Robots-Tag: noindex, nofollow');
+    header('Cache-Control: no-store, max-age=0');
+}
 start_session();
+
+$alreadyInstalled = false;
+try {
+    $alreadyInstalled = (int)db()->query("SELECT COUNT(*) FROM users WHERE role = 'admin'")->fetchColumn() > 0;
+} catch (Throwable $t) {
+    $alreadyInstalled = false;
+}
 
 // Gewählte Sprache übernehmen (?l=xx bzw. verstecktes POST-Feld)
 $wantLang = (string)($_GET['l'] ?? $_POST['l'] ?? '');
@@ -195,6 +206,14 @@ if ($step === 'config' && $posted && in_array($action, ['test', 'install'], true
 <body class="login-body">
 <div class="login-card u-text-align-left">
     <h1 class="u-text-align-center"><?= e(L('install.title')) ?></h1>
+
+    <p class="login-hint u-margin-top-0"><?= e(L('install.hint_production')) ?></p>
+    <?php if ($alreadyInstalled): ?>
+        <div class="error-box u-margin-bottom-12px">&#9888; <?= e(L('install.hint_already_installed')) ?></div>
+    <?php endif; ?>
+    <?php if (!is_https_request()): ?>
+        <div class="error-box u-margin-bottom-12px">&#128274; <?= e(L('install.hint_https')) ?></div>
+    <?php endif; ?>
 
     <?php if ($messages): ?>
         <ul class="u-line-height-1-8">

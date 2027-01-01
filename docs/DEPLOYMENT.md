@@ -58,6 +58,22 @@ ergänzt Laufzeit-Tabellen und -Spalten (u. a. `saved_searches`, `tree_views`,
   oder Imagick nach `.thumbs/` gecacht; ohne Erweiterung wird die Originaldatei
   ausgeliefert. Der Ordner `.thumbs/` wird wie die Medien gesichert und von
   `media_cleanup_orphans()` mit aufgeräumt.
+- **Produktionsmodus:** `APP_ENV=production` ist Standard (optional
+  `GRAMPS_APP_ENV=development` nur lokal). Damit bleiben `display_errors` und
+  `display_startup_errors` aus; Fehler landen zentral in `app_errors` und in
+  der rotierenden Datei `logs/error.log` (max. 1 MB, 5 Backups; DB-Rotation
+  nach 90 Tagen bzw. 2000 Einträgen). Der Ordner `logs/` muss für den
+  Webserver beschreibbar und per `.htaccess` gesperrt sein; abweichender Pfad
+  über `GRAMPS_LOG_DIR`.
+- **Saubere Fehlerseiten:** Die Root-`.htaccess` setzt
+  `ErrorDocument 403/404/500` auf `error.php?code=…`; bei einem anderen
+  Unterordner als `/grampsweb-php/` die Pfade in `.htaccess` anpassen.
+  Alternativ können Sie die `ErrorDocument`-Zeilen in die Serverkonfiguration
+  übernehmen. Unbehandelte Fehler liefern eine generische 500-Seite (API: JSON).
+- **Produktions-Checkliste:** Nach der Installation `install.php` löschen bzw.
+  sperren, HTTPS mit Weiterleitung von HTTP aktivieren (HSTS setzt die App
+  automatisch), `APP_ENV=production` belassen und im Admin-Systemstatus unter
+  „Produktionshinweise“ alle Punkte auf OK prüfen.
 - Keine externen Fonts, Skripte oder CDNs einbinden (CSP und Datenschutz).
 
 ## 4. Cron und Hintergrundprozesse

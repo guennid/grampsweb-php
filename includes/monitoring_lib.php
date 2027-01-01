@@ -34,9 +34,123 @@ function app_errors_ensure_schema(?PDO $pdo = null): void
     $done[$key] = true;
 }
 
+/** Geschuetzter Ordner fuer das zentrale Datei-Fehlerlog (mit .htaccess). */
+function app_log_dir(): string
+{
+    static $dir = null;
+    if ($dir !== null) {
+        return $dir;
+    }
+    $candidates = [];
+    if (defined('APP_LOG_DIR') && APP_LOG_DIR !== '') {
+        $candidates[] = APP_LOG_DIR;
+    }
+    $candidates[] = rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'grampsweb-logs';
+    foreach ($candidates as $cand) {
+        if (!is_dir($cand)) {
+            @mkdir($cand, 0775, true);
+        }
+        if (is_dir($cand) && is_writable($cand)) {
+            $ht = $cand . DIRECTORY_SEPARATOR . '.htaccess';
+            if (!is_file($ht)) {
+                @file_put_contents(
+                    $ht,
+                    "# Kein direkter Web-Zugriff auf Fehlerlogs\n"
+                    . "<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n"
+                    . "<IfModule !mod_authz_core.c>\nOrder allow,deny\nDeny from all\n</IfModule>\n"
+                );
+            }
+            $dir = rtrim($cand, '/\\');
+            return $dir;
+        }
+    }
+    $dir = rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'grampsweb-logs';
+    @mkdir($dir, 0775, true);
+    return $dir;
+}
+
+/** Datei rotieren, wenn sie mit der neuen Zeile das Limit ueberschreitet. */
+function app_log_rotate_file(string $file, int $incomingBytes, ?int $maxBytes = null, ?int $keep = null): void
+{
+    $maxBytes = $maxBytes ?? (defined('APP_LOG_FILE_MAX_BYTES') ? (int)APP_LOG_FILE_MAX_BYTES : 1048576);
+    $keep     = $keep ?? (defined('APP_LOG_FILE_KEEP') ? (int)APP_LOG_FILE_KEEP : 5);
+    if (!is_file($file)) {
+        return;
+    }
+    $size = (int)@filesize($file);
+    if ($maxBytes <= 0 || $size + $incomingBytes <= $maxBytes) {
+        return;
+    }
+    if ($keep <= 0) {
+        @unlink($file);
+        return;
+    }
+    for ($i = $keep; $i >= 1; $i--) {
+        $src = $file . '.' . $i;
+        if (!is_file($src)) {
+            continue;
+        }
+        if ($i === $keep) {
+            @unlink($src);
+        } else {
+            @rename($src, $file . '.' . ($i + 1));
+        }
+    }
+    @rename($file, $file . '.1');
+}
+
 /**
- * Zentralen Fehlereintrag schreiben. Faellt bei DB-Problemen auf das
- * native PHP-Errorlog zurueck und wirft niemals selbst eine Exception.
+ * Zeile an das rotierende Datei-Fehlerlog anhaengen.
+ * Rueckgabe false, wenn die Datei nicht geschrieben werden konnte.
+ */
+function app_log_file_write(string $line, ?string $file = null, ?int $maxBytes = null, ?int $keep = null): bool
+{
+    if ($file === null || $file === '') {
+        $file = app_log_dir() . DIRECTORY_SEPARATOR . 'error.log';
+    }
+    $dir = dirname($file);
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0775, true);
+    }
+    $line = str_replace(["\r", "\n"], ' ', $line);
+    app_log_rotate_file($file, strlen($line) + 1, $maxBytes, $keep);
+    return @file_put_contents($file, $line . "\n", FILE_APPEND | LOCK_EX) !== false;
+}
+
+/**
+ * Datenbank-Fehlerlog rotieren: alte Eintraege nach Aufbewahrungsfrist
+ * entfernen und die Gesamtzahl auf APP_LOG_MAX_ROWS begrenzen.
+ */
+function app_errors_rotate(PDO $pdo, ?int $maxRows = null, ?int $retentionDays = null): int
+{
+    $maxRows       = $maxRows ?? (defined('APP_LOG_MAX_ROWS') ? (int)APP_LOG_MAX_ROWS : 2000);
+    $retentionDays = $retentionDays ?? (defined('APP_LOG_RETENTION_DAYS') ? (int)APP_LOG_RETENTION_DAYS : 90);
+    $deleted = 0;
+    try {
+        if ($retentionDays > 0) {
+            $days = max(1, $retentionDays);
+            $st = $pdo->prepare('DELETE FROM app_errors WHERE created_at < DATE_SUB(NOW(), INTERVAL ' . $days . ' DAY)');
+            $st->execute();
+            $deleted += $st->rowCount();
+        }
+        if ($maxRows > 0) {
+            $count = (int)$pdo->query('SELECT COUNT(*) FROM app_errors')->fetchColumn();
+            if ($count > $maxRows) {
+                $excess = $count - $maxRows;
+                $st = $pdo->exec('DELETE FROM app_errors ORDER BY id ASC LIMIT ' . (int)$excess);
+                $deleted += (int)$st;
+            }
+        }
+    } catch (Throwable $e) {
+        // Rotation darf das Logging nie stoeren
+    }
+    return $deleted;
+}
+
+/**
+ * Zentralen Fehlereintrag schreiben (DB-Log + rotierende Datei). Faellt bei
+ * DB-Problemen auf das Datei-/native PHP-Errorlog zurueck und wirft niemals
+ * selbst eine Exception.
  */
 function app_log(
     string $level,
@@ -75,6 +189,9 @@ function app_log(
         if (mb_strlen($message) > 10000) {
             $message = mb_substr($message, 0, 10000) . '…';
         }
+        $logLine = '[' . date('Y-m-d H:i:s') . '] [' . $level . '] [' . $source . '] ' . $message
+                 . (($file !== null && $file !== '') ? ' @ ' . $file . ':' . (int)$line : '');
+        $fileLogged = app_log_file_write($logLine);
         $ctxJson = null;
         if ($context) {
             $encoded = json_encode($context, JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR);
@@ -93,16 +210,20 @@ function app_log(
         $lineNo = $line !== null && $line > 0 ? (int)$line : null;
         try {
             $pdo = db();
+            app_errors_ensure_schema($pdo);
             $st = $pdo->prepare(
                 'INSERT INTO app_errors
                     (created_at, level, source, message, context, request_uri, user_id, ip, file, line)
                  VALUES (NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             );
             $st->execute([$level, $source, $message, $ctxJson, $uri, $uid, $ip, $file, $lineNo]);
+            app_errors_rotate($pdo);
         } catch (Throwable $dbErr) {
-            // Fallback ins native PHP-Errorlog (nicht in den Webroot)
-            @error_log('[grampsweb] ' . $level . ' [' . $source . '] ' . $message
-                . ($file !== '' ? ' @ ' . $file . ':' . (int)$lineNo : ''));
+            // Fallback ins native PHP-Errorlog, falls auch die Datei nicht schreibbar ist
+            if (!$fileLogged) {
+                @error_log('[grampsweb] ' . $level . ' [' . $source . '] ' . $message
+                    . ($file !== '' ? ' @ ' . $file . ':' . (int)$lineNo : ''));
+            }
         }
     } catch (Throwable $ignored) {
         // Logging darf niemals den Request abbrechen
@@ -131,7 +252,53 @@ function app_error_handler(int $errno, string $errstr, string $errfile = '', int
             app_log($map[$errno], 'php', $errstr, ['errno' => $errno], null, $errfile, $errline);
         }
     }
-    return false; // normales PHP-Verhalten beibehalten
+    // In Produktion wurden Fehler bereits zentral protokolliert und sollen
+    // nicht zusaetzlich von PHP ausgegeben/dupliziert werden.
+    return app_is_production();
+}
+
+/** API-Aufruf (JSON statt HTML-Fehlerseite)? */
+function app_is_api_request(): bool
+{
+    $uri = (string)($_SERVER['REQUEST_URI'] ?? '');
+    return strpos($uri, '/api/') !== false
+        || strpos((string)($_SERVER['SCRIPT_NAME'] ?? ''), '/api/') !== false;
+}
+
+/** Saubere, generische HTML-Fehlerseite (404/403/500) ohne interne Details. */
+function app_error_document(int $status = 500, ?string $title = null, ?string $message = null): string
+{
+    if ($title === null) {
+        if ($status === 404) {
+            $title = L('error.title_404');
+        } elseif ($status === 403) {
+            $title = L('error.title_403');
+        } else {
+            $title = L('error.title');
+        }
+    }
+    if ($message === null) {
+        if ($status === 404) {
+            $message = L('error.body_404');
+        } elseif ($status === 403) {
+            $message = L('error.body_403');
+        } else {
+            $message = L('error.body');
+        }
+    }
+    $cssFile = dirname(__DIR__) . '/assets/css/style.css';
+    $ver = is_file($cssFile) ? (string)filemtime($cssFile) : '1';
+    return '<!DOCTYPE html><html lang="' . e(current_lang()) . '"><head><meta charset="utf-8">'
+         . '<meta name="viewport" content="width=device-width, initial-scale=1">'
+         . '<meta name="robots" content="noindex, nofollow">'
+         . '<title>' . e($title) . ' &middot; ' . e(SITE_NAME) . '</title>'
+         . '<link rel="stylesheet" href="assets/css/style.css?v=' . e($ver) . '"></head>'
+         . '<body class="login-body"><main class="login-card u-text-align-center">'
+         . '<p class="mono u-color-text-dim u-margin-0">' . (int)$status . '</p>'
+         . '<h1>' . e($title) . '</h1>'
+         . '<p class="u-color-text-dim">' . e($message) . '</p>'
+         . '<p><a class="btn" href="index.php">' . e(L('error.back_home')) . '</a></p>'
+         . '</main></body></html>';
 }
 
 /** Unbehandelte Exceptions protokollieren und eine neutrale Antwort senden. */
@@ -145,11 +312,9 @@ function app_exception_handler(Throwable $e): void
     }
     if (!headers_sent()) {
         http_response_code(500);
+        header('X-Robots-Tag: noindex, nofollow');
     }
-    $uri = (string)($_SERVER['REQUEST_URI'] ?? '');
-    $isApi = strpos($uri, '/api/') !== false
-        || strpos((string)($_SERVER['SCRIPT_NAME'] ?? ''), '/api/') !== false;
-    if ($isApi) {
+    if (app_is_api_request()) {
         if (!headers_sent()) {
             header('Content-Type: application/json; charset=utf-8');
         }
@@ -159,15 +324,7 @@ function app_exception_handler(Throwable $e): void
     if (!headers_sent()) {
         header('Content-Type: text/html; charset=utf-8');
     }
-    echo '<!DOCTYPE html><html lang="' . e(current_lang()) . '"><head><meta charset="utf-8">'
-       . '<meta name="viewport" content="width=device-width, initial-scale=1">'
-       . '<title>' . e(L('error.title')) . '</title>'
-       . '<link rel="stylesheet" href="assets/css/style.css"></head>'
-       . '<body class="login-body"><div class="login-card u-text-align-center">'
-       . '<h1>' . e(L('error.title')) . '</h1>'
-       . '<p>' . e(L('error.body')) . '</p>'
-       . '<p><a class="btn" href="index.php">' . e(L('error.back_home')) . '</a></p>'
-       . '</div></body></html>';
+    echo app_error_document(500);
 }
 
 /** Shutdown-Handler fuer fatale Fehler (E_ERROR, Parse-Fehler usw.). */
@@ -193,6 +350,20 @@ function app_shutdown_handler(): void
         (string)($err['file'] ?? ''),
         (int)($err['line'] ?? 0)
     );
+    if (PHP_SAPI === 'cli' || PHP_SAPI === 'phpdbg') {
+        return;
+    }
+    if (!headers_sent()) {
+        http_response_code(500);
+        header('X-Robots-Tag: noindex, nofollow');
+        if (app_is_api_request()) {
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['error' => 'Interner Serverfehler']);
+        } else {
+            header('Content-Type: text/html; charset=utf-8');
+            echo app_error_document(500);
+        }
+    }
 }
 
 /** Handler einmalig registrieren (nur fuer Web-Requests, nicht CLI/Tests). */
@@ -389,6 +560,52 @@ function monitoring_health_checks(?PDO $pdo = null, ?string $mediaDir = null): a
         'status' => $ok ? 'ok' : 'error',
         'time' => date('c'),
         'checks' => $checks,
+    ];
+}
+
+/**
+ * Produktionshinweise (HTTPS, Installer, display_errors, APP_ENV, Logordner).
+ * $override erlaubt Tests/Simulationen einzelner Werte.
+ */
+function monitoring_production_checks(?PDO $pdo = null, ?array $override = null): array
+{
+    $ctx = $override ?? [];
+    $https = array_key_exists('https', $ctx) ? (bool)$ctx['https'] : is_https_request();
+    $installer = array_key_exists('installer_exists', $ctx)
+        ? (bool)$ctx['installer_exists']
+        : is_file(dirname(__DIR__) . '/install.php');
+    $env = array_key_exists('app_env', $ctx)
+        ? (string)$ctx['app_env']
+        : (defined('APP_ENV') ? (string)APP_ENV : 'production');
+    $displayRaw = array_key_exists('display_errors', $ctx)
+        ? (bool)$ctx['display_errors']
+        : in_array(strtolower((string)ini_get('display_errors')), ['1', 'on', 'yes', 'true'], true);
+    $logDir = app_log_dir();
+    $logWritable = array_key_exists('log_writable', $ctx)
+        ? (bool)$ctx['log_writable']
+        : (is_dir($logDir) && is_writable($logDir));
+    $logFile = $logDir . DIRECTORY_SEPARATOR . 'error.log';
+
+    $items = [
+        ['key' => 'https',         'ok' => $https,                              'detail' => $https ? 'HTTPS' : 'HTTP'],
+        ['key' => 'installer',     'ok' => !$installer,                        'detail' => $installer ? 'install.php' : ''],
+        ['key' => 'environment',   'ok' => strtolower($env) === 'production',  'detail' => $env],
+        ['key' => 'display_errors','ok' => !$displayRaw,                       'detail' => $displayRaw ? 'On' : 'Off'],
+        ['key' => 'log_dir',       'ok' => $logWritable,                       'detail' => $logDir],
+    ];
+    $ok = true;
+    foreach ($items as $it) {
+        if (!$it['ok']) {
+            $ok = false;
+        }
+    }
+    return [
+        'ok' => $ok,
+        'items' => $items,
+        'log_file' => $logFile,
+        'log_size' => is_file($logFile) ? (int)filesize($logFile) : 0,
+        'log_retention_days' => defined('APP_LOG_RETENTION_DAYS') ? (int)APP_LOG_RETENTION_DAYS : 90,
+        'log_max_rows' => defined('APP_LOG_MAX_ROWS') ? (int)APP_LOG_MAX_ROWS : 2000,
     ];
 }
 

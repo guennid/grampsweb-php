@@ -6,6 +6,10 @@ vendor/
 # Laufzeit erzeugtes Geheimnis fuer WebSync-JWT
 includes/websync_jwt.key
 
+# Laufzeit-Fehlerlogs (nur Schutz-.htaccess versionieren)
+logs/*
+!logs/.htaccess
+
 # Python-Testlaufzeit
 __pycache__/
 
@@ -13,4 +17,3 @@ __pycache__/
 assets/media/*
 !assets/media/.gitkeep
 !assets/media/.htaccess
-

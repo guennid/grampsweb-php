@@ -23,6 +23,7 @@ $isolated = [
     'Such-/UI-Test' => 'search_ui_test.php',
     'Datenschutz-Test' => 'privacy_test.php',
     'Medien-Galerie-Test' => 'media_gallery_test.php',
+    'Fehlerbehandlungs-Test' => 'error_handling_test.php',
 ];
 $runWebsync = getenv('GRAMPS_TEST_BASE') !== false && getenv('GRAMPS_TEST_BASE') !== ''
     || in_array('--all', $argv ?? [], true);
