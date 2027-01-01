@@ -70,8 +70,9 @@ Include-Dateien.
 - Neue Registrierungen sind standardmäßig deaktiviert (Admin → Einstellungen).
 - Formulare sind CSRF-geschützt; Rollen: `admin`, `editor`, `guest`
   (Gäste haben nur Lesezugriff).
-- `test/` liegt standardmäßig im Webroot und ist nicht durch `.htaccess`
-  geschützt – in Produktivumgebungen entfernen oder per Webserver sperren.
+- `test/` enthält nur Entwicklungs-/Testskripte und Testdaten und gehört nicht
+  in den Live-Webroot; im Git-Repo schützt `test/.htaccess` vor direktem
+  Web-Zugriff.
 
 ## Gramps-XML- und GEDCOM-Import
 
@@ -142,8 +143,9 @@ Datenbankschema beim ersten Import bzw. WebSync-Zugriff automatisch an (neue
 Spalten/Tabellen). Bei einer frischen Installation genügt `install.php` –
 `sql/schema.sql` + `ensureSchema()` decken das vollständige Schema ab.
 
-Zum Testen liegen im Ordner `test/` zwei echte Gramps-Beispieldaten
-(`ingalls.gramps`, `periodical.gramps`).
+Zum Testen liegen im Git-Repo unter `test/` zwei echte Gramps-Beispieldaten
+(`ingalls.gramps`, `periodical.gramps`) sowie die weiteren Testskripte
+(`test/.htaccess` sperrt den Web-Zugriff).
 
 ## Stammbaum und Druck
 
@@ -239,6 +241,7 @@ grampsweb-php/
 ├── lang/de.php / lang/en.php  # Sprachdateien (946 Schlüssel je Sprache)
 ├── assets/css/style.css    # Design (an Material Design angelehnt)
 ├── assets/media/           # Hochgeladene/entpackte Medien (+ .gitkeep)
+├── test/                   # Tests/Testdaten (nur im Repo; test/.htaccess sperrt Webzugriff)
 └── sql/
     ├── schema.sql          # Vollständiges Datenbankschema (44 Tabellen)
     ├── sample_data.sql     # Optionale Beispieldaten (nicht vom Installer geladen)
