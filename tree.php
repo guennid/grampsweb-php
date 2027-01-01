@@ -11,6 +11,7 @@
  */
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/detail_helpers.php';
+require_once __DIR__ . '/includes/tree_lib.php';
 require_login();
 
 /** Generationen: 1..10 oder 0 = Alle. Bei 0 endet die Rekursion, wenn
@@ -29,130 +30,6 @@ $treeDir = (($_GET['dir'] ?? '') === 'v') ? 'v' : 'h';
 $dirClass = ($treeDir === 'v' && in_array($treeView, ['anc', 'desc'], true))
     ? ($treeView === 'anc' ? ' gw-anc-v' : ' gw-desc-v')
     : '';
-
-/** Eltern eines Kindes ermitteln (Vater, Mutter); bevorzugt die Familie
- *  mit den meisten-eltern-Angaben. */
-function tree_parents(PDO $pdo, int $childId): array
-{
-    static $cache = [];
-    if (isset($cache[$childId])) {
-        return $cache[$childId];
-    }
-    $stmt = $pdo->prepare(
-        'SELECT f.husband_id, f.wife_id
-           FROM family_children fc
-           JOIN families f ON f.id = fc.family_id
-          WHERE fc.child_id = ?'
-    );
-    $stmt->execute([$childId]);
-    $best = [null, null];
-    $bestScore = -1;
-    foreach ($stmt->fetchAll() as $row) {
-        $score = (int)($row['husband_id'] !== null) + (int)($row['wife_id'] !== null);
-        if ($score > $bestScore) {
-            $bestScore = $score;
-            $best = [$row['husband_id'] ? (int)$row['husband_id'] : null,
-                     $row['wife_id']   ? (int)$row['wife_id']   : null];
-        }
-    }
-    return $cache[$childId] = $best;
-}
-
-/** Personendaten (für die Karte) laden */
-function tree_person(PDO $pdo, ?int $id): ?array
-{
-    if (!$id) {
-        return null;
-    }
-    static $cache = [];
-    if (isset($cache[$id])) {
-        return $cache[$id];
-    }
-    $stmt = $pdo->prepare(
-        'SELECT id, gramps_id, given_name, surname, prefix, sex, birth_date, birth_date_raw, death_date, death_date_raw
-           FROM people WHERE id = ?'
-    );
-    $stmt->execute([$id]);
-    $row = $stmt->fetch() ?: null;
-    return $cache[$id] = $row;
-}
-
-/** Kurzname einer Person */
-function tree_name(?array $p): string
-{
-    if (!$p) {
-        return L('tree.unknown');
-    }
-    $n = trim($p['prefix'] . ' ' . $p['given_name'] . ' ' . $p['surname']);
-    return $n !== '' ? $n : $p['gramps_id'];
-}
-
-/**
- * Namenssuche über alle Namen einer Person (auch alternative Namen in
- * person_names). Jedes Suchwort muss irgendwo im Namen vorkommen (Reihenfolge
- * egal), Umlaute werden auch als ae/oe/ue bzw. ue/ae/oe gefunden.
- * Die gemeinsame Suchlogik kommt aus search_like_cond() (functions.php).
- */
-function tree_search(PDO $pdo, string $q, int $limit = 20): array
-{
-    [$cond, $params] = search_like_cond(['pn.prefix', 'pn.given_names', 'pn.surname'], $q);
-    if ($cond === '') {
-        return [];
-    }
-    $stmt = $pdo->prepare(
-        'SELECT DISTINCT p.id, p.prefix, p.given_name, p.surname, p.birth_date
-           FROM person_names pn
-           JOIN people p ON p.id = pn.person_id
-          WHERE ' . $cond . '
-          ORDER BY p.surname, p.given_name
-          LIMIT ' . (int)$limit
-    );
-    $stmt->execute($params);
-    return $stmt->fetchAll();
-}
-
-/** Lebensdaten als Untertitel */
-function tree_lifespan(?array $p): string
-{
-    if (!$p) {
-        return '';
-    }
-    $b = $p['birth_date'] ?: ($p['birth_date_raw'] ?? '');
-    $d = $p['death_date'] ?: ($p['death_date_raw'] ?? '');
-    if ($b === '' && $d === '') {
-        return '';
-    }
-    return ($b !== '' ? fmt_date($b) : '?') . '–' . ($d !== '' ? fmt_date($d) : '?');
-}
-
-/** Lebende Person: es ist kein Todesdatum (und kein Todestext) bekannt */
-function tree_is_living(?array $p): bool
-{
-    return $p !== null
-        && empty($p['death_date'])
-        && empty($p['death_date_raw'] ?? '');
-}
-
-/** Erstes Bild-Medium einer Person (wie im Original: runder Avatar) */
-function tree_photo(PDO $pdo, ?array $p): ?string
-{
-    if (!$p) {
-        return null;
-    }
-    static $cache = [];
-    $id = (int)$p['id'];
-    if (array_key_exists($id, $cache)) {
-        return $cache[$id];
-    }
-    $stmt = $pdo->prepare(
-        "SELECT file_name FROM media
-          WHERE person_id = ? AND mime_type LIKE 'image/%'
-          ORDER BY gramps_id LIMIT 1"
-    );
-    $stmt->execute([$id]);
-    $f = $stmt->fetchColumn();
-    return $cache[$id] = ($f && is_file(__DIR__ . '/assets/media/' . $f)) ? (string)$f : null;
-}
 
 /** Personen-Karte im Gramps-Web-Stil: Avatar + Name + * / †-Datumszeilen.
  *  Klick auf die Karte macht die Person zur Hauptperson der Ahnenkarte
@@ -228,39 +105,6 @@ function tree_box(PDO $pdo, ?array $person, int $depth, int $maxGen, array $path
         . '</div>';
 }
 
-/** Familien einer Person (als Ehemann oder Ehefrau), inkl. Partner-IDs */
-function tree_families(PDO $pdo, int $personId): array
-{
-    static $cache = [];
-    if (isset($cache[$personId])) {
-        return $cache[$personId];
-    }
-    $stmt = $pdo->prepare(
-        'SELECT id, husband_id, wife_id FROM families
-          WHERE husband_id = ? OR wife_id = ?
-          ORDER BY (marriage_date IS NULL OR marriage_date = ""), marriage_date, id'
-    );
-    $stmt->execute([$personId, $personId]);
-    return $cache[$personId] = $stmt->fetchAll();
-}
-
-/** Kinder einer Familie (nach Geburtsdatum, Unbekannte danach alphabetisch) */
-function tree_children(PDO $pdo, int $familyId): array
-{
-    static $cache = [];
-    if (isset($cache[$familyId])) {
-        return $cache[$familyId];
-    }
-    $stmt = $pdo->prepare(
-        'SELECT p.id FROM family_children fc
-          JOIN people p ON p.id = fc.child_id
-          WHERE fc.family_id = ?
-          ORDER BY (p.birth_date IS NULL OR p.birth_date = ""), p.birth_date, p.surname, p.given_name'
-    );
-    $stmt->execute([$familyId]);
-    return $cache[$familyId] = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
-}
-
 /** Ein Nachkommen-Knoten (Nachkommenbaum, horizontal wie in Gramps Web):
  *  Person + Partner untereinander, die Kinder verzweigen nach rechts. */
 function tree_desc_box(PDO $pdo, ?array $person, int $depth, int $maxGen, array $path): string
@@ -319,29 +163,6 @@ function tree_desc_box(PDO $pdo, ?array $person, int $depth, int $maxGen, array 
     return '<div class="gw-node">' . $couple
         . '<div class="gw-branch">' . $branch . '</div>'
         . '</div>';
-}
-
-/** Partner + Kinder-IDs einer Person (für Nachkommen-Ansichten) */
-function tree_hour_family(PDO $pdo, int $pid, bool $recurse): array
-{
-    $spouses = [];
-    $childIds = [];
-    if ($recurse) {
-        foreach (tree_families($pdo, $pid) as $f) {
-            $spouseId = (int)$f['husband_id'] === $pid
-                ? (int)($f['wife_id'] ?? 0)
-                : (int)($f['husband_id'] ?? 0);
-            if ($spouseId && $spouseId !== $pid) {
-                $spouses[$spouseId] = true;
-            }
-            foreach (tree_children($pdo, (int)$f['id']) as $cid) {
-                if ($cid !== $pid) {
-                    $childIds[$cid] = true;
-                }
-            }
-        }
-    }
-    return [array_keys($spouses), array_keys($childIds)];
 }
 
 /** Sanduhr-Diagramm, Ahnen-Teil (rekursiv nach oben): liefert die Ahnen
@@ -422,23 +243,6 @@ function tree_hour(PDO $pdo, ?array $person, int $maxGen): string
         . tree_hour_anc($pdo, $person, 1, $maxGen, [])
         . tree_hour_kids($pdo, $person, 1, $maxGen, [])
         . '</div>';
-}
-
-/** Familien, in denen eine Person KIND ist (families-Zeilen) */
-function tree_rel_parent_fams(PDO $pdo, int $pid): array
-{
-    static $cache = [];
-    if (isset($cache[$pid])) {
-        return $cache[$pid];
-    }
-    $stmt = $pdo->prepare(
-        'SELECT f.id, f.husband_id, f.wife_id
-           FROM family_children fc
-           JOIN families f ON f.id = fc.family_id
-          WHERE fc.child_id = ? ORDER BY f.id'
-    );
-    $stmt->execute([$pid]);
-    return $cache[$pid] = $stmt->fetchAll();
 }
 
 /** Beziehungsdiagramm: zentrale Person, Verwandte als Karten um sie herum,
@@ -915,6 +719,7 @@ include __DIR__ . '/includes/header.php';
                 <div class="gw-hname"><a href="person.php?id=<?= (int)$person['id'] ?>"><?= e(tree_name($person)) ?></a></div>
                 <div class="gw-hid"><?= e($person['gramps_id']) ?></div>
             </div>
+            <a class="btn btn-sm" style="margin-left:auto" href="tree_print.php?id=<?= (int)$person['id'] ?>&view=<?= e($treeView) ?>&gen=<?= $gen ?>&dir=<?= e($treeDir) ?>">&#128424; <?= e(L('tree.print.button')) ?></a>
         </div>
 
         <?php if ($backPerson): ?>
