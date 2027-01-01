@@ -91,13 +91,34 @@
 
 ## 6. Tests und Qualitätssicherung
 
-- Vor jedem Commit: `php -l` über alle geänderten PHP-Dateien, `node --check`
-  über geänderte JS-Dateien, CSS-Klammern prüfen, Sprachschlüssel-Parität
-  prüfen.
-- Regressionstests:
-  - `php test/websync_test.php` (HTTP + DB, räumt `TST-`Objekte selbst auf)
-  - `python test/plugin_sim.py` (Plugin-Simulation, Testkonto `ws_pytest`)
-  - Import-Test: `php test/import_cli.php test/ingalls.gramps`
+- Vor jedem Commit: `php test/lint.php` (entspricht `php -l` über alle
+  PHP-Dateien), `node --check` über geänderte JS-Dateien, CSS-Klammern prüfen,
+  Sprachschlüssel-Parität prüfen.
+- **PHPStan (Level 3):** `composer install` und
+  `vendor/bin/phpstan analyse --no-progress` (Konfiguration `phpstan.neon`,
+  Dev-Abhängigkeit `phpstan/phpstan` 1.12 für PHP 7.4/8.2).
+- **Automatisierte Tests** (`test/run_tests.php`):
+  - `import_test.php`: Gramps-XML/-GPKG (ingalls/periodical), Ersetzen/Wipe,
+    GEDCOM-5.5.1-Import, Schema (47 Tabellen)
+  - `media_test.php`: Dateinamen/Umlaute, GPKG-Dedup (gleiche Bytes über
+    Dateiname und `media.checksum`), Cleanup (Dry-Run, Backup, Löschen, keep,
+    Papierkorb-Schutz), `media_delete_file_if_unreferenced`
+  - `crud_test.php`: Validierung, Anlegen/Bearbeiten/Löschen aller
+    Objekttypen, Referenzauflösung, `person_names`-Spiegelung,
+    Änderungsprotokoll, Papierkorb/Wiederherstellen/endgültig Löschen
+  - `websync_test.php`: WebSync-API End-to-End (HTTP + DB, räumt `TST-`Objekte
+    selbst auf)
+  - Die isolierten Tests legen temporäre Datenbanken und Medienordner an
+    (Umgebungsvariablen `GRAMPS_TEST_DB_*` und `GRAMPS_TEST_MEDIA_DIR`) und
+    löschen sie am Ende wieder; sie berühren nie den Live-Bestand.
+- **CI (GitHub Actions, `.github/workflows/ci.yml`):** Matrix PHP 7.4 und 8.2
+  mit MariaDB 10.6; Schritte: Composer-Install, `php test/lint.php`,
+  PHPStan, `test/ci_setup_db.php`, PHP-Built-in-Server mit
+  `test/server_router.php`, `php test/run_tests.php`. Die Test-Basis-URL wird
+  über `GRAMPS_TEST_BASE` gesetzt (lokal Standard: Apache unter
+  `http://localhost/grampsweb-php/`).
+- Weitere manuelle Tests: `python test/plugin_sim.py` (Plugin-Simulation mit
+  TLS, Testkonto `ws_pytest`), `php test/import_cli.php test/ingalls.gramps`.
 - Browser-/CSP-Prüfung: Seiten mit strikter CSP ohne Konsolenfehler laden,
   dynamische `data-css`-Werte und Dialoge prüfen, Testkonten/-daten danach
   entfernen.

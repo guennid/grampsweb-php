@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 /**
  * Stammbaum (Ahnenkarte / Nachkommenbaum)
  * Aufruf: tree.php?id=<person>  oder  tree.php?gid=<Gramps-ID>

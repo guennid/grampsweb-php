@@ -3,6 +3,12 @@
  * Benutzerverwaltungs-UI (nur Inhalt, ohne Kopf/Fuss).
  * Erwartet von admin.php: $users, $me, $roles, $flash, $flashError.
  */
+$users      = $users ?? [];
+$me         = (int)($me ?? 0);
+$roles      = $roles ?? [];
+$flash      = (string)($flash ?? '');
+$flashError = (string)($flashError ?? '');
+$pwPolicy   = $pwPolicy ?? password_policy_settings();
 ?>
 <?php if ($flash !== ''): ?>
     <div class="success-box u-margin-bottom-12px"><?= e($flash) ?></div>

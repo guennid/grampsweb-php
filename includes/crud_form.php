@@ -96,6 +96,26 @@ function crud_primary_name(int $pid): ?array
  */
 function crud_sync_primary_name(int $pid, array $data): void
 {
+    $row = crud_primary_name($pid);
+    if ($row === null) {
+        // Neu angelegte Person: primaere person_names-Zeile anlegen, damit
+        // Anzeige, Export und WebSync den Namen sehen.
+        if (!array_key_exists('given_name', $data) && !array_key_exists('surname', $data)
+            && !array_key_exists('prefix', $data)) {
+            return;
+        }
+        db()->prepare(
+            'INSERT INTO person_names (person_id, name_type, given_names, surname, prefix, is_primary)
+             VALUES (?, ?, ?, ?, ?, 1)'
+        )->execute([
+            $pid,
+            'Birth Name',
+            (string)($data['given_name'] ?? ''),
+            (string)($data['surname'] ?? ''),
+            (string)($data['prefix'] ?? ''),
+        ]);
+        return;
+    }
     $map = ['given_name' => 'given_names', 'surname' => 'surname', 'prefix' => 'prefix'];
     $sets = [];
     $params = [];
@@ -108,8 +128,8 @@ function crud_sync_primary_name(int $pid, array $data): void
     if (!$sets) {
         return;
     }
-    $params[] = $pid;
-    db()->prepare('UPDATE person_names SET ' . implode(', ', $sets) . ' WHERE person_id = ?')->execute($params);
+    $params[] = (int)$row['id'];
+    db()->prepare('UPDATE person_names SET ' . implode(', ', $sets) . ' WHERE id = ?')->execute($params);
 }
 
 /** Objekt speichern (neu: $row = null). Rueckgabe: die Objekt-ID */

@@ -736,7 +736,7 @@ function tp_build_fan(PDO $pdo, array $person, int $gen): array
     $body = '';
     $body .= '<circle cx="' . tp_num($cx) . '" cy="' . tp_num($cy) . '" r="' . tp_num($bgR) . '" fill="#fafbfc"/>';
 
-    $wedge = function (int $g, int $k, ?int $pid) use ($R0, $RW, $pdo, $pt, $sc, $gen): string {
+    $wedge = function (int $g, int $k, ?int $pid) use ($R0, $RW, $pdo, $pt, $sc): string {
         $span = 360.0 / (2 ** $g);
         $a1 = $k * $span;
         $a2 = $a1 + $span;

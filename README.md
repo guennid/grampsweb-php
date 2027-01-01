@@ -33,6 +33,7 @@ Webspace oder mit XAMPP/LAMP läuft.
 | **Gramps-WebSync-API** (Desktop-Plugin „Gramps Web Sync“, kompatibel zu Gramps 6.0) | ✅ (siehe unten) |
 | Administration: Benutzerverwaltung, Standardsprache, Upload-/Importgrenzen, Registrierung, Passwortregeln | ✅ `admin.php` |
 | **Monitoring & Systemstatus:** zentrales Fehlerlog, PHP/Extensions, DB-Größe, Import-Worker/Cron-Status, Medien-Waisen-Dry-Run, Health-Endpunkt | ✅ `admin.php?section=system`, `health.php`, `includes/monitoring_lib.php` |
+| **Automatisierte Tests & CI:** `php -l` über alle Dateien, PHPStan (Level 3), isolierte Tests für Import (Gramps/GEDCOM), Medien-Dedup/Cleanup, CRUD/Papierkorb und WebSync; GitHub-Actions-Matrix PHP 7.4/8.2 mit MariaDB | ✅ `test/`, `composer.json`, `phpstan.neon`, `.github/workflows/ci.yml` |
 | Sprachen Deutsch / Englisch (umschaltbar, Standardsprache im Admin-Bereich) | ✅ `lang/de.php`, `lang/en.php` |
 | **Modernes UI & Barrierefreiheit:** helles Designsystem mit Systemschriften, Sticky-Topbar, mobile Off-Canvas-Navigation, Skip-Link, Fokus-Indikatoren, Dialog-Fokusfallen, Touch-Ziele und `prefers-reduced-motion` | ✅ `assets/css/style.css`, `assets/js/ui.js`, `includes/header.php` |
 | Landkarte, DNA-Ansicht | ⏳ nicht umgesetzt |
@@ -244,6 +245,9 @@ Diagramm:
 ```
 grampsweb-php/
 ├── config.php              # Einstellungen (DB-Werte in config.db.php)
+├── composer.json / composer.lock # Dev-Abhaengigkeit PHPStan (platform PHP 7.4)
+├── phpstan.neon            # PHPStan-Konfiguration (Level 3, inkl. FPDF-Scan)
+├── .github/workflows/ci.yml # CI-Matrix PHP 7.4/8.2 + MariaDB (Lint, PHPStan, Tests)
 ├── install.php             # Einmaliger Installer (danach löschen!)
 ├── login.php / logout.php  # Anmeldung
 ├── register.php            # Registrierung (wenn freigeschaltet)
@@ -326,6 +330,14 @@ grampsweb-php/
 ├── assets/js/tree.js       # Baum-Zoom/Pan, Vollbild, Mini-Karte, Position
 ├── assets/media/           # Hochgeladene/entpackte Medien (+ .gitkeep, .htaccess)
 ├── test/                   # Tests/Testdaten (nur im Repo; test/.htaccess sperrt Webzugriff)
+│   ├── test_lib.php        # Isolierte Temp-DB/Medienordner, Assertions, Cleanup
+│   ├── import_test.php     # Gramps-XML/-GPKG- und GEDCOM-Import
+│   ├── media_test.php      # Dateinamen, Dedup (.gpkg/media.checksum), Cleanup/Papierkorb
+│   ├── crud_test.php       # CRUD, Validierung, Referenzen, Papierkorb/Wiederherstellen
+│   ├── websync_test.php    # WebSync-API End-to-End (HTTP + DB, 113 Pruefungen)
+│   ├── lint.php / run_tests.php / ci_setup_db.php / server_router.php
+│   └── ingalls.gramps / periodical.gramps / ... (Fixtures)
+
 └── sql/
     ├── schema.sql          # Vollständiges Datenbankschema (47 Tabellen)
     ├── sample_data.sql     # Optionale Beispieldaten (nicht vom Installer geladen)
@@ -572,6 +584,39 @@ entfernt, sofern sie nicht mehr referenziert ist.
   - `python test/plugin_sim.py` — simuliert die exakte Anfrage-Reihenfolge
     des Plugins inklusive TLS-Verifizierung; erwartet ein Admin-Testkonto
     `ws_pytest` (Passwort `PyTest!234`) in der Datenbank
+
+## Tests und CI
+
+Die automatisierte Testsuite liegt unter `test/` (nur im Git-Repo, nicht in der
+Live-Webroot; `test/.htaccess` sperrt den Web-Zugriff).
+
+```bash
+composer install                 # Dev-Abhaengigkeit PHPStan
+php test/lint.php                # php -l ueber alle Projektdateien
+vendor/bin/phpstan analyse       # statische Analyse (Level 3)
+php test/run_tests.php           # Import-, Medien-, CRUD-Tests (+ WebSync, wenn GRAMPS_TEST_BASE gesetzt)
+php test/websync_test.php        # WebSync End-to-End gegen laufenden Server
+```
+
+- **Isolierte Tests:** `import_test.php` (Gramps `.gramps`/`.gpkg`, Ersetzen/Wipe,
+  GEDCOM 5.5.1, Schema mit 47 Tabellen), `media_test.php` (Umlaute/Dateinamen,
+  GPKG-Deduplizierung gleicher Bytes, Cleanup mit Dry-Run/Backup/`keep`/Papierkorb-
+  Schutz) und `crud_test.php` (Validierung, Anlegen/Bearbeiten/Loeschen,
+  Referenzaufloesung, `person_names`-Spiegelung, Protokoll, Papierkorb-Restore).
+  Sie legen temporaere Datenbanken und Medienordner an und raeumen sie am Ende
+  vollstaendig auf; Live-Daten und `assets/media/` werden nie beruehrt.
+- **Testkonfiguration:** Fuer CI/Testlaeufe werden `GRAMPS_TEST_DB_NAME`,
+  `GRAMPS_TEST_DB_HOST/PORT/USER/PASS` und `GRAMPS_TEST_MEDIA_DIR` ausgewertet
+  (`config.php`, `media_dir()`); im Normalbetrieb bleiben sie ungesetzt.
+  `GRAMPS_TEST_BASE` setzt die Server-Basis-URL fuer den WebSync-Test
+  (Standard: `http://localhost/grampsweb-php/`).
+- **GitHub Actions (`.github/workflows/ci.yml`):** Matrix **PHP 7.4 und 8.2**
+  mit MariaDB 10.6; Ablauf: Composer-Install (Lock mit Platform PHP 7.4),
+  `php test/lint.php`, PHPStan, Testdatenbank via `test/ci_setup_db.php`,
+  PHP-Built-in-Server mit `test/server_router.php`, danach `php test/run_tests.php`
+  inklusive WebSync-Test.
+- Weitere manuelle Tests: `php test/import_cli.php test/ingalls.gramps` und
+  `python test/plugin_sim.py` (Plugin-Simulation mit TLS, Testkonto `ws_pytest`).
 
 ## Nächste Schritte (Vorschlag)
 

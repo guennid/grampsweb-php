@@ -93,8 +93,10 @@ ergänzt Laufzeit-Tabellen und -Spalten (u. a. `saved_searches`, `tree_views`,
 3. Schema-Änderungen laufen idempotent über `GrampsImporter::ensureSchema()`
    (z. B. beim ersten Import/WebSync). Alternativ `install.php` bzw. die
    Schema-Migration erneut ausführen.
-4. `php -l` über geänderte PHP-Dateien, `GET health.php` prüfen, unter
-   `admin.php?section=system` Fehlerlog/Medien prüfen.
+4. `php test/lint.php`, `vendor/bin/phpstan analyse` und
+   `php test/run_tests.php` ausführen (siehe `docs/CODING_STANDARDS.md`);
+   `GET health.php` prüfen, unter `admin.php?section=system`
+   Fehlerlog/Medien prüfen.
 5. `test/` gehört nicht in die Live-Webroot; im Repo schützt `test/.htaccess`
    den Zugriff. `install.php` nach der Installation entfernen/sperren.
 
@@ -119,6 +121,11 @@ ergänzt Laufzeit-Tabellen und -Spalten (u. a. `saved_searches`, `tree_views`,
 - **Logs:** Fehlgeschlagene Sync-Transaktionen landen in `app_errors` und im
   Admin-Systemstatus. Tokens werden in `sync_tokens` verwaltet; das
   Signiergeheimnis liegt in `includes/websync_jwt.key` (nicht weitergeben).
-- **Tests:** `php test/websync_test.php` prüft HTTP + DB-Zustand und räumt
-  seine `TST-`Objekte selbst auf; `python test/plugin_sim.py` simuliert das
-  Plugin (Testkonto `ws_pytest`).
+- **Tests:** Automatisierte Suite und CI siehe `docs/CODING_STANDARDS.md`
+  (`php test/lint.php`, `vendor/bin/phpstan analyse`,
+  `php test/run_tests.php`). Der WebSync-Test (`test/websync_test.php`) prüft
+  HTTP + DB-Zustand, nutzt `GRAMPS_TEST_BASE` (Standard:
+  `http://localhost/grampsweb-php/`) und räumt seine `TST-`Objekte selbst auf.
+  Für Testläufe können `GRAMPS_TEST_DB_*` und `GRAMPS_TEST_MEDIA_DIR` gesetzt
+  werden; im Normalbetrieb bleiben diese Variablen ungesetzt.
+  `python test/plugin_sim.py` simuliert das Plugin (Testkonto `ws_pytest`).

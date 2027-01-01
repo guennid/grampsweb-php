@@ -5,6 +5,7 @@
  * direkt sichtbar ist. $cardBackUrl steuert den Zurueck-Link.
  */
 $cardBackUrl = $cardBackUrl ?? 'import.php';
+$job = $job ?? null;
 ?>
 <?php if ($job !== null): ?>
     <?php $jobStatus = (string)$job['status']; ?>

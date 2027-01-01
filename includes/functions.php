@@ -725,11 +725,16 @@ function list_types(): array
 /** Absoluter Pfad zum Medienordner (wird bei Bedarf angelegt) */
 function media_dir(): string
 {
-    $dir = __DIR__ . '/../assets/media';
+    // Test-/CI-Umgebung kann den Medienordner per Umgebungsvariable umlenken
+    // (GRAMPS_TEST_MEDIA_DIR), damit Tests niemals echte Medien beruehren.
+    $override = getenv('GRAMPS_TEST_MEDIA_DIR');
+    $dir = ($override !== false && $override !== '')
+        ? $override
+        : __DIR__ . '/../assets/media';
     if (!is_dir($dir)) {
         mkdir($dir, 0775, true);
     }
-    return $dir;
+    return rtrim($dir, '/\\');
 }
 
 /** Erlaubte Medientypen (Endung => MIME-Typ) */

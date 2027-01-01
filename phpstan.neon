@@ -1,0 +1,14 @@
+parameters:
+    level: 3
+    paths:
+        - .
+    scanFiles:
+        - includes/fpdf.php
+    excludePaths:
+        analyseAndScan:
+            - includes/fpdf.php
+            - config.db.php (?)
+            - test
+            - vendor (?)
+            - assets
+            - docs

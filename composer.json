@@ -1,0 +1,25 @@
+{
+    "name": "grampsweb/grampsweb-php",
+    "description": "Gramps-Web-Nachbau in PHP/MySQL (ohne Framework)",
+    "type": "project",
+    "license": "proprietary",
+    "require": {
+        "php": ">=7.4",
+        "ext-pdo": "*",
+        "ext-mbstring": "*"
+    },
+    "require-dev": {
+        "phpstan/phpstan": "^1.12"
+    },
+    "config": {
+        "platform": {
+            "php": "7.4.33"
+        },
+        "sort-packages": true
+    },
+    "scripts": {
+        "lint": "php test/lint.php",
+        "stan": "phpstan analyse --no-progress",
+        "test": "php test/run_tests.php"
+    }
+}

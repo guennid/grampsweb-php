@@ -18,7 +18,7 @@ if (isset(lang_available()[$l])) {
 
 // Ziel: uebergebenes "back"-URL (nur lokale Seiten) oder HTTP_REFERER oder Startseite
 $back = (string)($_GET['back'] ?? '');
-if ($back === '' || !preg_match('#^[A-Za-z0-9_\-./?=&%#]+$#', $back) || str_contains($back, '//')) {
+if ($back === '' || !preg_match('~^[A-Za-z0-9_\-./?=&%#]+$~', $back) || str_contains($back, '//')) {
     $ref = (string)($_SERVER['HTTP_REFERER'] ?? '');
     $back = ($ref !== '' && str_contains($ref, (string)($_SERVER['HTTP_HOST'] ?? '___')))
         ? $ref

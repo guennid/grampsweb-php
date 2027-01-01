@@ -140,6 +140,7 @@ if ($report === 'dup_names') {
     $dupGroups = [];
     foreach ($dupPersons as $p) {
         $dupGroups[$p['nkey']]['persons'][] = $p;
+        $dupGroups[$p['nkey']]['likely'] = false;
     }
     foreach ($dupGroups as &$g) {
         $births = array_values(array_filter(array_column($g['persons'], 'birth_date')));

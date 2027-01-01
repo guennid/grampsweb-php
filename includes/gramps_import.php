@@ -332,28 +332,27 @@ class GrampsImporter
         if (!is_dir($chunksDir) && !@mkdir($chunksDir, 0775, true) && !is_dir($chunksDir)) {
             throw new RuntimeException('Chunk-Verzeichnis konnte nicht angelegt werden: ' . $chunksDir);
         }
-        $buf = [];
-        $chunkIdx = 0;
-        $flush = static function () use (&$buf, &$chunkIdx, $chunksDir): void {
-            if ($buf === []) {
+        $state = (object)['buf' => [], 'idx' => 0, 'dir' => $chunksDir];
+        $flush = static function () use ($state): void {
+            if ($state->buf === []) {
                 return;
             }
-            $file = sprintf('%s/chunk_%06d.json', $chunksDir, $chunkIdx);
-            $json = json_encode($buf, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+            $file = sprintf('%s/chunk_%06d.json', $state->dir, $state->idx);
+            $json = json_encode($state->buf, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
             if ($json === false || @file_put_contents($file, $json) === false) {
                 throw new RuntimeException('Chunk-Datei konnte nicht geschrieben werden: ' . $file);
             }
-            $chunkIdx++;
-            $buf = [];
+            $state->idx++;
+            $state->buf = [];
         };
-        gramps_stream($xmlPath, self::SECTIONS, static function (string $el, array $obj) use (&$buf, $flush): void {
-            $buf[] = [$el, $obj];
-            if (count($buf) >= self::TX_CHUNK) {
+        gramps_stream($xmlPath, self::SECTIONS, static function (string $el, array $obj) use ($state, $flush): void {
+            $state->buf[] = [$el, $obj];
+            if (count($state->buf) >= self::TX_CHUNK) {
                 $flush();
             }
         });
         $flush();
-        return $chunkIdx;
+        return (int)$state->idx;
     }
 
     /** Liest eine Chunk-Datei (Liste von [element, obj]). */
@@ -398,6 +397,9 @@ class GrampsImporter
      */
     public function run(string $file, bool $wipe, bool $ensureSchema = true, bool $recalcAll = true, ?callable $onProgress = null, ?callable $budget = null, ?array $resume = null): array
     {
+        if (!is_file($file)) {
+            throw new RuntimeException('Datei nicht gefunden.');
+        }
         if ($ensureSchema) {
             $this->logStep('Pruefe Datenbankschema ...');
             $this->ensureSchema();

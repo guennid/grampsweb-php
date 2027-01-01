@@ -17,10 +17,15 @@ error_reporting(E_ALL);
 require __DIR__ . '/../config.php';
 require_once __DIR__ . '/../includes/functions.php'; // Polyfills fuer PHP 7.4 (str_contains usw.)
 
-const BASE = 'http://localhost/grampsweb-php/api/';
-const TESTUSER = 'ws_test';
-const TESTPASS = 'ws_test_pass';
-const GUESTUSER = 'ws_test_guest';
+// Basis-URL konfigurierbar (CI: PHP-Built-in-Server, lokal: Apache/XAMPP)
+$testBase = getenv('GRAMPS_TEST_BASE');
+if ($testBase === false || trim((string)$testBase) === '') {
+    $testBase = 'http://localhost/grampsweb-php/';
+}
+define('BASE', rtrim((string)$testBase, '/') . '/api/');
+define('TESTUSER', 'ws_test');
+define('TESTPASS', 'ws_test_pass');
+define('GUESTUSER', 'ws_test_guest');
 
 $pass = 0;
 $fail = 0;
@@ -666,5 +671,9 @@ exit($fail === 0 ? 0 : 1);
 /** Mediathek-Ordner der Apache-Kopie (fuer Aufraeumen) */
 function media_dir_htdocs(): string
 {
+    $env = getenv('GRAMPS_TEST_MEDIA_DIR');
+    if ($env !== false && trim((string)$env) !== '') {
+        return rtrim((string)$env, '/\\');
+    }
     return 'C:/xampp/htdocs/grampsweb-php/assets/media';
 }

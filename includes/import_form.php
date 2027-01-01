@@ -3,6 +3,9 @@
  * Import-Formular (Dateiauswahl + Optionen) — wird von import.php und
  * importexport.php eingebunden. Benoetigt $csrf (Session-Token).
  */
+$csrf    = (string)($csrf ?? '');
+$replace = !empty($replace);
+$wipe    = !empty($wipe);
 ?>
 <form method="post" action="import.php" enctype="multipart/form-data">
     <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
