@@ -1,0 +1,236 @@
+<?php
+/**
+ * Admin-Teil: Systemstatus (PHP/Extensions, Datenbank, Import-Jobs/Cron,
+ * Medien-Waisen-Dry-Run, zentrales Fehlerlog).
+ * Wird von admin.php im Abschnitt section=system eingebunden.
+ */
+$pdo = db();
+app_errors_ensure_schema($pdo);
+$phpInfo = monitoring_php_info();
+$dbInfo  = monitoring_db_size($pdo);
+$jobsInfo = monitoring_jobs_status($pdo);
+$orphans = monitoring_media_orphans($pdo);
+$logInfo = monitoring_error_log($pdo, 50);
+$typeLabels = [
+    'people' => L('type.people'), 'families' => L('type.families'),
+    'events' => L('type.events'), 'places' => L('type.places'),
+    'sources' => L('type.sources'), 'citations' => L('type.citations'),
+    'media' => L('type.media'), 'users' => L('nav.users'),
+];
+$fmtTime = static function (string $dt): string {
+    $ts = strtotime($dt);
+    return $ts ? date('d.m.Y H:i:s', $ts) : $dt;
+};
+?>
+
+<div class="card">
+    <h3 style="margin-top:0"><?= e(L('sys.php_heading')) ?></h3>
+    <p style="margin:0 0 12px;color:var(--text-dim);font-size:13px">
+        PHP <strong><?= e($phpInfo['version']) ?></strong>
+        &middot; SAPI: <?= e($phpInfo['sapi']) ?>
+        &middot; memory_limit: <?= e($phpInfo['memory_limit']) ?>
+        &middot; max_execution_time: <?= e($phpInfo['max_execution_time']) ?> s
+        &middot; upload_max_filesize: <?= e($phpInfo['upload_max_filesize']) ?>
+        &middot; post_max_size: <?= e($phpInfo['post_max_size']) ?>
+    </p>
+    <div class="table-wrap">
+        <table class="data">
+            <thead><tr><th><?= e(L('sys.extensions')) ?></th><th><?= e(L('sys.col_type')) ?></th><th><?= e(L('sys.col_status')) ?></th></tr></thead>
+            <tbody>
+            <?php foreach ($phpInfo['extensions'] as $ext): ?>
+                <tr>
+                    <td class="mono"><?= e($ext['name']) ?></td>
+                    <td><?= e($ext['required'] ? L('sys.ext_required') : L('sys.ext_optional')) ?></td>
+                    <td>
+                        <?php if ($ext['loaded']): ?>
+                            <span class="stat-pill stat-ok"><?= e(L('sys.ext_ok')) ?></span>
+                        <?php else: ?>
+                            <span class="stat-pill <?= $ext['required'] ? 'stat-bad' : 'stat-warn' ?>"><?= e(L('sys.ext_missing')) ?></span>
+                        <?php endif; ?>
+                    </td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card">
+    <h3 style="margin-top:0"><?= e(L('sys.db_heading')) ?></h3>
+    <p style="margin:0 0 12px;font-size:13px">
+        <?= e(L('sys.db_name')) ?>: <strong><?= e((string)$dbInfo['name']) ?></strong>
+        &middot; <?= e(L('sys.db_total')) ?>: <strong><?= e(monitoring_format_bytes((int)$dbInfo['total'])) ?></strong>
+        &middot; <?= e(L('sys.db_data')) ?>: <?= e(monitoring_format_bytes((int)$dbInfo['data'])) ?>
+        &middot; <?= e(L('sys.db_index')) ?>: <?= e(monitoring_format_bytes((int)$dbInfo['index'])) ?>
+        &middot; <?= e(L('sys.db_tables')) ?>: <?= (int)$dbInfo['tables'] ?>
+    </p>
+    <?php if (!empty($dbInfo['error'])): ?>
+        <div class="error-box"><?= e((string)$dbInfo['error']) ?></div>
+    <?php else: ?>
+        <div class="stat-grid" style="margin-bottom:14px">
+            <?php foreach ($dbInfo['counts'] as $t => $c): ?>
+                <div class="stat-tile">
+                    <div class="stat-tile-label"><?= e($typeLabels[$t] ?? $t) ?></div>
+                    <div class="stat-tile-value"><?= $c === null ? '–' : e(number_format((int)$c, 0, ',', '.')) ?></div>
+                </div>
+            <?php endforeach; ?>
+        </div>
+        <h4 style="margin:10px 0 6px;font-size:13px;color:var(--text-dim)"><?= e(L('sys.db_top_tables')) ?></h4>
+        <div class="table-wrap">
+            <table class="data">
+                <thead><tr><th><?= e(L('sys.col_table')) ?></th><th><?= e(L('sys.col_rows')) ?></th><th><?= e(L('sys.col_size')) ?></th></tr></thead>
+                <tbody>
+                <?php foreach ($dbInfo['top'] as $t): ?>
+                    <tr>
+                        <td class="mono"><?= e($t['name']) ?></td>
+                        <td><?= e(number_format((int)$t['rows'], 0, ',', '.')) ?></td>
+                        <td><?= e(monitoring_format_bytes((int)$t['total'])) ?></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
+</div>
+
+<div class="card">
+    <h3 style="margin-top:0"><?= e(L('sys.jobs_heading')) ?></h3>
+    <p style="margin:0 0 10px;font-size:13px">
+        <?= e(L('sys.jobs_last_run')) ?>:
+        <strong><?= $jobsInfo['last_run'] !== '' ? e($fmtTime($jobsInfo['last_run'])) : e(L('sys.jobs_never')) ?></strong>
+        <?php if ($jobsInfo['last_run'] !== '' && $jobsInfo['last_mode'] !== ''): ?>
+            &middot; <?= e(L('sys.jobs_mode')) ?>: <?= e($jobsInfo['last_mode']) ?>
+        <?php endif; ?>
+    </p>
+    <p style="margin:0 0 12px;font-size:13px;color:var(--text-dim)">
+        <?= e(L('sys.jobs_queued')) ?>: <span class="stat-pill <?= $jobsInfo['counts']['queued'] > 0 ? 'stat-warn' : 'stat-ok' ?>"><?= (int)$jobsInfo['counts']['queued'] ?></span>
+        <?= e(L('sys.jobs_running')) ?>: <span class="stat-pill <?= $jobsInfo['counts']['running'] > 0 ? 'stat-warn' : 'stat-ok' ?>"><?= (int)$jobsInfo['counts']['running'] ?></span>
+        <?= e(L('sys.jobs_done')) ?>: <span class="stat-pill stat-ok"><?= (int)$jobsInfo['counts']['done'] ?></span>
+        <?= e(L('sys.jobs_failed')) ?>: <span class="stat-pill <?= $jobsInfo['counts']['failed'] > 0 ? 'stat-bad' : 'stat-ok' ?>"><?= (int)$jobsInfo['counts']['failed'] ?></span>
+    </p>
+    <?php if ($jobsInfo['stale'] > 0): ?>
+        <div class="error-box" style="margin-bottom:12px"><?= e(L('sys.jobs_stale', (string)$jobsInfo['stale'])) ?></div>
+    <?php endif; ?>
+    <p style="margin:0 0 12px;font-size:12px;color:var(--text-dim)"><?= e(L('sys.cron_hint')) ?></p>
+    <?php if (!empty($jobsInfo['error'])): ?>
+        <div class="error-box"><?= e((string)$jobsInfo['error']) ?></div>
+    <?php elseif (!$jobsInfo['recent']): ?>
+        <p style="margin:0;color:var(--text-dim);font-size:13px"><?= e(L('sys.jobs_none')) ?></p>
+    <?php else: ?>
+        <h4 style="margin:10px 0 6px;font-size:13px;color:var(--text-dim)"><?= e(L('sys.jobs_recent')) ?></h4>
+        <div class="table-wrap">
+            <table class="data">
+                <thead><tr>
+                    <th><?= e(L('sys.jobs_col_id')) ?></th>
+                    <th><?= e(L('sys.jobs_col_file')) ?></th>
+                    <th><?= e(L('sys.jobs_col_status')) ?></th>
+                    <th><?= e(L('sys.jobs_col_progress')) ?></th>
+                    <th><?= e(L('sys.jobs_col_time')) ?></th>
+                    <th><?= e(L('sys.jobs_col_error')) ?></th>
+                </tr></thead>
+                <tbody>
+                <?php foreach ($jobsInfo['recent'] as $j): ?>
+                    <tr>
+                        <td><?= (int)$j['id'] ?></td>
+                        <td><?= e((string)$j['filename']) ?></td>
+                        <td><span class="stat-pill <?= in_array((string)$j['status'], ['failed'], true) ? 'stat-bad' : ((string)$j['status'] === 'done' ? 'stat-ok' : 'stat-warn') ?>"><?= e((string)$j['status']) ?></span></td>
+                        <td><?= e((string)$j['phase']) ?> (<?= (int)$j['processed'] ?>)<?= $j['current_el'] !== '' ? ' · ' . e((string)$j['current_el']) : '' ?></td>
+                        <td style="white-space:nowrap"><?= e($fmtTime((string)($j['finished_at'] ?: ($j['started_at'] ?: $j['created_at'])))) ?></td>
+                        <td><?= e(mb_strimwidth((string)($j['error'] ?? ''), 0, 100, '…')) ?></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
+</div>
+
+<div class="card">
+    <h3 style="margin-top:0"><?= e(L('sys.orphans_heading')) ?></h3>
+    <?php if (!empty($orphans['errors'])): ?>
+        <div class="error-box"><?= e(L('sys.orphans_errors')) ?>: <?= e(implode('; ', $orphans['errors'])) ?></div>
+    <?php else: ?>
+        <p style="margin:0 0 10px">
+            <?= e(L('sys.orphans_count', number_format(count($orphans['files']), 0, ',', '.'), monitoring_format_bytes((int)$orphans['bytes']))) ?>
+            <span class="stat-pill <?= count($orphans['files']) === 0 ? 'stat-ok' : 'stat-warn' ?>"><?= e(L('sys.orphans_note')) ?></span>
+        </p>
+        <?php if (!$orphans['files']): ?>
+            <p style="margin:0;color:var(--text-dim);font-size:13px"><?= e(L('sys.orphans_none')) ?></p>
+        <?php else: ?>
+            <div class="table-wrap">
+                <table class="data">
+                    <thead><tr><th><?= e(L('sys.col_file')) ?></th><th><?= e(L('sys.col_size')) ?></th></tr></thead>
+                    <tbody>
+                    <?php foreach (array_slice($orphans['files'], 0, 50) as $f): ?>
+                        <tr>
+                            <td class="mono"><?= e((string)$f['name']) ?></td>
+                            <td><?= e(monitoring_format_bytes((int)$f['size'])) ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+            <?php if (count($orphans['files']) > 50): ?>
+                <p style="margin:8px 0 0;font-size:12px;color:var(--text-dim)">… <?= count($orphans['files']) - 50 ?></p>
+            <?php endif; ?>
+        <?php endif; ?>
+    <?php endif; ?>
+</div>
+
+<div class="card">
+    <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px">
+        <h3 style="margin:0"><?= e(L('sys.log_heading')) ?> <span style="font-weight:normal;color:var(--text-dim)">(<?= e(L('sys.log_total', number_format((int)$logInfo['total'], 0, ',', '.'))) ?>)</span></h3>
+        <?php if ($logInfo['total'] > 0): ?>
+            <form method="post" action="admin.php?section=system" style="margin:0"
+                  onsubmit="return confirm('<?= e(L('sys.log_confirm_clear')) ?>');">
+                <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
+                <input type="hidden" name="action" value="clear_errors">
+                <button type="submit" class="btn btn-sm btn-danger"><?= e(L('sys.log_clear')) ?></button>
+            </form>
+        <?php endif; ?>
+    </div>
+    <?php if (!$logInfo['rows']): ?>
+        <p style="margin:0;color:var(--text-dim);font-size:13px"><?= e(L('sys.log_empty')) ?></p>
+    <?php else: ?>
+        <div class="table-wrap">
+            <table class="data">
+                <thead><tr>
+                    <th><?= e(L('sys.log_col_time')) ?></th>
+                    <th><?= e(L('sys.log_col_level')) ?></th>
+                    <th><?= e(L('sys.log_col_source')) ?></th>
+                    <th><?= e(L('sys.log_col_message')) ?></th>
+                </tr></thead>
+                <tbody>
+                <?php foreach ($logInfo['rows'] as $er): ?>
+                    <tr>
+                        <td style="white-space:nowrap"><?= e($fmtTime((string)$er['created_at'])) ?></td>
+                        <td><span class="stat-pill <?= in_array((string)$er['level'], ['critical', 'error'], true) ? 'stat-bad' : 'stat-warn' ?>"><?= e((string)$er['level']) ?></span></td>
+                        <td><?= e((string)$er['source']) ?></td>
+                        <td>
+                            <?= e((string)$er['message']) ?>
+                            <?php
+                            $meta = [];
+                            if ((string)$er['file'] !== '') {
+                                $meta[] = (string)$er['file'] . ((int)$er['line'] > 0 ? ':' . (int)$er['line'] : '');
+                            }
+                            if ((string)$er['request_uri'] !== '') {
+                                $meta[] = (string)$er['request_uri'];
+                            }
+                            if ($er['user_id'] !== null) {
+                                $meta[] = L('sys.log_user', (string)$er['user_id']);
+                            }
+                            if ((string)$er['ip'] !== '') {
+                                $meta[] = (string)$er['ip'];
+                            }
+                            ?>
+                            <?php if ($meta): ?>
+                                <br><small style="color:var(--text-dim)"><?= e(implode(' · ', $meta)) ?></small>
+                            <?php endif; ?>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
+</div>

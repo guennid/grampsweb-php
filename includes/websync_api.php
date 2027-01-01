@@ -598,6 +598,9 @@ function ws_media_upload(PDO $pdo, string $handle): void
         }
     }
     if (file_put_contents($path, $bytes) === false) {
+        if (function_exists('app_log')) {
+            app_log('error', 'media', 'WebSync-Medienupload konnte Datei nicht schreiben: ' . $name, ['media_id' => (int)$m['id']]);
+        }
         ws_out(500, ['error' => 'Datei konnte nicht geschrieben werden']);
         return;
     }
@@ -888,6 +891,12 @@ function ws_apply_transactions(PDO $pdo, array $items, array $user): array
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
         }
+        if (function_exists('app_log')) {
+            app_log('error', 'websync', 'Sync fehlgeschlagen: ' . $t->getMessage(), [
+                'items' => count($items),
+                'deletes' => array_sum(array_map('count', $deletes)),
+            ], $t);
+        }
         return ['error' => 'Sync fehlgeschlagen: ' . $t->getMessage()];
     } finally {
         $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
@@ -906,6 +915,12 @@ function ws_apply_transactions(PDO $pdo, array $items, array $user): array
 
     $applied = array_sum(array_map('count', $buckets)) + array_sum(array_map('count', $deletes));
     $importErrors = $log['errors'] ?? [];
+    if (!empty($importErrors) && function_exists('app_log')) {
+        app_log('warning', 'websync', 'Importfehler beim Sync: ' . implode(' | ', array_slice($importErrors, 0, 5)), [
+            'count' => count($importErrors),
+            'applied' => $applied,
+        ]);
+    }
 
     // Abgeleitete Spalten (birth_*/death_*/marriage_*) NUR fuer die Objekte
     // des Batches nachfuehren (evt_recalc_all wäre O(gesamte DB)). Erst nach

@@ -31,6 +31,12 @@ import_worker_log("job $jobId: Worker-Prozess gestartet (binary=" . PHP_BINARY .
 try {
     $pdo = db();
     import_jobs_ensure_schema($pdo);
+    try {
+        setting_set('import_worker_last_run', date('Y-m-d H:i:s'));
+        setting_set('import_worker_last_mode', 'worker');
+    } catch (Throwable $e) {
+        // Statusvermerk ist optional
+    }
 } catch (Throwable $t) {
     import_worker_log("job $jobId: DB-Verbindung fehlgeschlagen: " . $t->getMessage());
     fwrite(STDERR, "DB error: " . $t->getMessage() . "\n");
@@ -60,6 +66,10 @@ register_shutdown_function(static function () use ($pdo, $jobId): void {
                     $jobId,
                 ]);
             import_worker_log("job $jobId: Fatal Error, Job als failed markiert");
+            if (function_exists('app_log')) {
+                app_log('critical', 'import', 'Fataler Fehler in Import-Job ' . $jobId . ': ' . (string)($err['message'] ?? '?'),
+                    ['job_id' => $jobId], null, (string)($err['file'] ?? ''), (int)($err['line'] ?? 0));
+            }
         } catch (Throwable $e) {
             // nichts mehr tun
         }

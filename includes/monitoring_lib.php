@@ -1,0 +1,396 @@
+<?php
+/**
+ * Monitoring: zentrales Fehlerlog, PHP-/Datenbank-Status, Import-Worker,
+ * Medien-Waisen (Dry-Run) und Health-Checks.
+ */
+
+/** Legt die Tabelle app_errors bei Bedarf an. */
+function app_errors_ensure_schema(?PDO $pdo = null): void
+{
+    static $done = [];
+    $pdo = $pdo ?: db();
+    $key = spl_object_id($pdo);
+    if (!empty($done[$key])) {
+        return;
+    }
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS `app_errors` (
+            `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+            `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+            `level` varchar(20) NOT NULL DEFAULT \'error\',
+            `source` varchar(100) NOT NULL DEFAULT \'\',
+            `message` text NOT NULL,
+            `context` text,
+            `request_uri` varchar(500) NOT NULL DEFAULT \'\',
+            `user_id` int(10) unsigned DEFAULT NULL,
+            `ip` varchar(45) NOT NULL DEFAULT \'\',
+            `file` varchar(255) NOT NULL DEFAULT \'\',
+            `line` int(10) unsigned DEFAULT NULL,
+            PRIMARY KEY (`id`),
+            KEY `idx_app_errors_time` (`created_at`),
+            KEY `idx_app_errors_level` (`level`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci'
+    );
+    $done[$key] = true;
+}
+
+/**
+ * Zentralen Fehlereintrag schreiben. Faellt bei DB-Problemen auf das
+ * native PHP-Errorlog zurueck und wirft niemals selbst eine Exception.
+ */
+function app_log(
+    string $level,
+    string $source,
+    string $message,
+    array $context = [],
+    ?Throwable $e = null,
+    ?string $file = null,
+    ?int $line = null
+): void {
+    if (!empty($GLOBALS['app_logging_in_progress'])) {
+        return;
+    }
+    $GLOBALS['app_logging_in_progress'] = true;
+    try {
+        $level = strtolower(trim($level));
+        if (!in_array($level, ['debug', 'info', 'warning', 'error', 'critical'], true)) {
+            $level = 'error';
+        }
+        $source = mb_substr(trim($source) !== '' ? trim($source) : 'app', 0, 100);
+        if ($e !== null) {
+            if ($file === null || $file === '') {
+                $file = $e->getFile();
+                $line = $e->getLine();
+            }
+            $ctx = $context;
+            $ctx['exception'] = get_class($e);
+            $ctx['exception_file'] = $e->getFile();
+            $ctx['exception_line'] = $e->getLine();
+            $context = $ctx;
+            if ($message === '') {
+                $message = get_class($e) . ': ' . $e->getMessage();
+            }
+        }
+        $message = trim($message) !== '' ? trim($message) : '(leere Fehlermeldung)';
+        if (mb_strlen($message) > 10000) {
+            $message = mb_substr($message, 0, 10000) . '…';
+        }
+        $ctxJson = null;
+        if ($context) {
+            $encoded = json_encode($context, JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR);
+            $ctxJson = $encoded === false ? null : $encoded;
+        }
+        $uri = (string)($_SERVER['REQUEST_URI'] ?? '');
+        if (mb_strlen($uri) > 500) {
+            $uri = mb_substr($uri, 0, 500);
+        }
+        $uid = null;
+        if (isset($_SESSION['user_id']) && (int)$_SESSION['user_id'] > 0) {
+            $uid = (int)$_SESSION['user_id'];
+        }
+        $ip = (string)($_SERVER['REMOTE_ADDR'] ?? '');
+        $file = $file !== null ? mb_substr((string)$file, 0, 255) : '';
+        $lineNo = $line !== null && $line > 0 ? (int)$line : null;
+        try {
+            $pdo = db();
+            $st = $pdo->prepare(
+                'INSERT INTO app_errors
+                    (created_at, level, source, message, context, request_uri, user_id, ip, file, line)
+                 VALUES (NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            );
+            $st->execute([$level, $source, $message, $ctxJson, $uri, $uid, $ip, $file, $lineNo]);
+        } catch (Throwable $dbErr) {
+            // Fallback ins native PHP-Errorlog (nicht in den Webroot)
+            @error_log('[grampsweb] ' . $level . ' [' . $source . '] ' . $message
+                . ($file !== '' ? ' @ ' . $file . ':' . (int)$lineNo : ''));
+        }
+    } catch (Throwable $ignored) {
+        // Logging darf niemals den Request abbrechen
+    } finally {
+        $GLOBALS['app_logging_in_progress'] = false;
+    }
+}
+
+/** PHP-Fehlerhandler: protokolliert Warnungen/Fehler zusaetzlich zentral. */
+function app_error_handler(int $errno, string $errstr, string $errfile = '', int $errline = 0): bool
+{
+    if (!(error_reporting() & $errno)) {
+        return false; // unterdrueckte Fehler nicht protokollieren
+    }
+    static $seen = [];
+    $map = [
+        E_WARNING => 'warning',
+        E_USER_WARNING => 'warning',
+        E_USER_ERROR => 'error',
+        E_RECOVERABLE_ERROR => 'error',
+    ];
+    if (isset($map[$errno])) {
+        $key = $errno . '|' . $errfile . '|' . $errline . '|' . $errstr;
+        if (!isset($seen[$key])) {
+            $seen[$key] = true;
+            app_log($map[$errno], 'php', $errstr, ['errno' => $errno], null, $errfile, $errline);
+        }
+    }
+    return false; // normales PHP-Verhalten beibehalten
+}
+
+/** Unbehandelte Exceptions protokollieren und eine neutrale Antwort senden. */
+function app_exception_handler(Throwable $e): void
+{
+    $GLOBALS['app_exception_handled'] = true;
+    app_log('critical', 'php', get_class($e) . ': ' . $e->getMessage(), [], $e);
+    if (PHP_SAPI === 'cli' || PHP_SAPI === 'phpdbg') {
+        fwrite(STDERR, 'Uncaught ' . get_class($e) . ': ' . $e->getMessage() . "\n");
+        exit(1);
+    }
+    if (!headers_sent()) {
+        http_response_code(500);
+    }
+    $uri = (string)($_SERVER['REQUEST_URI'] ?? '');
+    $isApi = strpos($uri, '/api/') !== false
+        || strpos((string)($_SERVER['SCRIPT_NAME'] ?? ''), '/api/') !== false;
+    if ($isApi) {
+        if (!headers_sent()) {
+            header('Content-Type: application/json; charset=utf-8');
+        }
+        echo json_encode(['error' => 'Interner Serverfehler']);
+        return;
+    }
+    if (!headers_sent()) {
+        header('Content-Type: text/html; charset=utf-8');
+    }
+    echo '<!DOCTYPE html><html lang="' . e(current_lang()) . '"><head><meta charset="utf-8">'
+       . '<meta name="viewport" content="width=device-width, initial-scale=1">'
+       . '<title>' . e(L('error.title')) . '</title>'
+       . '<link rel="stylesheet" href="assets/css/style.css"></head>'
+       . '<body class="login-body"><div class="login-card" style="text-align:center">'
+       . '<h1>' . e(L('error.title')) . '</h1>'
+       . '<p>' . e(L('error.body')) . '</p>'
+       . '<p><a class="btn" href="index.php">' . e(L('error.back_home')) . '</a></p>'
+       . '</div></body></html>';
+}
+
+/** Shutdown-Handler fuer fatale Fehler (E_ERROR, Parse-Fehler usw.). */
+function app_shutdown_handler(): void
+{
+    if (!empty($GLOBALS['app_exception_handled'])) {
+        return;
+    }
+    $err = error_get_last();
+    if (!$err) {
+        return;
+    }
+    $fatal = [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR];
+    if (!in_array((int)($err['type'] ?? 0), $fatal, true)) {
+        return;
+    }
+    app_log(
+        'critical',
+        'php',
+        'Fatal: ' . (string)($err['message'] ?? '?'),
+        ['type' => (int)($err['type'] ?? 0)],
+        null,
+        (string)($err['file'] ?? ''),
+        (int)($err['line'] ?? 0)
+    );
+}
+
+/** Handler einmalig registrieren (nur fuer Web-Requests, nicht CLI/Tests). */
+function app_register_error_handlers(): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+    if (PHP_SAPI === 'cli' || PHP_SAPI === 'phpdbg') {
+        return;
+    }
+    set_error_handler('app_error_handler');
+    set_exception_handler('app_exception_handler');
+    register_shutdown_function('app_shutdown_handler');
+}
+
+/* ---------------------------------------------------------------- Status */
+
+function monitoring_format_bytes(int $bytes): string
+{
+    if ($bytes < 1024) {
+        return $bytes . ' B';
+    }
+    if ($bytes < 1048576) {
+        return number_format($bytes / 1024, 1, ',', '.') . ' KB';
+    }
+    if ($bytes < 1073741824) {
+        return number_format($bytes / 1048576, 2, ',', '.') . ' MB';
+    }
+    return number_format($bytes / 1073741824, 2, ',', '.') . ' GB';
+}
+
+/** PHP-/Server-Informationen und Extensions. */
+function monitoring_php_info(): array
+{
+    $required = ['pdo_mysql', 'mbstring', 'xmlreader', 'zlib', 'json'];
+    $optional = ['zip', 'fileinfo', 'openssl', 'curl', 'gd', 'imagick'];
+    $loaded = array_map('strtolower', get_loaded_extensions());
+    $ext = [];
+    foreach (array_merge($required, $optional) as $name) {
+        if (!isset($ext[$name])) {
+            $ext[$name] = [
+                'name' => $name,
+                'loaded' => in_array(strtolower($name), $loaded, true),
+                'required' => in_array($name, $required, true),
+            ];
+        }
+    }
+    return [
+        'version' => PHP_VERSION,
+        'sapi' => PHP_SAPI,
+        'memory_limit' => (string)ini_get('memory_limit'),
+        'max_execution_time' => (string)ini_get('max_execution_time'),
+        'upload_max_filesize' => (string)ini_get('upload_max_filesize'),
+        'post_max_size' => (string)ini_get('post_max_size'),
+        'extensions' => array_values($ext),
+    ];
+}
+
+/** Datenbankgroesse und groesste Tabellen. */
+function monitoring_db_size(PDO $pdo): array
+{
+    $out = ['name' => '', 'total' => 0, 'data' => 0, 'index' => 0, 'tables' => 0, 'top' => [], 'counts' => []];
+    try {
+        $out['name'] = (string)$pdo->query('SELECT DATABASE()')->fetchColumn();
+        $row = $pdo->query(
+            'SELECT COUNT(*) AS tables,
+                    COALESCE(SUM(data_length), 0) AS data_bytes,
+                    COALESCE(SUM(index_length), 0) AS index_bytes,
+                    COALESCE(SUM(data_length + index_length), 0) AS total_bytes
+               FROM information_schema.TABLES
+              WHERE TABLE_SCHEMA = DATABASE()'
+        )->fetch(PDO::FETCH_ASSOC);
+        if ($row) {
+            $out['tables'] = (int)$row['tables'];
+            $out['data'] = (int)$row['data_bytes'];
+            $out['index'] = (int)$row['index_bytes'];
+            $out['total'] = (int)$row['total_bytes'];
+        }
+        $st = $pdo->query(
+            'SELECT TABLE_NAME, TABLE_ROWS, data_length, index_length,
+                    (data_length + index_length) AS total_bytes
+               FROM information_schema.TABLES
+              WHERE TABLE_SCHEMA = DATABASE()
+              ORDER BY total_bytes DESC
+              LIMIT 10'
+        );
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $out['top'][] = [
+                'name' => (string)$r['TABLE_NAME'],
+                'rows' => (int)$r['TABLE_ROWS'],
+                'data' => (int)$r['data_length'],
+                'index' => (int)$r['index_length'],
+                'total' => (int)$r['total_bytes'],
+            ];
+        }
+        foreach (['people', 'families', 'events', 'places', 'sources', 'citations', 'media', 'users'] as $t) {
+            try {
+                $out['counts'][$t] = (int)$pdo->query('SELECT COUNT(*) FROM `' . $t . '`')->fetchColumn();
+            } catch (Throwable $e) {
+                $out['counts'][$t] = null;
+            }
+        }
+    } catch (Throwable $e) {
+        $out['error'] = $e->getMessage();
+    }
+    return $out;
+}
+
+/** Import-Jobs, Worker-/Cron-Letztlauf und haengende Jobs. */
+function monitoring_jobs_status(PDO $pdo): array
+{
+    $out = [
+        'counts' => ['queued' => 0, 'running' => 0, 'done' => 0, 'failed' => 0],
+        'recent' => [],
+        'last_run' => setting_get('import_worker_last_run', ''),
+        'last_mode' => setting_get('import_worker_last_mode', ''),
+        'stale' => 0,
+        'error' => '',
+    ];
+    try {
+        $st = $pdo->query('SELECT status, COUNT(*) AS c FROM import_jobs GROUP BY status');
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $k = (string)$r['status'];
+            if (isset($out['counts'][$k])) {
+                $out['counts'][$k] = (int)$r['c'];
+            }
+        }
+        $out['stale'] = (int)$pdo->query(
+            "SELECT COUNT(*) FROM import_jobs
+              WHERE status = 'running' AND heartbeat_at IS NOT NULL
+                AND heartbeat_at < DATE_SUB(NOW(), INTERVAL 90 SECOND)"
+        )->fetchColumn();
+        $st = $pdo->query(
+            'SELECT id, filename, status, phase, processed, current_el, error, created_at, started_at, finished_at, heartbeat_at
+               FROM import_jobs ORDER BY id DESC LIMIT 10'
+        );
+        $out['recent'] = $st->fetchAll(PDO::FETCH_ASSOC);
+    } catch (Throwable $e) {
+        $out['error'] = $e->getMessage();
+    }
+    return $out;
+}
+
+/** Medien-Waisen ermitteln (reiner Dry-Run, keine Veraenderung). */
+function monitoring_media_orphans(PDO $pdo): array
+{
+    try {
+        $res = media_cleanup_orphans($pdo, null, ['dry_run' => true]);
+        $res['ok'] = empty($res['errors']);
+        return $res;
+    } catch (Throwable $e) {
+        return ['deleted' => 0, 'moved' => 0, 'bytes' => 0, 'files' => [], 'kept' => 0,
+                'errors' => [$e->getMessage()], 'backup_dir' => null, 'dry_run' => true, 'ok' => false];
+    }
+}
+
+/** Letzte Fehlerlog-Eintraege inkl. Gesamtzahl. */
+function monitoring_error_log(PDO $pdo, int $limit = 50): array
+{
+    app_errors_ensure_schema($pdo);
+    $limit = max(1, min(500, $limit));
+    $total = (int)$pdo->query('SELECT COUNT(*) FROM app_errors')->fetchColumn();
+    $rows = $pdo->query('SELECT * FROM app_errors ORDER BY id DESC LIMIT ' . $limit)->fetchAll(PDO::FETCH_ASSOC);
+    return ['total' => $total, 'rows' => $rows];
+}
+
+/** Health-Check (ohne sensible Details). */
+function monitoring_health_checks(?PDO $pdo = null, ?string $mediaDir = null): array
+{
+    $checks = ['database' => false, 'schema' => false, 'media_dir' => false];
+    try {
+        $pdo = $pdo ?: db();
+        $pdo->query('SELECT 1');
+        $checks['database'] = true;
+        $tables = ['people', 'families', 'users', 'media', 'settings'];
+        $placeholders = implode(',', array_fill(0, count($tables), '?'));
+        $st = $pdo->prepare(
+            'SELECT COUNT(DISTINCT TABLE_NAME) FROM information_schema.TABLES
+              WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (' . $placeholders . ')'
+        );
+        $st->execute($tables);
+        $checks['schema'] = ((int)$st->fetchColumn()) === count($tables);
+    } catch (Throwable $e) {
+        $checks['database'] = false;
+        $checks['schema'] = false;
+    }
+    $dir = ($mediaDir !== null && $mediaDir !== '') ? $mediaDir : (function_exists('media_dir') ? media_dir() : '');
+    $checks['media_dir'] = $dir !== '' && is_dir($dir) && is_readable($dir);
+    $ok = $checks['database'] && $checks['schema'] && $checks['media_dir'];
+    return [
+        'status' => $ok ? 'ok' : 'error',
+        'time' => date('c'),
+        'checks' => $checks,
+    ];
+}
+
+// Handler fuer Web-Requests automatisch registrieren
+app_register_error_handlers();

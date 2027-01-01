@@ -728,6 +728,26 @@ CREATE TABLE IF NOT EXISTS `trash` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- ------------------------------------------------------------
+-- app_errors (zentrales Fehlerlog)
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `app_errors` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `level` varchar(20) NOT NULL DEFAULT 'error',
+  `source` varchar(100) NOT NULL DEFAULT '',
+  `message` text NOT NULL,
+  `context` text,
+  `request_uri` varchar(500) NOT NULL DEFAULT '',
+  `user_id` int(10) unsigned DEFAULT NULL,
+  `ip` varchar(45) NOT NULL DEFAULT '',
+  `file` varchar(255) NOT NULL DEFAULT '',
+  `line` int(10) unsigned DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_app_errors_time` (`created_at`),
+  KEY `idx_app_errors_level` (`level`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- ------------------------------------------------------------
 -- merge_log (Merge-Protokoll fuer vollstaendiges Rueckgaengigmachen)
 -- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `merge_log` (

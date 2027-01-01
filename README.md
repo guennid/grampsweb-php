@@ -30,6 +30,7 @@ Webspace oder mit XAMPP/LAMP läuft.
 | **Export:** Gramps XML, GEDCOM 7.0, CSV je Objekttyp, Medien-ZIP | ✅ `exportxml.php`, `export.php`, `exportcsv.php`, `exportmedia.php` |
 | **Gramps-WebSync-API** (Desktop-Plugin „Gramps Web Sync“, kompatibel zu Gramps 6.0) | ✅ (siehe unten) |
 | Administration: Benutzerverwaltung, Standardsprache, Upload-/Importgrenzen, Registrierung, Passwortregeln | ✅ `admin.php` |
+| **Monitoring & Systemstatus:** zentrales Fehlerlog, PHP/Extensions, DB-Größe, Import-Worker/Cron-Status, Medien-Waisen-Dry-Run, Health-Endpunkt | ✅ `admin.php?section=system`, `health.php`, `includes/monitoring_lib.php` |
 | Sprachen Deutsch / Englisch (umschaltbar, Standardsprache im Admin-Bereich) | ✅ `lang/de.php`, `lang/en.php` |
 | **Modernes UI & Barrierefreiheit:** helles Designsystem mit Systemschriften, Sticky-Topbar, mobile Off-Canvas-Navigation, Skip-Link, Fokus-Indikatoren, Dialog-Fokusfallen, Touch-Ziele und `prefers-reduced-motion` | ✅ `assets/css/style.css`, `assets/js/ui.js`, `includes/header.php` |
 | Landkarte, DNA-Ansicht | ⏳ nicht umgesetzt |
@@ -56,7 +57,7 @@ Webspace oder mit XAMPP/LAMP läuft.
    (Demo-Personen mit Jahrestagen relativ zu heute). Der Installer lädt diese
    Datei absichtlich **nicht** – eine frische Installation ist leer.
 
-**Schema:** Der Installer spielt `sql/schema.sql` (44 Tabellen) ein und
+**Schema:** Der Installer spielt `sql/schema.sql` (45 Tabellen) ein und
 ergänzt danach über `GrampsImporter::ensureSchema()` alle Laufzeit-Tabellen und
 -spalten. Eine frische Installation entspricht damit dem vollständigen
 Datenbankschema (Tabellen, Spalten und Indizes). `sql/.htaccess` und
@@ -221,7 +222,8 @@ grampsweb-php/
 ├── import.php / import_status.php / import_tick.php
 ├── import_worker.php / import_worker_cron.php
 ├── exportxml.php / export.php / exportcsv.php / exportmedia.php
-├── admin.php               # Administration (Einstellungen, Benutzer)
+├── admin.php               # Administration (Einstellungen, Benutzer, Systemstatus)
+├── health.php              # Health-Endpunkt (JSON, 200/503, ohne Login)
 ├── users.php               # Alte Adresse → admin.php
 ├── reports.php             # Berichte (Druck/PDF)
 ├── tasks.php / bookmarks.php
@@ -232,6 +234,7 @@ grampsweb-php/
 │   └── index.php           # WebSync-API-Router (siehe unten)
 ├── includes/
 │   ├── functions.php       # DB, Session, Auth, Helfer, Medien-Helfer
+│   ├── monitoring_lib.php  # Fehlerlog, Error-Handler, Systemstatus-Helfer, Health
 │   ├── detail_helpers.php  # Gemeinsame Helfer für die Detailseiten
 │   ├── crud_config.php     # Feld-Konfiguration für die Objekt-Bearbeitung
 │   ├── crud_form.php       # Gemeinsame Bearbeitungs-/Speicherlogik
@@ -249,15 +252,16 @@ grampsweb-php/
 │   ├── websync_api.php     # WebSync-API: Auth, Export, Medien, Transaktionen
 │   ├── header.php / footer.php
 │   ├── users_page.php      # Benutzerverwaltung
+│   ├── system_status.php   # Admin-Seite Systemstatus/Monitoring
 │   ├── fpdf.php            # PDF-Bibliothek für Berichte
 │   └── .htaccess           # Sperrt direkten Web-Zugriff auf Includes
-├── lang/de.php / lang/en.php  # Sprachdateien (946 Schlüssel je Sprache)
+├── lang/de.php / lang/en.php  # Sprachdateien (1007 Schlüssel je Sprache)
 ├── assets/css/style.css    # Designsystem (Tokens, moderne Optik, Mobile, A11y)
 ├── assets/js/ui.js         # Mobile-Navigation + Dialog-Fokusfallen
 ├── assets/media/           # Hochgeladene/entpackte Medien (+ .gitkeep, .htaccess)
 ├── test/                   # Tests/Testdaten (nur im Repo; test/.htaccess sperrt Webzugriff)
 └── sql/
-    ├── schema.sql          # Vollständiges Datenbankschema (44 Tabellen)
+    ├── schema.sql          # Vollständiges Datenbankschema (45 Tabellen)
     ├── sample_data.sql     # Optionale Beispieldaten (nicht vom Installer geladen)
     └── .htaccess           # Sperrt direkten Web-Zugriff auf SQL-Dateien
 ```
@@ -367,6 +371,24 @@ In den Listen (`list.php`) stehen Redakteuren und Admins Auswahl-Checkboxen
 - **Privat setzen / entfernen** (Familien, Ereignisse, Zitate).
 - **Zusammenführen:** bei genau zwei ausgewählten Personen/Familien/Orten wird
   direkt der Merge-Assistent geöffnet.
+
+## Monitoring und Systemstatus
+
+- **Zentrales Fehlerlog** (`app_errors`): PHP-Warnungen/-Fehler, unbehandelte
+  Exceptions, fatale Fehler sowie fehlgeschlagene Import- und
+  WebSync-Transaktionen werden mit Zeit, Quelle, Meldung, Request, Benutzer,
+  IP und Datei/Zeile gespeichert. Unbehandelte Exceptions liefern eine
+  neutrale Fehlerseite (bzw. JSON bei API-Aufrufen).
+- **Admin → Systemstatus** (`admin.php?section=system`): PHP-Version und
+  geladene/fehlende Erweiterungen, Datenbankgröße inkl. größter Tabellen und
+  Bestandszahlen, Import-Worker-/Cron-Status (letzter Lauf, wartende/laufende/
+  fehlgeschlagene Jobs, Heartbeat-Warnung), Medien-Waisen-**Dry-Run** (zeigt
+  nur an, löscht nichts) und das Fehlerlog mit „Fehlerlog leeren“.
+- **Cron-/Worker-Vermerk:** `import_worker_cron.php` und `import_worker.php`
+  schreiben `import_worker_last_run` / `import_worker_last_mode` in `settings`.
+- **Health-Endpunkt:** `GET health.php` liefert ohne Login JSON
+  (`status: ok|error`, `checks.database`, `checks.schema`, `checks.media_dir`)
+  mit HTTP **200** bzw. **503** und `Cache-Control: no-store`.
 
 ## Gramps-WebSync-API
 

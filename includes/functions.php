@@ -1388,3 +1388,5 @@ function send_security_headers(): void
 }
 
 send_security_headers();
+
+require_once __DIR__ . '/monitoring_lib.php';

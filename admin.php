@@ -3,6 +3,7 @@
  * Administration (nur fuer Administratoren):
  *  - section=einstellungen (Standard): Standardsprache, Upload- und Import-Groessen
  *  - section=benutzer: Benutzerverwaltung
+ *  - section=system: Systemstatus, Monitoring und Fehlerlog
  */
 require_once __DIR__ . '/includes/functions.php';
 require_login();
@@ -21,7 +22,7 @@ if ((current_user()['role'] ?? '') !== 'admin') {
 
 $section = (string)($_GET['section'] ?? 'einstellungen');
 if ($section === 'sprache') { $section = 'einstellungen'; } // Alt-Link abfangen
-if (!in_array($section, ['einstellungen', 'benutzer'], true)) {
+if (!in_array($section, ['einstellungen', 'benutzer', 'system'], true)) {
     $section = 'einstellungen';
 }
 
@@ -78,6 +79,17 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             setting_set('pw_require_special', isset($_POST['pw_require_special']) ? '1' : '0');
             setting_set('pw_forbid_username', isset($_POST['pw_forbid_username']) ? '1' : '0');
             $flash = L('admin.settings_saved');
+        }
+    }
+
+    // -------- Systemstatus / Fehlerlog --------
+    if ($section === 'system' && $action === 'clear_errors') {
+        try {
+            app_errors_ensure_schema(db());
+            db()->exec('DELETE FROM app_errors');
+            $flash = L('sys.log_cleared');
+        } catch (Throwable $t) {
+            $flashError = L('sys.log_clear_error', $t->getMessage());
         }
     }
 
@@ -203,6 +215,8 @@ include __DIR__ . '/includes/header.php';
        href="admin.php?section=einstellungen"><?= e(L('admin.tab_settings')) ?></a>
     <a class="btn <?= $section === 'benutzer' ? '' : 'btn-outline' ?>"
        href="admin.php?section=benutzer"><?= e(L('admin.tab_users')) ?></a>
+    <a class="btn <?= $section === 'system' ? '' : 'btn-outline' ?>"
+       href="admin.php?section=system"><?= e(L('admin.tab_system')) ?></a>
 </div>
 
 <?php if ($flash !== ''): ?>
@@ -311,8 +325,10 @@ include __DIR__ . '/includes/header.php';
         </form>
     </div>
 
-<?php else: ?>
+<?php elseif ($section === 'benutzer'): ?>
     <?php include __DIR__ . '/includes/users_page.php'; ?>
+<?php else: ?>
+    <?php include __DIR__ . '/includes/system_status.php'; ?>
 <?php endif; ?>
 
 <?php include __DIR__ . '/includes/footer.php'; ?>

@@ -1536,6 +1536,22 @@ class GrampsImporter
                 KEY idx_trash_type (object_type),
                 KEY idx_trash_deleted (deleted_at)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4',
+            'CREATE TABLE IF NOT EXISTS app_errors (
+                id          INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                level       VARCHAR(20) NOT NULL DEFAULT \'error\',
+                source      VARCHAR(100) NOT NULL DEFAULT \'\',
+                message     TEXT NOT NULL,
+                context     TEXT NULL,
+                request_uri VARCHAR(500) NOT NULL DEFAULT \'\',
+                user_id     INT UNSIGNED NULL,
+                ip          VARCHAR(45) NOT NULL DEFAULT \'\',
+                file        VARCHAR(255) NOT NULL DEFAULT \'\',
+                line        INT UNSIGNED NULL,
+                PRIMARY KEY (id),
+                KEY idx_app_errors_time (created_at),
+                KEY idx_app_errors_level (level)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4',
             'CREATE TABLE IF NOT EXISTS merge_log (
                 id                INT UNSIGNED NOT NULL AUTO_INCREMENT,
                 user_id           INT UNSIGNED NOT NULL DEFAULT 0,

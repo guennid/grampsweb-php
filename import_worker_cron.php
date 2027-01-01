@@ -22,6 +22,12 @@ require_once __DIR__ . '/includes/import_job_run.php';
 
 $pdo = db();
 import_jobs_ensure_schema($pdo);
+try {
+    setting_set('import_worker_last_run', date('Y-m-d H:i:s'));
+    setting_set('import_worker_last_mode', 'cron');
+} catch (Throwable $e) {
+    // Statusvermerk ist optional
+}
 
 $st  = $pdo->query("SELECT * FROM import_jobs WHERE status = 'queued' ORDER BY id LIMIT 1");
 $job = $st->fetch();

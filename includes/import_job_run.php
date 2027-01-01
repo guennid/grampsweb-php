@@ -88,6 +88,12 @@ function import_job_run(array $job, ?callable $progress = null): void
         $pdo->prepare("UPDATE import_jobs SET status = 'failed', error = ?, finished_at = NOW(), heartbeat_at = NOW() WHERE id = ?")
             ->execute([$t->getMessage(), $jobId]);
         import_worker_log("job $jobId: FEHLER: " . $t->getMessage());
+        if (function_exists('app_log')) {
+            app_log('error', 'import', 'Import-Job ' . $jobId . ' fehlgeschlagen: ' . $t->getMessage(), [
+                'job_id' => $jobId,
+                'filename' => (string)($job['filename'] ?? ''),
+            ], $t);
+        }
     }
 }
 
@@ -220,5 +226,11 @@ function import_job_slice(array $job, int $budgetSec = 12): void
         $pdo->prepare("UPDATE import_jobs SET status = 'failed', error = ?, finished_at = NOW(), heartbeat_at = NOW() WHERE id = ?")
             ->execute([$t->getMessage(), $jobId]);
         import_worker_log("job $jobId: FEHLER: " . $t->getMessage());
+        if (function_exists('app_log')) {
+            app_log('error', 'import', 'Import-Job ' . $jobId . ' fehlgeschlagen (Slice): ' . $t->getMessage(), [
+                'job_id' => $jobId,
+                'filename' => (string)($job['filename'] ?? ''),
+            ], $t);
+        }
     }
 }
