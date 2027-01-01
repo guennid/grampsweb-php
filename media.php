@@ -41,6 +41,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['media_action'] ?? '') === 
     }
 }
 
+// DSGVO: Medien zu lebenden Personen fuer Gaeste sperren.
+if (!privacy_media_allowed(db(), (int)$media['id'], $media['person_id'] !== null ? (int)$media['person_id'] : null)) {
+    dt_privacy_masked('list.php?type=media', L('media.back_to_list'));
+}
+
 $filePath = __DIR__ . '/assets/media/' . (string)$media['file_name'];
 $hasFile  = $media['file_name'] && is_file($filePath);
 $isImage  = $hasFile && media_is_image($media['mime_type'] ?? null, $media['file_name'] ?? null);

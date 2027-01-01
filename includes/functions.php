@@ -174,10 +174,14 @@ function is_logged_in(): bool
     return !empty($_SESSION['user_id']);
 }
 
-/** Zugriff nur fuer angemeldete Benutzer */
+/** Zugriff nur fuer angemeldete Benutzer (oder gueltigen öffentlichen Lesezugriff) */
 function require_login(): void
 {
+    start_session();
     if (!is_logged_in()) {
+        if (share_link_current() !== null && share_script_allowed()) {
+            return;
+        }
         header('Location: login.php');
         exit;
     }
@@ -200,15 +204,361 @@ function current_user(): ?array
     if (empty($_SESSION['user_id'])) {
         return null;
     }
-    static $user = false;
-    if ($user === false) {
+    static $users = [];
+    $sid = (int)$_SESSION['user_id'];
+    if (!array_key_exists($sid, $users)) {
         users_ensure_security_schema();
         // SELECT *: funktioniert auch, solange die Sicherheits-Spalten noch nicht angelegt sind.
         $stmt = db()->prepare('SELECT * FROM users WHERE id = ?');
-        $stmt->execute([$_SESSION['user_id']]);
-        $user = $stmt->fetch() ?: null;
+        $stmt->execute([$sid]);
+        $users[$sid] = $stmt->fetch() ?: null;
     }
-    return $user;
+    return $users[$sid];
+}
+
+/* ---------------------------------------------------- Oeffentliche Lese-Links */
+
+/** Tabelle fuer oeffentliche Lese-Links (mit Ablaufdatum) bei Bedarf anlegen. */
+function share_ensure_schema(?PDO $pdo = null): void
+{
+    static $done = [];
+    $pdo = $pdo ?: db();
+    $key = spl_object_id($pdo);
+    if (!empty($done[$key])) {
+        return;
+    }
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS share_links (
+            id          INT UNSIGNED NOT NULL AUTO_INCREMENT,
+            token_hash  CHAR(64) NOT NULL,
+            label       VARCHAR(100) NOT NULL DEFAULT \'\',
+            expires_at  DATETIME NOT NULL,
+            created_by  INT UNSIGNED NOT NULL DEFAULT 0,
+            created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            revoked_at  DATETIME NULL,
+            last_used_at DATETIME NULL,
+            PRIMARY KEY (id),
+            UNIQUE KEY uq_share_token (token_hash),
+            KEY idx_share_expires (expires_at),
+            KEY idx_share_creator (created_by)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci'
+    );
+    $done[$key] = true;
+}
+
+function share_token_hash(string $token): string
+{
+    return hash('sha256', $token);
+}
+
+/**
+ * Aktueller gueltiger Freigabe-Link aus dem Cookie (oder null).
+ * Abgelaufene und widerrufene Links werden server-seitig abgelehnt.
+ */
+function share_link_current(bool $refresh = false): ?array
+{
+    static $loaded = false;
+    static $link = null;
+    if ($loaded && !$refresh) {
+        return $link;
+    }
+    $loaded = true;
+    $link = null;
+    $token = (string)($_COOKIE['gramps_share'] ?? '');
+    if (!preg_match('/^[a-f0-9]{64}$/', $token)) {
+        return null;
+    }
+    try {
+        share_ensure_schema();
+        $st = db()->prepare(
+            'SELECT * FROM share_links
+              WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > NOW()
+              LIMIT 1'
+        );
+        $st->execute([share_token_hash($token)]);
+        $row = $st->fetch();
+        if ($row) {
+            $link = $row;
+            try {
+                db()->prepare('UPDATE share_links SET last_used_at = NOW() WHERE id = ?')
+                    ->execute([(int)$row['id']]);
+            } catch (Throwable $t) {
+                // unkritisch
+            }
+        }
+    } catch (Throwable $t) {
+        $link = null;
+    }
+    return $link;
+}
+
+/** Besucht ein nicht angemeldeter Nutzer die App ueber einen gueltigen Lese-Link? */
+function is_share_visitor(): bool
+{
+    return !is_logged_in() && share_link_current() !== null;
+}
+
+/** Seiten, die mit einem oeffentlichen Lese-Link aufgerufen werden duerfen. */
+function share_script_allowed(): bool
+{
+    $script = basename(str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? '')));
+    return in_array($script, [
+        'index.php', 'list.php',
+        'person.php', 'family.php', 'event.php', 'place.php', 'source.php',
+        'citation.php', 'repository.php', 'note.php', 'media.php', 'media_file.php',
+        'tree.php', 'tree_print.php', 'search.php', 'search_suggest.php',
+        'reports.php', 'timeline.php', 'lifespans.php', 'lang_switch.php',
+    ], true);
+}
+
+function share_cookie_clear(): void
+{
+    if (isset($_COOKIE['gramps_share'])) {
+        setcookie('gramps_share', '', [
+            'expires'  => time() - 42000,
+            'path'     => '/',
+            'secure'   => is_https_request(),
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
+        unset($_COOKIE['gramps_share']);
+    }
+    share_link_current(true);
+}
+
+/** Absolute Basis-URL der App (ohne abschliessenden Slash). */
+function app_base_url(): string
+{
+    $https = is_https_request();
+    $host  = (string)($_SERVER['HTTP_HOST'] ?? 'localhost');
+    $dir   = str_replace('\\', '/', dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/index.php')));
+    $dir   = rtrim($dir, '/');
+    return ($https ? 'https' : 'http') . '://' . $host . $dir;
+}
+
+/* ---------------------------------------------------- DSGVO / lebende Personen */
+
+/** Lebende Person: kein Todesdatum/-text und Geburt unbekannt oder juenger als 110 Jahre. */
+function person_is_living(?array $p): bool
+{
+    if (!$p) {
+        return false;
+    }
+    if (!empty($p['death_date'])) {
+        return false;
+    }
+    if (trim((string)($p['death_date_raw'] ?? '')) !== '') {
+        return false;
+    }
+    $bd = trim((string)($p['birth_date'] ?? ''));
+    if ($bd !== '' && preg_match('/^(\d{4})/', $bd, $m)) {
+        $by = (int)$m[1];
+        if ($by > 0 && $by < ((int)date('Y') - 110)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/** SQL-Bedingung, die dieselbe Lebend-Regel wie person_is_living() abbildet. */
+function privacy_living_sql(string $alias = 'p'): string
+{
+    $cutoff = (int)date('Y') - 110;
+    $p = $alias !== '' ? $alias . '.' : '';
+    return '(' . $p . "death_date IS NULL"
+        . ' AND (' . $p . "death_date_raw IS NULL OR " . $p . "death_date_raw = '')"
+        . ' AND (' . $p . 'birth_date IS NULL OR ' . $p . "birth_date >= '" . $cutoff . "-01-01'))";
+}
+
+/**
+ * DSGVO-Einschraenkung: Gäste und öffentliche Lese-Links sehen keine Daten
+ * lebender Personen; Redakteure, Administratoren und die Rolle "viewer"
+ * (nur lesen, Vollzugriff) sehen alles.
+ */
+function is_privacy_restricted(): bool
+{
+    $u = current_user();
+    if ($u === null) {
+        return true;
+    }
+    return !in_array((string)($u['role'] ?? ''), ['admin', 'editor', 'viewer'], true);
+}
+
+/** Darf der aktuelle Benutzer alle Daten (auch lebende Personen) sehen? */
+function can_view_living(): bool
+{
+    return !is_privacy_restricted();
+}
+
+/** Ganze Seite fuer Gäste/öffentliche Links mit DSGVO-Hinweis sperren. */
+function privacy_deny_page(string $textKey = 'privacy.area_denied'): void
+{
+    $page_title = L('privacy.masked_title');
+    $active     = '';
+    include __DIR__ . '/header.php';
+    echo '<div class="card privacy-notice">'
+       . '<h2 class="u-margin-top-0">&#128274; ' . e(L('privacy.masked_title')) . '</h2>'
+       . '<p class="u-color-text-dim">' . e(L($textKey)) . '</p>'
+       . '<p class="u-margin-bottom-0"><a class="btn btn-outline" href="index.php">&larr; ' . e(L('nav.home')) . '</a></p>'
+       . '</div>';
+    include __DIR__ . '/footer.php';
+    exit;
+}
+
+/** Anzeigename einer Person unter Beruecksichtigung der DSGVO-Einschraenkung. */
+function privacy_person_name(array $p): string
+{
+    if (is_privacy_restricted() && person_is_living($p)) {
+        return L('privacy.living_person');
+    }
+    $n = trim(((string)($p['prefix'] ?? '')) . ' ' . ((string)($p['given_name'] ?? '')) . ' ' . ((string)($p['surname'] ?? '')));
+    return $n !== '' ? $n : (string)($p['gramps_id'] ?? '');
+}
+
+/** Darf diese Person dem aktuellen Benutzer angezeigt werden? */
+function privacy_person_allowed(?array $p): bool
+{
+    if (!$p) {
+        return false;
+    }
+    return !is_privacy_restricted() || !person_is_living($p);
+}
+
+/** Familien-Bedingung: kein Partner ist lebend (fuer Gaeste/oeffentliche Links). */
+function privacy_partner_condition_sql(string $husbandExpr, string $wifeExpr): string
+{
+    return 'NOT EXISTS (SELECT 1 FROM people pvh WHERE pvh.id = ' . $husbandExpr . ' AND ' . privacy_living_sql('pvh') . ')'
+         . ' AND NOT EXISTS (SELECT 1 FROM people pvw WHERE pvw.id = ' . $wifeExpr . ' AND ' . privacy_living_sql('pvw') . ')';
+}
+
+/** Ereignis-Bedingung: weder Teilnehmer noch verknuepfte Familie enthalten lebende Personen. */
+function privacy_event_condition_sql(string $eventExpr): string
+{
+    return 'NOT EXISTS (SELECT 1 FROM event_participants epx JOIN people lpx ON lpx.id = epx.person_id'
+         . ' WHERE epx.event_id = ' . $eventExpr . ' AND ' . privacy_living_sql('lpx') . ')'
+         . ' AND NOT EXISTS (SELECT 1 FROM event_families efx JOIN families fx ON fx.id = efx.family_id'
+         . ' WHERE efx.event_id = ' . $eventExpr . ' AND ('
+         . 'EXISTS (SELECT 1 FROM people pvh WHERE pvh.id = fx.husband_id AND ' . privacy_living_sql('pvh') . ') OR '
+         . 'EXISTS (SELECT 1 FROM people pvw WHERE pvw.id = fx.wife_id AND ' . privacy_living_sql('pvw') . ')))';
+}
+
+/** Medien-Bedingung: nicht mit lebenden Personen verknuepft. */
+function privacy_media_condition_sql(string $mediaIdExpr, string $personIdExpr = ''): string
+{
+    $cond = $personIdExpr !== ''
+        ? 'NOT EXISTS (SELECT 1 FROM people mpx WHERE mpx.id = ' . $personIdExpr . ' AND ' . privacy_living_sql('mpx') . ')'
+        : '1=1';
+    $cond .= ' AND NOT EXISTS (SELECT 1 FROM object_objrefs mox JOIN people mop ON mop.id = mox.obj_id'
+           . ' WHERE mox.media_id = ' . $mediaIdExpr . ' AND mox.obj_type = \'person\' AND ' . privacy_living_sql('mop') . ')';
+    $cond .= ' AND NOT EXISTS (SELECT 1 FROM citations mcx JOIN people mcp ON mcp.id = mcx.person_id'
+           . ' WHERE mcx.media_id = ' . $mediaIdExpr . ' AND ' . privacy_living_sql('mcp') . ')';
+    return '(' . $cond . ')';
+}
+
+/** Zitat-Bedingung: nicht mit lebenden Personen/deren Ereignissen verknuepft. */
+function privacy_citation_condition_sql(string $personExpr, string $eventExpr): string
+{
+    return '(NOT EXISTS (SELECT 1 FROM people cpx WHERE cpx.id = ' . $personExpr . ' AND ' . privacy_living_sql('cpx') . ')'
+         . ' AND (' . $eventExpr . ' IS NULL OR ' . privacy_event_condition_sql($eventExpr) . '))';
+}
+
+/** Notiz-Bedingung: nicht direkt oder per note_links mit lebenden Personen verknuepft. */
+function privacy_note_condition_sql(string $noteIdExpr, string $personExpr = ''): string
+{
+    $cond = $personExpr !== ''
+        ? 'NOT EXISTS (SELECT 1 FROM people npx WHERE npx.id = ' . $personExpr . ' AND ' . privacy_living_sql('npx') . ')'
+        : '1=1';
+    $cond .= ' AND NOT EXISTS (SELECT 1 FROM note_links nlx JOIN people nlp ON nlp.id = nlx.ref_id'
+           . ' WHERE nlx.note_id = ' . $noteIdExpr . ' AND nlx.ref_type = \'person\' AND ' . privacy_living_sql('nlp') . ')';
+    return '(' . $cond . ')';
+}
+
+/** Einzelpruefungen fuer Detailseiten (Gäste/öffentliche Lese-Links). */
+function privacy_event_allowed(PDO $pdo, int $eventId): bool
+{
+    if (!is_privacy_restricted()) {
+        return true;
+    }
+    $st = $pdo->prepare('SELECT 1 FROM events e WHERE e.id = ? AND ' . privacy_event_condition_sql('e.id'));
+    $st->execute([$eventId]);
+    return (bool)$st->fetchColumn();
+}
+
+function privacy_note_allowed(PDO $pdo, int $noteId, ?int $personId): bool
+{
+    if (!is_privacy_restricted()) {
+        return true;
+    }
+    $expr = $personId !== null && $personId > 0 ? (string)$personId : 'NULL';
+    $st = $pdo->prepare('SELECT 1 FROM notes n WHERE n.id = ? AND ' . privacy_note_condition_sql('n.id', $expr));
+    $st->execute([$noteId]);
+    return (bool)$st->fetchColumn();
+}
+
+function privacy_media_allowed(PDO $pdo, int $mediaId, ?int $personId): bool
+{
+    if (!is_privacy_restricted()) {
+        return true;
+    }
+    $expr = $personId !== null && $personId > 0 ? (string)$personId : '';
+    $st = $pdo->prepare('SELECT 1 FROM media m WHERE m.id = ? AND ' . privacy_media_condition_sql('m.id', $expr));
+    $st->execute([$mediaId]);
+    return (bool)$st->fetchColumn();
+}
+
+function privacy_citation_allowed(PDO $pdo, array $citation): bool
+{
+    if (!is_privacy_restricted()) {
+        return true;
+    }
+    $st = $pdo->prepare(
+        'SELECT 1 FROM citations c WHERE c.id = ? AND '
+        . privacy_citation_condition_sql('c.person_id', 'c.event_id')
+    );
+    $st->execute([(int)$citation['id']]);
+    return (bool)$st->fetchColumn();
+}
+
+/** Ist eine Mediendatei mit einer lebenden Person verknuepft (fuer Gaeste gesperrt)? */
+function privacy_media_file_restricted(string $fileName): bool
+{
+    if (!is_privacy_restricted() || $fileName === '') {
+        return false;
+    }
+    try {
+        $living = privacy_living_sql('p');
+        $st = db()->prepare(
+            'SELECT 1 FROM media m JOIN people p ON p.id = m.person_id
+              WHERE m.file_name = ? AND ' . $living . ' LIMIT 1'
+        );
+        $st->execute([$fileName]);
+        if ($st->fetchColumn()) {
+            return true;
+        }
+        $st = db()->prepare(
+            'SELECT 1 FROM object_objrefs o
+               JOIN people p ON p.id = o.obj_id
+               JOIN media m ON m.id = o.media_id
+              WHERE o.obj_type = \'person\' AND m.file_name = ? AND ' . $living . ' LIMIT 1'
+        );
+        $st->execute([$fileName]);
+        if ($st->fetchColumn()) {
+            return true;
+        }
+        $st = db()->prepare(
+            'SELECT 1 FROM citations c
+               JOIN people p ON p.id = c.person_id
+               JOIN media m ON m.id = c.media_id
+              WHERE m.file_name = ? AND ' . $living . ' LIMIT 1'
+        );
+        $st->execute([$fileName]);
+        if ($st->fetchColumn()) {
+            return true;
+        }
+    } catch (Throwable $e) {
+        // ohne Tabellen/Spalten keine Sperre
+    }
+    return false;
 }
 
 // ---------- Sicherheit: Benutzer-Schema, Login-Bremse, Passwortregeln ----------
@@ -1164,8 +1514,12 @@ function bm_ensure_table(): void
 /** Ist das Objekt fuer den aktuellen Benutzer ein Lesezeichen? */
 function bm_is_set(string $type, int $id): bool
 {
+    $u = current_user();
+    if ($u === null) {
+        return false;
+    }
     bm_ensure_table();
-    $uid = (int)(current_user()['id'] ?? 0);
+    $uid = (int)($u['id'] ?? 0);
     $st  = db()->prepare('SELECT 1 FROM bookmarks WHERE user_id = ? AND obj_type = ? AND obj_id = ?');
     $st->execute([$uid, $type, $id]);
     return (bool)$st->fetchColumn();
@@ -1174,6 +1528,10 @@ function bm_is_set(string $type, int $id): bool
 /** Stern-Button (Schaltfläche zum Setzen/Entfernen) fuer eine Detailseite */
 function bm_button(string $type, int $id, string $label = ''): string
 {
+    $u = current_user();
+    if ($u === null) {
+        return '';
+    }
     $on   = bm_is_set($type, $id);
     $icon = $on ? '&#9733;' : '&#9734;';   // ★ / ☆
     $back = preg_replace('/[^A-Za-z0-9_\-\.\/?=&%]/', '', (string)($_SERVER['REQUEST_URI'] ?? ''));

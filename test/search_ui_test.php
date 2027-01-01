@@ -74,7 +74,7 @@ $res = search_run($pdo, search_filters_from_array(['q' => 'Char', 'type' => 'peo
 test_ok('LIKE-Fallback findet Charles bei kurzem Begriff', $res['total'] >= 1);
 
 // Umlaut-Variante ueber FULLTEXT (Person + person_names)
-$pdo->exec("INSERT INTO people (gramps_id, given_name, surname) VALUES ('I9001', 'Günter', 'Müller')");
+$pdo->exec("INSERT INTO people (gramps_id, given_name, surname, birth_date, death_date) VALUES ('I9001', 'Günter', 'Müller', '1920-01-01', '1990-01-01')");
 $newPid = (int)$pdo->lastInsertId();
 $pdo->prepare("INSERT INTO person_names (person_id, given_names, surname, prefix, is_primary) VALUES (?, 'Günter', 'Müller', '', 1)")
     ->execute([$newPid]);

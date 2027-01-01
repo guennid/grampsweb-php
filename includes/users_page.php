@@ -43,6 +43,7 @@ $pwPolicy   = $pwPolicy ?? password_policy_settings();
                 <label><?= e(L('users.role')) ?></label><br>
                 <select name="role">
                     <option value="guest"><?= e(L('users.opt_guest')) ?></option>
+                    <option value="viewer"><?= e(L('users.opt_viewer')) ?></option>
                     <option value="editor"><?= e(L('users.opt_editor')) ?></option>
                     <option value="admin"><?= e(L('users.opt_admin')) ?></option>
                 </select>

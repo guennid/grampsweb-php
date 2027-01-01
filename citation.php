@@ -21,6 +21,11 @@ if (!$citation) {
 
 $cid = (int)$citation['id'];
 
+// DSGVO: Zitate zu lebenden Personen/Ereignissen fuer Gaeste sperren.
+if (!privacy_citation_allowed(db(), $citation)) {
+    dt_privacy_masked('list.php?type=citations', L('citation.back_to_list'));
+}
+
 /** Kleine Hilfsfunktion: Personenname als Link oder '–' */
 function citation_person_link(?array $p): string
 {
@@ -48,14 +53,16 @@ if ($citation['person_id']) {
 
 // Personen ueber person_citations
 $stmt = db()->prepare(
-    'SELECT p.id, p.prefix, p.given_name, p.surname
+    'SELECT p.id, p.prefix, p.given_name, p.surname, p.birth_date, p.death_date, p.death_date_raw
        FROM person_citations pc
        JOIN people p ON p.id = pc.person_id
       WHERE pc.citation_id = ?
       ORDER BY p.surname, p.given_name'
 );
 $stmt->execute([$cid]);
-$linkedPeople = $stmt->fetchAll();
+$linkedPeople = array_values(array_filter($stmt->fetchAll(), static function (array $p): bool {
+    return !is_privacy_restricted() || !person_is_living($p);
+}));
 
 // Zugeordnetes Ereignis
 $event = null;
@@ -70,7 +77,8 @@ $stmt = db()->prepare(
     'SELECT ev.id, ev.gramps_id, ev.event_type
        FROM event_citations ec
        JOIN events ev ON ev.id = ec.event_id
-      WHERE ec.citation_id = ?
+      WHERE ec.citation_id = ?'
+    . (is_privacy_restricted() ? ' AND ' . privacy_event_condition_sql('ev.id') : '') . '
       ORDER BY ev.gramps_id'
 );
 $stmt->execute([$cid]);

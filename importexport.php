@@ -6,6 +6,15 @@
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/import_jobs.php';
 require_login();
+if (is_privacy_restricted()) {
+    $page_title = L('privacy.masked_title');
+    $active     = 'importexport';
+    include __DIR__ . '/includes/header.php';
+    echo '<div class="card privacy-notice"><h2 class="u-margin-top-0">&#128274; ' . e(L('privacy.masked_title')) . '</h2>'
+       . '<p class="u-color-text-dim">' . e(L('privacy.export_denied')) . '</p></div>';
+    include __DIR__ . '/includes/footer.php';
+    exit;
+}
 
 $user    = current_user();
 $isAdmin = (($user['role'] ?? '') === 'admin');

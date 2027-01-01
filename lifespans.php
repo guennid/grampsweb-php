@@ -24,7 +24,8 @@ function ls_year($v): ?int
 $rows = db()->query(
     'SELECT id, gramps_id, prefix, given_name, surname,
             birth_date, birth_date_raw, death_date, death_date_raw
-       FROM people
+       FROM people'
+    . (is_privacy_restricted() ? ' WHERE NOT ' . privacy_living_sql('') : '') . '
       ORDER BY surname, given_name'
 )->fetchAll();
 
@@ -64,7 +65,8 @@ if ($lsQ !== '') {
     $stmt = db()->prepare(
         'SELECT id, prefix, given_name, surname, birth_date
            FROM people
-          WHERE CONCAT(prefix," ",given_name," ",surname) LIKE ?
+          WHERE CONCAT(prefix," ",given_name," ",surname) LIKE ?'
+        . (is_privacy_restricted() ? ' AND NOT ' . privacy_living_sql('') : '') . '
           ORDER BY surname, given_name LIMIT 20'
     );
     $stmt->execute(['%' . $lsQ . '%']);

@@ -46,8 +46,11 @@ function nav_link(string $href, string $label, string $key, string $active, stri
         </div>
         <nav aria-label="<?= e(L('nav.menu')) ?>">
             <?php
+            $shareVisitor = ($user === null && share_link_current() !== null);
             nav_link('index.php',      L('nav.home'), 'home',      $active, '&#127968;');
-            nav_link('blog.php',                  L('nav.blog'), 'blog',       $active, '&#128221;');
+            if (!$shareVisitor) {
+                nav_link('blog.php',              L('nav.blog'), 'blog',       $active, '&#128221;');
+            }
             nav_link('tree.php',                  L('nav.tree'), 'tree',       $active, '&#127795;');
             nav_link('list.php?type=people&tabs=0', L('type.people'), 'people', $active, '&#128100;');
             ?>
@@ -61,15 +64,23 @@ function nav_link(string $href, string $label, string $key, string $active, stri
             ?>
             <div class="section"><?= e(L('nav.administration')) ?></div>
             <?php
-            nav_link('verlauf.php',    L('nav.history'), 'recent',    $active, '&#128337;');
-            nav_link('bookmarks.php', L('nav.bookmarks'), 'bookmarks', $active, '&#128278;');
-            nav_link('tasks.php', L('nav.tasks'), 'tasks',     $active, '&#128203;');
+            if (!$shareVisitor) {
+                if (!is_privacy_restricted()) {
+                    nav_link('verlauf.php',    L('nav.history'), 'recent',    $active, '&#128337;');
+                }
+                nav_link('bookmarks.php', L('nav.bookmarks'), 'bookmarks', $active, '&#128278;');
+                nav_link('tasks.php', L('nav.tasks'), 'tasks',     $active, '&#128203;');
+            }
             nav_link('reports.php', L('nav.reports'), 'reports',   $active, '&#128202;');
-            nav_link('duplicates.php', L('nav.duplicates'), 'duplicates', $active, '&#128269;');
-            nav_link('importexport.php', L('nav.import_export'), 'importexport', $active, '&#128260;');
-            nav_link('trash.php', L('nav.trash'), 'trash', $active, '&#128465;');
-            if (($user['role'] ?? '') === 'admin') {
-                nav_link('admin.php', L('nav.administration'), 'admin', $active, '&#9881;');
+            if (!$shareVisitor) {
+                if (!is_privacy_restricted()) {
+                    nav_link('duplicates.php', L('nav.duplicates'), 'duplicates', $active, '&#128269;');
+                    nav_link('importexport.php', L('nav.import_export'), 'importexport', $active, '&#128260;');
+                }
+                nav_link('trash.php', L('nav.trash'), 'trash', $active, '&#128465;');
+                if (($user['role'] ?? '') === 'admin') {
+                    nav_link('admin.php', L('nav.administration'), 'admin', $active, '&#9881;');
+                }
             }
             ?>
         </nav>
@@ -96,9 +107,18 @@ function nav_link(string $href, string $label, string $key, string $active, stri
             </span>
         </div>
         <div class="sidebar-footer sidebar-user">
-            <?= e(L('common.logged_in_as')) ?> <strong><?= e($user['display_name'] ?: $user['username']) ?></strong><br>
-            <a href="password.php"><?= e(L('common.change_password')) ?></a> &middot;
-            <a href="logout.php"><?= e(L('common.logout')) ?></a>
+            <?php if ($user !== null): ?>
+                <?= e(L('common.logged_in_as')) ?> <strong><?= e($user['display_name'] ?: $user['username']) ?></strong><br>
+                <a href="password.php"><?= e(L('common.change_password')) ?></a> &middot;
+                <a href="logout.php"><?= e(L('common.logout')) ?></a>
+            <?php else: ?>
+                &#128274; <strong><?= e(L('privacy.share_access')) ?></strong><br>
+                <?php $shareLink = share_link_current(); ?>
+                <?php if ($shareLink !== null): ?>
+                    <?= e(L('privacy.share_valid_until', date('d.m.Y H:i', strtotime((string)$shareLink['expires_at'])))) ?><br>
+                <?php endif; ?>
+                <a href="login.php"><?= e(L('common.login')) ?></a>
+            <?php endif; ?>
         </div>
     </aside>
 
@@ -116,3 +136,12 @@ function nav_link(string $href, string $label, string $key, string $active, stri
             </button>
         </header>
         <main class="content" id="main-content" tabindex="-1">
+        <?php if ($user === null && ($shareLinkBanner = share_link_current()) !== null): ?>
+            <div class="card u-margin-bottom-12px u-font-size-13px privacy-share-banner">
+                &#128274; <?= e(L('privacy.share_banner', date('d.m.Y H:i', strtotime((string)$shareLinkBanner['expires_at'])))) ?>
+            </div>
+        <?php elseif ($user !== null && is_privacy_restricted()): ?>
+            <div class="card u-margin-bottom-12px u-font-size-13px privacy-share-banner">
+                &#128274; <?= e(L('privacy.guest_banner')) ?>
+            </div>
+        <?php endif; ?>

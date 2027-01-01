@@ -54,6 +54,9 @@ foreach ($bmRows as $bm) {
     if (!$obj) {
         continue;   // Objekt inzwischen geloescht
     }
+    if ($t === 'people' && is_privacy_restricted() && person_is_living($obj)) {
+        continue;
+    }
     $info = bm_obj_info($t, $obj);
     if (!$info) {
         continue;

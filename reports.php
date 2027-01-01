@@ -85,6 +85,9 @@ $reportTh = static function (string $col, string $label) use ($sortMap, $sort, $
 $exportQs = 'reports.php?report=' . urlencode($report)
           . ($sort !== '' ? '&sort=' . urlencode($sort) . '&dir=' . $dir : '');
 
+$reportRestricted = is_privacy_restricted();
+$reportPrivP = $reportRestricted ? ' AND NOT ' . privacy_living_sql('p') : '';
+
 // ---------- Bericht: Personen ohne Eltern ----------
 $noParents = [];
 if ($report === 'no_parents') {
@@ -94,7 +97,7 @@ if ($report === 'no_parents') {
                 p.birth_date, p.birth_place, p.death_date, p.death_place
          FROM people p
          LEFT JOIN family_children fc ON fc.child_id = p.id
-         WHERE fc.child_id IS NULL
+         WHERE fc.child_id IS NULL' . $reportPrivP . '
          ORDER BY ' . $orderFor('no_parents', 'p.surname, p.given_name')
     )->fetchAll();
 }
@@ -110,7 +113,7 @@ if ($report === 'old_no_death') {
          FROM people p
          WHERE (death_date IS NULL OR death_date = "")
            AND birth_date IS NOT NULL AND birth_date <> ""
-           AND birth_date <= ?
+           AND birth_date <= ?' . $reportPrivP . '
          ORDER BY ' . $orderFor('old_no_death', 'birth_date')
     );
     $st->execute([$cutOff]);
@@ -130,10 +133,11 @@ if ($report === 'dup_names') {
                 LOWER(TRIM(CONCAT_WS(" ", COALESCE(p.given_name, ""), COALESCE(p.surname, "")))) AS nkey
          FROM people p
          JOIN (SELECT LOWER(TRIM(CONCAT_WS(" ", COALESCE(given_name, ""), COALESCE(surname, "")))) AS nk
-                 FROM people
+                 FROM people' . ($reportRestricted ? ' WHERE NOT ' . privacy_living_sql('') : '') . '
                 GROUP BY nk
                HAVING COUNT(*) >= 2) d
            ON LOWER(TRIM(CONCAT_WS(" ", COALESCE(p.given_name, ""), COALESCE(p.surname, "")))) = d.nk
+         WHERE 1=1' . $reportPrivP . '
          ORDER BY ' . $orderFor('dup_names', 'nkey, birth_date')
     )->fetchAll();
 
@@ -179,6 +183,7 @@ if ($report === 'dup_exact') {
                 p.birth_date, p.birth_place, p.death_date, p.death_place,
                 ' . $dkey . ' AS dkey
          FROM people p
+         WHERE 1=1' . $reportPrivP . '
          ORDER BY ' . $orderFor('dup_exact', 'pname, birth_date')
     )->fetchAll();
 

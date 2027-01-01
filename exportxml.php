@@ -16,6 +16,12 @@
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/xml_export.php';
 require_login();
+if (is_privacy_restricted()) {
+    http_response_code(403);
+    header('Content-Type: text/plain; charset=utf-8');
+    echo L('privacy.export_denied');
+    exit;
+}
 
 $withMedia = (($_GET['media'] ?? '0') === '1');
 

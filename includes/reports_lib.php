@@ -115,6 +115,9 @@ function report_person_row(PDO $pdo, int $id): ?array
     );
     $st->execute([$id]);
     $row = $st->fetch(PDO::FETCH_ASSOC);
+    if ($row !== false && is_privacy_restricted() && person_is_living($row)) {
+        $row = false;
+    }
     return $cache[$id] = ($row !== false ? $row : null);
 }
 
@@ -164,28 +167,29 @@ function report_vital(array $p): string
 function report_resolve_person(PDO $pdo, string $q): ?array
 {
     $q = trim($q);
+    $priv = is_privacy_restricted() ? ' AND NOT ' . privacy_living_sql('') : '';
     if ($q !== '') {
-        $st = $pdo->prepare('SELECT id FROM people WHERE gramps_id = ? LIMIT 1');
+        $st = $pdo->prepare('SELECT id FROM people WHERE gramps_id = ?' . $priv . ' LIMIT 1');
         $st->execute([strtoupper($q)]);
         $id = $st->fetchColumn();
         if ($id === false && ctype_digit($q)) {
-            $st = $pdo->prepare('SELECT id FROM people WHERE id = ? LIMIT 1');
+            $st = $pdo->prepare('SELECT id FROM people WHERE id = ?' . $priv . ' LIMIT 1');
             $st->execute([(int)$q]);
             $id = $st->fetchColumn();
         }
         if ($id === false) {
             [$cond, $params] = search_like_cond(['given_name', 'surname', 'prefix', 'gramps_id'], $q);
             if ($cond !== '') {
-                $st = $pdo->prepare('SELECT id FROM people WHERE ' . $cond . ' ORDER BY surname, given_name, id LIMIT 1');
+                $st = $pdo->prepare('SELECT id FROM people WHERE ' . $cond . $priv . ' ORDER BY surname, given_name, id LIMIT 1');
                 $st->execute($params);
                 $id = $st->fetchColumn();
             }
         }
         return ($id !== false && $id !== null) ? report_person_row($pdo, (int)$id) : null;
     }
-    $id = $pdo->query('SELECT id FROM people WHERE is_main = 1 LIMIT 1')->fetchColumn();
+    $id = $pdo->query('SELECT id FROM people WHERE is_main = 1' . $priv . ' LIMIT 1')->fetchColumn();
     if ($id === false) {
-        $id = $pdo->query('SELECT id FROM people ORDER BY surname, given_name, id LIMIT 1')->fetchColumn();
+        $id = $pdo->query('SELECT id FROM people WHERE 1=1' . $priv . ' ORDER BY surname, given_name, id LIMIT 1')->fetchColumn();
     }
     return ($id !== false && $id !== null) ? report_person_row($pdo, (int)$id) : null;
 }
@@ -194,15 +198,18 @@ function report_resolve_person(PDO $pdo, string $q): ?array
 function report_resolve_family(PDO $pdo, string $q, int $fallbackPersonId = 0): ?array
 {
     $q = trim($q);
+    $priv = is_privacy_restricted()
+        ? ' AND ' . privacy_partner_condition_sql('families.husband_id', 'families.wife_id')
+        : '';
     if ($q !== '') {
-        $st = $pdo->prepare('SELECT * FROM families WHERE gramps_id = ? LIMIT 1');
+        $st = $pdo->prepare('SELECT * FROM families WHERE gramps_id = ?' . $priv . ' LIMIT 1');
         $st->execute([strtoupper($q)]);
         $row = $st->fetch(PDO::FETCH_ASSOC);
         if ($row !== false) {
             return $row;
         }
         if (ctype_digit($q)) {
-            $st = $pdo->prepare('SELECT * FROM families WHERE id = ? LIMIT 1');
+            $st = $pdo->prepare('SELECT * FROM families WHERE id = ?' . $priv . ' LIMIT 1');
             $st->execute([(int)$q]);
             $row = $st->fetch(PDO::FETCH_ASSOC);
             if ($row !== false) {
@@ -213,7 +220,7 @@ function report_resolve_family(PDO $pdo, string $q, int $fallbackPersonId = 0): 
     }
     if ($fallbackPersonId > 0) {
         $st = $pdo->prepare(
-            'SELECT * FROM families WHERE husband_id = ? OR wife_id = ?
+            'SELECT * FROM families WHERE (husband_id = ? OR wife_id = ?)' . $priv . '
               ORDER BY (marriage_date IS NULL OR marriage_date = ""), marriage_date, id LIMIT 1'
         );
         $st->execute([$fallbackPersonId, $fallbackPersonId]);
@@ -222,7 +229,7 @@ function report_resolve_family(PDO $pdo, string $q, int $fallbackPersonId = 0): 
             return $row;
         }
     }
-    $row = $pdo->query('SELECT * FROM families ORDER BY gramps_id, id LIMIT 1')->fetch(PDO::FETCH_ASSOC);
+    $row = $pdo->query('SELECT * FROM families WHERE 1=1' . $priv . ' ORDER BY gramps_id, id LIMIT 1')->fetch(PDO::FETCH_ASSOC);
     return $row !== false ? $row : null;
 }
 
@@ -270,7 +277,8 @@ function report_children_of(PDO $pdo, int $familyId): array
                 p.birth_date, p.birth_date_raw, p.birth_place,
                 p.death_date, p.death_date_raw, p.death_place
            FROM family_children fc JOIN people p ON p.id = fc.child_id
-          WHERE fc.family_id = ?
+          WHERE fc.family_id = ?'
+        . (is_privacy_restricted() ? ' AND NOT ' . privacy_living_sql('p') : '') . '
           ORDER BY (p.birth_date IS NULL OR p.birth_date = ""), p.birth_date,
                    p.surname, p.given_name, p.id'
     );
@@ -286,7 +294,8 @@ function report_person_events(PDO $pdo, int $personId): array
            FROM event_participants ep
            JOIN events e ON e.id = ep.event_id
            LEFT JOIN places pl ON pl.id = e.place_id
-          WHERE ep.person_id = ?
+          WHERE ep.person_id = ?'
+        . (is_privacy_restricted() ? ' AND ' . privacy_event_condition_sql('e.id') : '') . '
           ORDER BY (e.date_val IS NULL OR e.date_val = ""), e.date_val, ep.ord, e.id'
     );
     $st->execute([$personId]);
@@ -300,7 +309,8 @@ function report_family_events(PDO $pdo, int $familyId): array
            FROM event_families ef
            JOIN events e ON e.id = ef.event_id
            LEFT JOIN places pl ON pl.id = e.place_id
-          WHERE ef.family_id = ?
+          WHERE ef.family_id = ?'
+        . (is_privacy_restricted() ? ' AND ' . privacy_event_condition_sql('e.id') : '') . '
           ORDER BY ef.ord, (e.date_val IS NULL OR e.date_val = ""), e.date_val, e.id'
     );
     $st->execute([$familyId]);
@@ -500,7 +510,9 @@ function report_build_family_group(PDO $pdo, array $family): array
             trim((string)($ev['description'] ?? '')),
         ];
     }
-    if (!$hasMarriage && trim((string)($family['marriage_date'] ?? '')) !== '') {
+    $hideMarriage = is_privacy_restricted()
+        && (($family['husband_id'] && !$h) || ($family['wife_id'] && !$w));
+    if (!$hasMarriage && !$hideMarriage && trim((string)($family['marriage_date'] ?? '')) !== '') {
         array_unshift($evRows, [
             L('reports.marriage'),
             report_date_text($family['marriage_date'] ?? '', $family['marriage_date_raw'] ?? ''),
@@ -592,6 +604,9 @@ function report_build_person(PDO $pdo, array $p): array
     foreach (report_families_of($pdo, $pid) as $f) {
         $spouseId = (int)$f['husband_id'] === $pid ? (int)($f['wife_id'] ?? 0) : (int)($f['husband_id'] ?? 0);
         $sp = $spouseId ? report_person_row($pdo, $spouseId) : null;
+        if (is_privacy_restricted() && $spouseId > 0 && $sp === null) {
+            continue; // lebender Partner: Familie nicht anzeigen
+        }
         $kids = report_children_of($pdo, (int)$f['id']);
         $famRows[] = [
             $sp ? report_name($sp) . ' (' . $sp['gramps_id'] . ')' : '—',
@@ -778,18 +793,30 @@ function report_build_source_index(PDO $pdo, string $q = ''): array
 function report_build_inventory(PDO $pdo): array
 {
     $blocks = [];
-    $counts = [
-        L('type.people') => (int)$pdo->query('SELECT COUNT(*) FROM people')->fetchColumn(),
-        L('type.families') => (int)$pdo->query('SELECT COUNT(*) FROM families')->fetchColumn(),
-        L('type.events') => (int)$pdo->query('SELECT COUNT(*) FROM events')->fetchColumn(),
-        L('type.places') => (int)$pdo->query('SELECT COUNT(*) FROM places')->fetchColumn(),
-        L('type.sources') => (int)$pdo->query('SELECT COUNT(*) FROM sources')->fetchColumn(),
-        L('type.citations') => (int)$pdo->query('SELECT COUNT(*) FROM citations')->fetchColumn(),
-        L('type.repositories') => (int)$pdo->query('SELECT COUNT(*) FROM repositories')->fetchColumn(),
-        L('type.notes') => (int)$pdo->query('SELECT COUNT(*) FROM notes')->fetchColumn(),
-        L('type.media') => (int)$pdo->query('SELECT COUNT(*) FROM media')->fetchColumn(),
-        L('type.tags') => (int)$pdo->query('SELECT COUNT(*) FROM tags')->fetchColumn(),
+    $restricted = is_privacy_restricted();
+    $countWhere = static function (string $type, string $table) use ($restricted): string {
+        if (!$restricted) {
+            return '';
+        }
+        if ($type === 'people') return ' WHERE NOT ' . privacy_living_sql('');
+        if ($type === 'families') return ' WHERE ' . privacy_partner_condition_sql($table . '.husband_id', $table . '.wife_id');
+        if ($type === 'events') return ' WHERE ' . privacy_event_condition_sql($table . '.id');
+        if ($type === 'citations') return ' WHERE ' . privacy_citation_condition_sql($table . '.person_id', $table . '.event_id');
+        if ($type === 'notes') return ' WHERE ' . privacy_note_condition_sql($table . '.id', $table . '.person_id');
+        if ($type === 'media') return ' WHERE ' . privacy_media_condition_sql($table . '.id', $table . '.person_id');
+        return '';
+    };
+    $countMap = [
+        'people' => 'type.people', 'families' => 'type.families', 'events' => 'type.events',
+        'places' => 'type.places', 'sources' => 'type.sources', 'citations' => 'type.citations',
+        'repositories' => 'type.repositories', 'notes' => 'type.notes', 'media' => 'type.media',
+        'tags' => 'type.tags',
     ];
+    $counts = [];
+    foreach ($countMap as $tbl => $labelKey) {
+        $sql = 'SELECT COUNT(*) FROM ' . $tbl . $countWhere($tbl, $tbl);
+        $counts[L($labelKey)] = (int)$pdo->query($sql)->fetchColumn();
+    }
     $invRows = [];
     foreach ($counts as $label => $cnt) {
         $invRows[] = [(string)$label, number_format($cnt, 0, ',', '.')];
@@ -804,17 +831,20 @@ function report_build_inventory(PDO $pdo): array
     ];
 
     $sexCounts = ['F' => 0, 'M' => 0, 'U' => 0];
-    foreach ($pdo->query('SELECT sex, COUNT(*) c FROM people GROUP BY sex')->fetchAll(PDO::FETCH_ASSOC) as $r) {
+    $sexSql = 'SELECT sex, COUNT(*) c FROM people'
+        . ($restricted ? ' WHERE NOT ' . privacy_living_sql('') : '') . ' GROUP BY sex';
+    foreach ($pdo->query($sexSql)->fetchAll(PDO::FETCH_ASSOC) as $r) {
         $k = (string)($r['sex'] ?? 'U');
         if (!isset($sexCounts[$k])) {
             $k = 'U';
         }
         $sexCounts[$k] += (int)$r['c'];
     }
-    $yr = static function (string $col) use ($pdo): string {
+    $yr = static function (string $col) use ($pdo, $restricted): string {
         $r = $pdo->query(
             "SELECT MIN(YEAR($col)) mn, MAX(YEAR($col)) mx FROM people
               WHERE $col IS NOT NULL AND $col <> '' AND $col > '1000-01-01'"
+            . ($restricted ? ' AND NOT ' . privacy_living_sql('') : '')
         )->fetch(PDO::FETCH_ASSOC);
         if (!$r || $r['mn'] === null || $r['mx'] === null) {
             return '—';
@@ -835,7 +865,10 @@ function report_build_inventory(PDO $pdo): array
     ];
 
     $surnameRows = [];
-    foreach ($pdo->query("SELECT surname, COUNT(*) c FROM people WHERE surname <> '' GROUP BY surname ORDER BY c DESC, surname LIMIT 15")->fetchAll(PDO::FETCH_ASSOC) as $r) {
+    $surnameSql = "SELECT surname, COUNT(*) c FROM people WHERE surname <> ''"
+        . ($restricted ? ' AND NOT ' . privacy_living_sql('') : '')
+        . ' GROUP BY surname ORDER BY c DESC, surname LIMIT 15';
+    foreach ($pdo->query($surnameSql)->fetchAll(PDO::FETCH_ASSOC) as $r) {
         $surnameRows[] = [(string)$r['surname'], number_format((int)$r['c'], 0, ',', '.')];
     }
     $blocks[] = ['type' => 'heading', 'text' => L('reports.inventory_top_surnames')];
@@ -848,7 +881,10 @@ function report_build_inventory(PDO $pdo): array
     ];
 
     $eventRows = [];
-    foreach ($pdo->query("SELECT event_type, COUNT(*) c FROM events WHERE event_type <> '' GROUP BY event_type ORDER BY c DESC, event_type LIMIT 15")->fetchAll(PDO::FETCH_ASSOC) as $r) {
+    $eventSql = "SELECT event_type, COUNT(*) c FROM events WHERE event_type <> ''"
+        . ($restricted ? ' AND ' . privacy_event_condition_sql('events.id') : '')
+        . ' GROUP BY event_type ORDER BY c DESC, event_type LIMIT 15';
+    foreach ($pdo->query($eventSql)->fetchAll(PDO::FETCH_ASSOC) as $r) {
         $eventRows[] = [(string)$r['event_type'], number_format((int)$r['c'], 0, ',', '.')];
     }
     $blocks[] = ['type' => 'heading', 'text' => L('reports.inventory_top_events')];
@@ -861,7 +897,9 @@ function report_build_inventory(PDO $pdo): array
     ];
 
     // Medien: Datensaetze, Dateien im Medienordner, fehlende Dateien, Groesse
-    $mediaRows = $pdo->query('SELECT file_name FROM media')->fetchAll(PDO::FETCH_COLUMN);
+    $mediaSql = 'SELECT file_name FROM media'
+        . ($restricted ? ' WHERE ' . privacy_media_condition_sql('media.id', 'media.person_id') : '');
+    $mediaRows = $pdo->query($mediaSql)->fetchAll(PDO::FETCH_COLUMN);
     $fileCount = 0;
     $totalBytes = 0;
     $dir = media_dir();

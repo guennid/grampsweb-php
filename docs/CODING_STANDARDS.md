@@ -31,7 +31,16 @@
   und Spaltennamen nur aus festen Whitelists.
 - **Authentifizierung/Rollen:** `require_login()` auf allen Seiten,
   `require_editor()`/`is_editor()` für Schreibaktionen, `csrf_check()` für alle
-  POST-Formulare; CSRF-Token mit `csrf_token()`.
+  POST-Formulare; CSRF-Token mit `csrf_token()`. Rollen: `admin`, `editor`,
+  `viewer` (nur lesen, Vollzugriff auf alle Daten) und `guest` (nur lesen,
+  DSGVO-eingeschränkt). Für Gast-/Freigabe-Ansichten `is_privacy_restricted()`
+  verwenden und neue Abfragen mit `privacy_living_sql()` bzw. den
+  `privacy_*_condition_sql()`-Helfern filtern; Personennamen über
+  `privacy_person_name()` ausgeben.
+- **Öffentliche Lese-Links:** Nur über `share.php` mit gehashtem Token
+  (`share_token_hash()`), Ablaufdatum und Widerruf; die Whitelist in
+  `share_script_allowed()` begrenzt den Zugriff auf schreibgeschützte Seiten.
+  Lese-Links erhalten niemals Schreibrechte und behandeln Besucher wie Gäste.
 - **CSP ohne `unsafe-inline`:**
   - Keine `<script>`-Blöcke, keine `style="..."`-Attribute, keine
     `<style>`-Blöcke und keine Inline-Event-Handler (`onclick`, `onsubmit`,
@@ -110,7 +119,7 @@
   Dev-Abhängigkeit `phpstan/phpstan` 1.12 für PHP 7.4/8.2).
 - **Automatisierte Tests** (`test/run_tests.php`):
   - `import_test.php`: Gramps-XML/-GPKG (ingalls/periodical), Ersetzen/Wipe,
-    GEDCOM-5.5.1-Import, Schema (47 Tabellen)
+    GEDCOM-5.5.1-Import, Schema (48 Tabellen)
   - `media_test.php`: Dateinamen/Umlaute, GPKG-Dedup (gleiche Bytes über
     Dateiname und `media.checksum`), Cleanup (Dry-Run, Backup, Löschen, keep,
     Papierkorb-Schutz), `media_delete_file_if_unreferenced`
@@ -120,6 +129,9 @@
   - `search_ui_test.php`: FULLTEXT-Indizes und Personensuche inkl.
     Umlaut-Varianten, LIKE-Fallback, Familiensuche ohne korreliertes `EXISTS`,
     gebündeltes Laden (`bm_fetch_objects`), Lazy-Loading-Attribute
+  - `privacy_test.php`: Rolle `viewer`, Lebend-Regel (PHP + SQL), Sichtbarkeit
+    von Personen/Familien/Ereignissen/Notizen/Medien/Zitaten für Gäste,
+    Mediendatei-Sperre, Gültigkeit/Widerruf/Ablauf öffentlicher Lese-Links
   - `websync_test.php`: WebSync-API End-to-End (HTTP + DB, räumt `TST-`Objekte
     selbst auf)
   - Die isolierten Tests legen temporäre Datenbanken und Medienordner an

@@ -91,7 +91,7 @@ foreach ($taskRows as $row) {
     $objLink = null;
     if ($row['object_type'] && in_array($row['object_type'], array_keys(list_types()), true)) {
         $o = $taskObjects[$row['object_type']][(int)$row['object_id']] ?? null;
-        if ($o) {
+        if ($o && !($row['object_type'] === 'people' && is_privacy_restricted() && person_is_living($o))) {
             $info = bm_obj_info($row['object_type'], $o);
             if ($info) {
                 $objLink = ['href' => $info[0], 'title' => $info[1], 'type' => list_types()[$row['object_type']]['title']];

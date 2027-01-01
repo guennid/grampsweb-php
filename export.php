@@ -5,6 +5,12 @@
  */
 require_once __DIR__ . '/includes/functions.php';
 require_login();
+if (is_privacy_restricted()) {
+    http_response_code(403);
+    header('Content-Type: text/plain; charset=utf-8');
+    echo L('privacy.export_denied');
+    exit;
+}
 
 // GEDCOM-Version: ?v=551 fuer 5.5.1, sonst 7.0 (Standard)
 $gedVersion = (($_GET['v'] ?? '') === '551') ? '551' : '7';

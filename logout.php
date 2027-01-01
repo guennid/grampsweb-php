@@ -4,6 +4,7 @@ require_once __DIR__ . '/includes/functions.php';
 start_session();
 
 $_SESSION = [];
+share_cookie_clear();
 if (ini_get('session.use_cookies')) {
     $p = session_get_cookie_params();
     setcookie(session_name(), '', time() - 42000,

@@ -821,13 +821,31 @@ CREATE TABLE IF NOT EXISTS `users` (
   `username` varchar(100) NOT NULL,
   `password_hash` varchar(255) NOT NULL,
   `display_name` varchar(100) NOT NULL DEFAULT '',
-  `role` enum('admin','editor','guest') NOT NULL DEFAULT 'guest',
+  `role` enum('admin','editor','viewer','guest') NOT NULL DEFAULT 'guest',
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   `lang` varchar(5) DEFAULT NULL,
   `must_change_password` tinyint(1) NOT NULL DEFAULT 0,
   `password_changed_at` datetime DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_username` (`username`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- ------------------------------------------------------------
+-- share_links (oeffentliche Lese-Links mit Ablaufdatum)
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `share_links` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `token_hash` char(64) NOT NULL,
+  `label` varchar(100) NOT NULL DEFAULT '',
+  `expires_at` datetime NOT NULL,
+  `created_by` int(10) unsigned NOT NULL DEFAULT 0,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `revoked_at` datetime DEFAULT NULL,
+  `last_used_at` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_share_token` (`token_hash`),
+  KEY `idx_share_expires` (`expires_at`),
+  KEY `idx_share_creator` (`created_by`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- ------------------------------------------------------------

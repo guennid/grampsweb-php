@@ -34,7 +34,8 @@ $stmt = db()->prepare(
     'SELECT c.*, p.id AS person_pk, p.prefix, p.given_name, p.surname
        FROM citations c
        LEFT JOIN people p ON p.id = c.person_id
-      WHERE c.source_id = ?
+      WHERE c.source_id = ?'
+    . (is_privacy_restricted() ? ' AND ' . privacy_citation_condition_sql('c.person_id', 'c.event_id') : '') . '
       ORDER BY c.gramps_id'
 );
 $stmt->execute([$sid]);

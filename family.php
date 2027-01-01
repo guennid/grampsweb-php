@@ -30,7 +30,7 @@ if (!empty($family['wife_id']))    $partnerIds[] = (int)$family['wife_id'];
 if ($partnerIds) {
     $partnerIds = array_values(array_unique($partnerIds));
     $pIn = implode(',', array_fill(0, count($partnerIds), '?'));
-    $pSt = db()->prepare("SELECT id, prefix, given_name, surname FROM people WHERE id IN ($pIn)");
+    $pSt = db()->prepare("SELECT id, prefix, given_name, surname, birth_date, death_date, death_date_raw FROM people WHERE id IN ($pIn)");
     $pSt->execute($partnerIds);
     foreach ($pSt->fetchAll() as $pr) {
         $partnerRows[(int)$pr['id']] = $pr;
@@ -47,6 +47,9 @@ function family_partner(?int $id, string $fallback, array $partnerRows = []): st
     if (!$p) {
         return e($fallback);
     }
+    if (is_privacy_restricted() && person_is_living($p)) {
+        return e(L('privacy.living_person'));
+    }
     $name = trim($p['prefix'] . ' ' . $p['given_name'] . ' ' . $p['surname']);
     return dt_person_link($id, $name);
 }
@@ -56,7 +59,8 @@ $wifeHtml    = family_partner($family['wife_id'] ? (int)$family['wife_id'] : nul
 
 // Kinder
 $stmt = db()->prepare(
-    'SELECT p.id, p.gramps_id, p.prefix, p.given_name, p.surname, p.sex, fc.priv
+    'SELECT p.id, p.gramps_id, p.prefix, p.given_name, p.surname, p.sex, fc.priv,
+            p.birth_date, p.death_date, p.death_date_raw
        FROM family_children fc
        JOIN people p ON p.id = fc.child_id
       WHERE fc.family_id = ?
@@ -65,17 +69,36 @@ $stmt = db()->prepare(
 $stmt->execute([$fid]);
 $children = $stmt->fetchAll();
 
+// DSGVO: Gäste/öffentliche Links — lebende Familienmitglieder maskieren,
+// ereignis-/notizbezogene Angaben der Familie dann ausblenden.
+$husbandRow = $family['husband_id'] ? ($partnerRows[(int)$family['husband_id']] ?? null) : null;
+$wifeRow    = $family['wife_id'] ? ($partnerRows[(int)$family['wife_id']] ?? null) : null;
+$husbandLiving = is_privacy_restricted() && $husbandRow !== null && person_is_living($husbandRow);
+$wifeLiving    = is_privacy_restricted() && $wifeRow !== null && person_is_living($wifeRow);
+$familyHasLiving = $husbandLiving || $wifeLiving;
+if (!$familyHasLiving && is_privacy_restricted()) {
+    foreach ($children as $c) {
+        if (person_is_living($c)) {
+            $familyHasLiving = true;
+            break;
+        }
+    }
+}
+
 // Ereignisse der Familie (Heirat, Scheidung, ...)
-$stmt = db()->prepare(
-    'SELECT ev.*, pl.name AS place_name
-       FROM event_families ef
-       JOIN events ev ON ev.id = ef.event_id
-       LEFT JOIN places pl ON pl.id = ev.place_id
-      WHERE ef.family_id = ?
-      ORDER BY ev.date_val IS NULL, ev.date_val'
-);
-$stmt->execute([$fid]);
-$famEvents = $stmt->fetchAll();
+$famEvents = [];
+if (!$familyHasLiving) {
+    $stmt = db()->prepare(
+        'SELECT ev.*, pl.name AS place_name
+           FROM event_families ef
+           JOIN events ev ON ev.id = ef.event_id
+           LEFT JOIN places pl ON pl.id = ev.place_id
+          WHERE ef.family_id = ?
+          ORDER BY ev.date_val IS NULL, ev.date_val'
+    );
+    $stmt->execute([$fid]);
+    $famEvents = $stmt->fetchAll();
+}
 
 // Vorausfuellung fuer den Ereignis-Editor (via ?edit_event=<id>)
 $editEvent = null;
@@ -200,30 +223,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['fevt_action'] ?? '') !== '
     }
 }
 
-// Notizen
-$stmt = db()->prepare(
-    'SELECT n.* FROM note_links nl JOIN notes n ON n.id = nl.note_id
-      WHERE nl.ref_type = "family" AND nl.ref_id = ?
-      ORDER BY n.gramps_id'
-);
-$stmt->execute([$fid]);
-$notes = $stmt->fetchAll();
+// Notizen, Attribute, URLs, Tags (bei Familien mit lebenden Personen ausblenden)
+$notes = [];
+$attrs = [];
+$urls  = [];
+$tags  = [];
+if (!$familyHasLiving) {
+    $stmt = db()->prepare(
+        'SELECT n.* FROM note_links nl JOIN notes n ON n.id = nl.note_id
+          WHERE nl.ref_type = "family" AND nl.ref_id = ?
+          ORDER BY n.gramps_id'
+    );
+    $stmt->execute([$fid]);
+    $notes = $stmt->fetchAll();
 
-// Attribute, URLs, Tags
-$stmt = db()->prepare("SELECT * FROM attributes WHERE ref_type = 'family' AND ref_id = ? ORDER BY attr_type");
-$stmt->execute([$fid]);
-$attrs = $stmt->fetchAll();
+    $stmt = db()->prepare("SELECT * FROM attributes WHERE ref_type = 'family' AND ref_id = ? ORDER BY attr_type");
+    $stmt->execute([$fid]);
+    $attrs = $stmt->fetchAll();
 
-$stmt = db()->prepare("SELECT * FROM urls WHERE ref_type = 'family' AND ref_id = ?");
-$stmt->execute([$fid]);
-$urls = $stmt->fetchAll();
+    $stmt = db()->prepare("SELECT * FROM urls WHERE ref_type = 'family' AND ref_id = ?");
+    $stmt->execute([$fid]);
+    $urls = $stmt->fetchAll();
 
-$stmt = db()->prepare(
-    'SELECT t.name, t.color FROM tag_links tl JOIN tags t ON t.id = tl.tag_id
-      WHERE tl.ref_type = "family" AND tl.ref_id = ?'
-);
-$stmt->execute([$fid]);
-$tags = $stmt->fetchAll();
+    $stmt = db()->prepare(
+        'SELECT t.name, t.color FROM tag_links tl JOIN tags t ON t.id = tl.tag_id
+          WHERE tl.ref_type = "family" AND tl.ref_id = ?'
+    );
+    $stmt->execute([$fid]);
+    $tags = $stmt->fetchAll();
+}
 
 $page_title = L('family.title', $family['gramps_id']);
 $active     = 'families';
@@ -250,12 +278,17 @@ include __DIR__ . '/includes/header.php';
         <?= dt_meta_table([
             L('col.husband')           => $husbandHtml,
             L('col.wife')              => $wifeHtml,
-            L('common.relationship')   => $family['rel_type'] ? e($family['rel_type']) : null,
-            L('col.marriage')          => dt_event_date($family['marriage_date'], $family['marriage_date_raw']) ?: null,
-            L('family.marriage_place') => $family['marriage_place'] ? e($family['marriage_place']) : null,
+            L('common.relationship')   => (!$husbandLiving && !$wifeLiving && $family['rel_type']) ? e($family['rel_type']) : null,
+            L('col.marriage')          => (!$husbandLiving && !$wifeLiving) ? (dt_event_date($family['marriage_date'], $family['marriage_date_raw']) ?: null) : null,
+            L('family.marriage_place') => (!$husbandLiving && !$wifeLiving && $family['marriage_place']) ? e($family['marriage_place']) : null,
         ]) ?>
     </div>
 </div>
+<?php if ($familyHasLiving): ?>
+    <div class="card privacy-notice u-font-size-13px">
+        &#128274; <?= e(L('privacy.family_masked_hint')) ?>
+    </div>
+<?php endif; ?>
 
 <div class="grid">
     <div>
@@ -381,11 +414,19 @@ include __DIR__ . '/includes/header.php';
                 <table class="data">
                     <thead><tr><th><?= e(L('col.name')) ?></th><th><?= e(L('col.gender')) ?></th><th>Gramps-ID</th><?php if (is_editor()): ?><th></th><?php endif; ?></tr></thead>
                     <tbody>
-                    <?php foreach ($children as $c): ?>
+                    <?php foreach ($children as $c):
+                        $childMasked = is_privacy_restricted() && person_is_living($c);
+                    ?>
                         <tr>
-                            <td><?= dt_person_link((int)$c['id'], trim($c['prefix'] . ' ' . $c['given_name'] . ' ' . $c['surname'])) ?> <?= dt_priv_badge($c['priv'] ?? 0) ?></td>
-                            <td><?= e(['M' => L('common.male'), 'F' => L('common.female')][$c['sex']] ?? L('common.unknown')) ?></td>
-                            <td><?= e($c['gramps_id']) ?></td>
+                            <td>
+                                <?php if ($childMasked): ?>
+                                    <?= e(L('privacy.living_person')) ?>
+                                <?php else: ?>
+                                    <?= dt_person_link((int)$c['id'], trim($c['prefix'] . ' ' . $c['given_name'] . ' ' . $c['surname'])) ?> <?= dt_priv_badge($c['priv'] ?? 0) ?>
+                                <?php endif; ?>
+                            </td>
+                            <td><?= $childMasked ? '&ndash;' : e(['M' => L('common.male'), 'F' => L('common.female')][$c['sex']] ?? L('common.unknown')) ?></td>
+                            <td><?= $childMasked ? '&ndash;' : e($c['gramps_id']) ?></td>
                             <?php if (is_editor()): ?>
                                 <td class="u-text-align-right">
                                     <form class="u-display-inline" method="post"

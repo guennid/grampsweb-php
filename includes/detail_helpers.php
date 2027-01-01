@@ -89,3 +89,18 @@ function dt_priv_badge($priv = 0): string
     }
     return '<span class="priv-chip" title="' . e(L('priv.hint')) . '">&#128274; ' . e(L('priv.label')) . '</span>';
 }
+
+/** Gesperrte Detailseite fuer Gäste/öffentliche Lese-Links (DSGVO: lebende Person). */
+function dt_privacy_masked(string $backHref, string $backLabel): void
+{
+    $page_title = L('privacy.masked_title');
+    $active     = '';
+    include __DIR__ . '/header.php';
+    echo '<div class="card privacy-notice">'
+       . '<h2 class="u-margin-top-0">&#128274; ' . e(L('privacy.masked_title')) . '</h2>'
+       . '<p class="u-color-text-dim">' . e(L('privacy.masked_text')) . '</p>'
+       . '<p class="u-margin-bottom-0"><a class="btn btn-outline" href="' . e($backHref) . '">&larr; '
+       . e($backLabel) . '</a></p></div>';
+    include __DIR__ . '/footer.php';
+    exit;
+}

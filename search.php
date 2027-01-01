@@ -9,7 +9,7 @@ require_login();
 search_ensure_schema();
 
 $user = current_user();
-$uid  = (int)$user['id'];
+$uid  = $user !== null ? (int)$user['id'] : 0;
 $pdo  = db();
 
 /** Hidden-Felder fuer die aktuellen Filter (fuer Speichern/Loeschen-Formulare). */
@@ -37,6 +37,10 @@ function search_hidden_filter_fields(array $f): string
 }
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+    if ($user === null) {
+        header('Location: search.php');
+        exit;
+    }
     csrf_check();
     $action = (string)($_POST['action'] ?? '');
     $pf = search_filters_from_array($_POST);
@@ -95,9 +99,12 @@ if (!empty($_SESSION['search_flash']) && is_array($_SESSION['search_flash'])) {
 $filters = search_filters_from_array($_GET);
 $hasCriteria = search_has_criteria($filters);
 $tags = $pdo->query('SELECT id, name FROM tags ORDER BY name, id')->fetchAll();
-$stSaved = $pdo->prepare('SELECT id, name, params, created_at FROM saved_searches WHERE user_id = ? ORDER BY name, id');
-$stSaved->execute([$uid]);
-$savedSearches = $stSaved->fetchAll();
+$savedSearches = [];
+if ($uid > 0) {
+    $stSaved = $pdo->prepare('SELECT id, name, params, created_at FROM saved_searches WHERE user_id = ? ORDER BY name, id');
+    $stSaved->execute([$uid]);
+    $savedSearches = $stSaved->fetchAll();
+}
 
 $result = null;
 $page = max(1, (int)($_GET['page'] ?? 1));
@@ -234,6 +241,7 @@ include __DIR__ . '/includes/header.php';
     </div>
 <?php endif; ?>
 
+<?php if ($user !== null): ?>
 <div class="card">
     <h3 class="u-margin-0-0-10px"><?= e(L('search.saved_heading')) ?></h3>
     <?php if (!$savedSearches): ?>
@@ -260,5 +268,6 @@ include __DIR__ . '/includes/header.php';
         <p class="u-margin-10px-0-0 u-font-size-12px u-color-text-dim"><?= e(L('search.save_hint')) ?></p>
     <?php endif; ?>
 </div>
+<?php endif; ?>
 
 <?php include __DIR__ . '/includes/footer.php'; ?>

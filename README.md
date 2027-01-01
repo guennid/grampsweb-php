@@ -32,6 +32,7 @@ Webspace oder mit XAMPP/LAMP läuft.
 | **Medien-Import mit Deduplizierung** und automatischem Aufräumen verwaister Dateien | ✅ (siehe unten) |
 | **Export:** Gramps XML, GEDCOM 7.0, CSV je Objekttyp, Medien-ZIP | ✅ `exportxml.php`, `export.php`, `exportcsv.php`, `exportmedia.php` |
 | **Gramps-WebSync-API** (Desktop-Plugin „Gramps Web Sync“, kompatibel zu Gramps 6.0) | ✅ (siehe unten) |
+| **Rollen und Datenschutz:** `admin`, `editor`, `viewer` (nur lesen, alle Daten inkl. lebender Personen), `guest` (nur lesen; Daten lebender Personen und verknüpfte Objekte ausgeblendet); optional öffentliche Lese-Links mit Ablaufdatum und Widerruf | ✅ `admin.php`, `share.php`, `includes/share_page.php` |
 | Administration: Benutzerverwaltung, Standardsprache, Upload-/Importgrenzen, Registrierung, Passwortregeln | ✅ `admin.php` |
 | **Monitoring & Systemstatus:** zentrales Fehlerlog, PHP/Extensions, DB-Größe, Import-Worker/Cron-Status, Medien-Waisen-Dry-Run, Health-Endpunkt | ✅ `admin.php?section=system`, `health.php`, `includes/monitoring_lib.php` |
 | **Automatisierte Tests & CI:** `php -l` über alle Dateien, PHPStan (Level 3), isolierte Tests für Import (Gramps/GEDCOM), Medien-Dedup/Cleanup, CRUD/Papierkorb und WebSync; GitHub-Actions-Matrix PHP 7.4/8.2 mit MariaDB | ✅ `test/`, `composer.json`, `phpstan.neon`, `.github/workflows/ci.yml` |
@@ -61,10 +62,11 @@ Webspace oder mit XAMPP/LAMP läuft.
    (Demo-Personen mit Jahrestagen relativ zu heute). Der Installer lädt diese
    Datei absichtlich **nicht** – eine frische Installation ist leer.
 
-**Schema:** Der Installer spielt `sql/schema.sql` (47 Tabellen) ein und
+**Schema:** Der Installer spielt `sql/schema.sql` (48 Tabellen) ein und
 ergänzt danach über `GrampsImporter::ensureSchema()` alle Laufzeit-Tabellen,
 -spalten und Performance-Indizes (u. a. `saved_searches`, `tree_views`,
-`idx_people_name`, `idx_events_place_date` sowie die FULLTEXT-Indizes
+`share_links`, die Rolle `viewer` im `users`-Enum, `idx_people_name`,
+`idx_events_place_date` sowie die FULLTEXT-Indizes
 `ft_people_name`/`ft_person_names`). Eine frische Installation entspricht damit dem vollständigen
 Datenbankschema (Tabellen, Spalten und Indizes). Bestehende Installationen
 erhalten die neuen Indizes idempotent beim nächsten Import bzw. über
@@ -79,8 +81,22 @@ Web-Zugriff auf SQL-Skripte bzw. Include-Dateien.
   Administrator angelegte/zurückgesetzte Konten müssen ihr Passwort bei der
   nächsten Anmeldung über `password.php` ändern.
 - Neue Registrierungen sind standardmäßig deaktiviert (Admin → Einstellungen).
-- Formulare sind CSRF-geschützt; Rollen: `admin`, `editor`, `guest`
-  (Gäste haben nur Lesezugriff).
+- Formulare sind CSRF-geschützt; Rollen: `admin`, `editor`, `viewer` und
+  `guest`. **Redakteur/Administrator** dürfen pflegen; **Betrachter (`viewer`)**
+  hat nur Lesezugriff, sieht aber alle Daten einschließlich lebender Personen;
+  **Gast (`guest`)** hat nur Lesezugriff und sieht gemäß DSGVO keine Daten
+  lebender Personen. Als lebend gilt, wer kein Todesdatum/-text hat und
+  unbekannt oder jünger als 110 Jahre alt ist. Für Gäste werden lebende
+  Personen aus Listen/Suche/Bäumen/Berichten ausgeblendet, Detailseiten
+  maskiert und verknüpfte Ereignisse/Notizen/Medien/Zitate verborgen;
+  Export- und WebSync-Zugriff sind für Gäste gesperrt.
+- **Öffentliche Lese-Links:** Administratoren können unter
+  **Administration → Freigaben** zeitlich befristete Lese-Links erstellen,
+  widerrufen oder löschen. Der Link (`share.php?t=…`) setzt ein HttpOnly-Cookie
+  und erlaubt ausschließlich die schreibgeschützten Lese-Seiten; Ablauf und
+  Widerruf werden serverseitig geprüft, lebende Personen bleiben wie bei Gästen
+  ausgeblendet. Der Token wird nur einmal angezeigt und nur als SHA-256-Hash
+  gespeichert.
 - `test/` enthält nur Entwicklungs-/Testskripte und Testdaten und gehört nicht
   in den Live-Webroot; im Git-Repo schützt `test/.htaccess` vor direktem
   Web-Zugriff.
@@ -254,6 +270,7 @@ grampsweb-php/
 ├── .github/workflows/ci.yml # CI-Matrix PHP 7.4/8.2 + MariaDB (Lint, PHPStan, Tests)
 ├── install.php             # Einmaliger Installer (danach löschen!)
 ├── login.php / logout.php  # Anmeldung
+├── share.php               # Einstieg für öffentliche Lese-Links (Token, Ablauf, Cookie)
 ├── register.php            # Registrierung (wenn freigeschaltet)
 ├── password.php            # Passwort ändern
 ├── index.php               # Startseite
@@ -286,7 +303,7 @@ grampsweb-php/
 ├── import.php / import_status.php / import_tick.php
 ├── import_worker.php / import_worker_cron.php
 ├── exportxml.php / export.php / exportcsv.php / exportmedia.php
-├── admin.php               # Administration (Einstellungen, Benutzer, Systemstatus)
+├── admin.php               # Administration (Einstellungen, Benutzer, Freigaben, Systemstatus)
 ├── health.php              # Health-Endpunkt (JSON, 200/503, ohne Login)
 ├── users.php               # Alte Adresse → admin.php
 ├── reports.php             # Berichte (Druck/PDF)
@@ -316,13 +333,14 @@ grampsweb-php/
 │   ├── import_form.php / import_job_card.php / import_job_run.php / import_jobs.php
 │   ├── websync_api.php     # WebSync-API: Auth, Export, Medien, Transaktionen
 │   ├── header.php / footer.php
-│   ├── users_page.php      # Benutzerverwaltung
+│   ├── users_page.php      # Benutzerverwaltung (Rollen inkl. viewer/guest)
+│   ├── share_page.php      # Verwaltung öffentlicher Lese-Links (Freigaben)
 │   ├── search_lib.php      # Suchabfragen, Filter, Typauflösung, Schema
 │   ├── reports_lib.php     # Berichtskatalog, Berichte, HTML-/Druck-/PDF-Ausgabe
 │   ├── system_status.php   # Admin-Seite Systemstatus/Monitoring
 │   ├── fpdf.php            # PDF-Bibliothek für Berichte
 │   └── .htaccess           # Sperrt direkten Web-Zugriff auf Includes
-├── lang/de.php / lang/en.php  # Sprachdateien (1180 Schlüssel je Sprache)
+├── lang/de.php / lang/en.php  # Sprachdateien (1229 Schlüssel je Sprache)
 ├── assets/css/style.css    # Designsystem (Tokens, moderne Optik, Mobile, A11y)
 ├── assets/css/utilities.css # Utility-Klassen (Ersatz statischer Inline-Styles)
 ├── assets/css/tree-print.css / report-print.css (+ -landscape) # Druck-Layouts
@@ -338,12 +356,14 @@ grampsweb-php/
 │   ├── import_test.php     # Gramps-XML/-GPKG- und GEDCOM-Import
 │   ├── media_test.php      # Dateinamen, Dedup (.gpkg/media.checksum), Cleanup/Papierkorb
 │   ├── crud_test.php       # CRUD, Validierung, Referenzen, Papierkorb/Wiederherstellen
+│   ├── search_ui_test.php  # FULLTEXT-Suche, Indizes, Lazy-Loading
+│   ├── privacy_test.php    # Rolle viewer, DSGVO-Maskierung, öffentliche Lese-Links
 │   ├── websync_test.php    # WebSync-API End-to-End (HTTP + DB, 113 Pruefungen)
 │   ├── lint.php / run_tests.php / ci_setup_db.php / server_router.php
 │   └── ingalls.gramps / periodical.gramps / ... (Fixtures)
 
 └── sql/
-    ├── schema.sql          # Vollständiges Datenbankschema (47 Tabellen)
+    ├── schema.sql          # Vollständiges Datenbankschema (48 Tabellen)
     ├── sample_data.sql     # Optionale Beispieldaten (nicht vom Installer geladen)
     └── .htaccess           # Sperrt direkten Web-Zugriff auf SQL-Dateien
 ```
@@ -630,13 +650,16 @@ php test/websync_test.php        # WebSync End-to-End gegen laufenden Server
 ```
 
 - **Isolierte Tests:** `import_test.php` (Gramps `.gramps`/`.gpkg`, Ersetzen/Wipe,
-  GEDCOM 5.5.1, Schema mit 47 Tabellen), `media_test.php` (Umlaute/Dateinamen,
+  GEDCOM 5.5.1, Schema mit 48 Tabellen), `media_test.php` (Umlaute/Dateinamen,
   GPKG-Deduplizierung gleicher Bytes, Cleanup mit Dry-Run/Backup/`keep`/Papierkorb-
   Schutz), `crud_test.php` (Validierung, Anlegen/Bearbeiten/Loeschen,
-  Referenzaufloesung, `person_names`-Spiegelung, Protokoll, Papierkorb-Restore)
-  und `search_ui_test.php` (FULLTEXT-Indizes und Personensuche inkl.
+  Referenzaufloesung, `person_names`-Spiegelung, Protokoll, Papierkorb-Restore),
+  `search_ui_test.php` (FULLTEXT-Indizes und Personensuche inkl.
   Umlaut-Varianten, LIKE-Fallback, Familiensuche ohne korreliertes `EXISTS`,
-  gebuendeltes Laden mit `bm_fetch_objects()`, Lazy-Loading-Attribute).
+  gebuendeltes Laden mit `bm_fetch_objects()`, Lazy-Loading-Attribute) und
+  `privacy_test.php` (Rolle `viewer`, DSGVO-Maskierung für Gäste, Lebend-Regel
+  in PHP/SQL, Sichtbarkeit verknüpfter Objekte, Mediendatei-Sperre sowie
+  Gültigkeit, Widerruf und Ablauf öffentlicher Lese-Links).
   Sie legen temporaere Datenbanken und Medienordner an und raeumen sie am Ende
   vollstaendig auf; Live-Daten und `assets/media/` werden nie beruehrt.
 - **Testkonfiguration:** Fuer CI/Testlaeufe werden `GRAMPS_TEST_DB_NAME`,

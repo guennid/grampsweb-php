@@ -42,6 +42,11 @@ if (!$person) {
 
 $pid = (int)$person['id'];
 
+// DSGVO: Gäste und öffentliche Lese-Links sehen lebende Personen nicht.
+if (!privacy_person_allowed($person)) {
+    dt_privacy_masked('list.php?type=people', L('person.back_to_list'));
+}
+
 // ---------- Medien-Aktionen: hochladen / verknuepfen / entfernen ----------
 $mediaMsg    = null;
 $mediaError  = null;
@@ -387,7 +392,8 @@ $stmt = db()->prepare(
        FROM event_participants ep
        JOIN events ev ON ev.id = ep.event_id
        LEFT JOIN places p ON p.id = ev.place_id
-      WHERE ep.person_id = ?
+      WHERE ep.person_id = ?'
+    . (is_privacy_restricted() ? ' AND ' . privacy_event_condition_sql('ev.id') : '') . '
       ORDER BY ev.date_val IS NULL, ev.date_val'
 );
 $stmt->execute([$pid]);
@@ -398,7 +404,7 @@ $events = $stmt->fetchAll();
 // postet auf dieselbe URL (inkl. ?edit_event), sonst bliebe der Dialog offen.
 $evtJustSaved = (($_POST['event_action'] ?? '') === 'save') && ($evtError === null);
 $editEvent = null;
-if (!empty($_GET['edit_event']) && !$evtJustSaved) {
+if (is_editor() && !empty($_GET['edit_event']) && !$evtJustSaved) {
     $st = db()->prepare(
         'SELECT e.*, pl.name AS place_name
            FROM events e
@@ -413,7 +419,9 @@ if (!empty($_GET['edit_event']) && !$evtJustSaved) {
 $stmt = db()->prepare(
     "SELECT f.*,
             CONCAT(h.prefix,' ',h.given_name,' ',h.surname) AS husband_name, h.id AS husband_pk,
-            CONCAT(w.prefix,' ',w.given_name,' ',w.surname) AS wife_name,    w.id AS wife_pk
+            h.birth_date AS husband_birth_date, h.death_date AS husband_death_date, h.death_date_raw AS husband_death_raw,
+            CONCAT(w.prefix,' ',w.given_name,' ',w.surname) AS wife_name,    w.id AS wife_pk,
+            w.birth_date AS wife_birth_date, w.death_date AS wife_death_date, w.death_date_raw AS wife_death_raw
        FROM families f
        LEFT JOIN people h ON h.id = f.husband_id
        LEFT JOIN people w ON w.id = f.wife_id
@@ -429,7 +437,8 @@ if ($ownFamilies) {
     $ids = array_column($ownFamilies, 'id');
     $in  = implode(',', array_fill(0, count($ids), '?'));
     $stmt = db()->prepare(
-        "SELECT fc.family_id, fc.priv, p.id, p.gramps_id, p.given_name, p.surname, p.prefix, p.sex
+        "SELECT fc.family_id, fc.priv, p.id, p.gramps_id, p.given_name, p.surname, p.prefix, p.sex,
+                p.birth_date, p.death_date, p.death_date_raw
            FROM family_children fc
            JOIN people p ON p.id = fc.child_id
           WHERE fc.family_id IN ($in)
@@ -437,6 +446,9 @@ if ($ownFamilies) {
     );
     $stmt->execute($ids);
     foreach ($stmt->fetchAll() as $c) {
+        if (!privacy_person_allowed($c)) {
+            continue;
+        }
         $childrenByFamily[$c['family_id']][] = $c;
     }
 }
@@ -445,7 +457,9 @@ if ($ownFamilies) {
 $stmt = db()->prepare(
     "SELECT f.id, f.gramps_id, f.rel_type, f.marriage_date,
             CONCAT(h.prefix,' ',h.given_name,' ',h.surname) AS husband_name,
-            CONCAT(w.prefix,' ',w.given_name,' ',w.surname) AS wife_name
+            h.birth_date AS husband_birth_date, h.death_date AS husband_death_date, h.death_date_raw AS husband_death_raw,
+            CONCAT(w.prefix,' ',w.given_name,' ',w.surname) AS wife_name,
+            w.birth_date AS wife_birth_date, w.death_date AS wife_death_date, w.death_date_raw AS wife_death_raw
        FROM family_children fc
        JOIN families f ON f.id = fc.family_id
        LEFT JOIN people h ON h.id = f.husband_id
@@ -513,19 +527,23 @@ $tags = $stmt->fetchAll();
 
 // ---------- Verbindungen zu anderen Personen ----------
 $stmt = db()->prepare(
-    'SELECT pa.assoc_type, o.id, o.gramps_id, o.given_name, o.surname, o.prefix
+    'SELECT pa.assoc_type, o.id, o.gramps_id, o.given_name, o.surname, o.prefix,
+            o.birth_date, o.death_date, o.death_date_raw
        FROM person_associations pa
        JOIN people o ON o.id = pa.other_id
       WHERE pa.person_id = ?
       UNION
-      SELECT pa.assoc_type, o.id, o.gramps_id, o.given_name, o.surname, o.prefix
+      SELECT pa.assoc_type, o.id, o.gramps_id, o.given_name, o.surname, o.prefix,
+             o.birth_date, o.death_date, o.death_date_raw
        FROM person_associations pa
        JOIN people o ON o.id = pa.person_id
       WHERE pa.other_id = ?
       ORDER BY surname, given_name'
 );
 $stmt->execute([$pid, $pid]);
-$associations = $stmt->fetchAll();
+$associations = array_values(array_filter($stmt->fetchAll(), static function (array $a): bool {
+    return !is_privacy_restricted() || !person_is_living($a);
+}));
 
 $page_title = $displayName;
 $active     = 'people';
@@ -673,6 +691,14 @@ include __DIR__ . '/includes/header.php';
                     $isHusband = ((int)$f['husband_pk'] === $pid);
                     $spouseName = $isHusband ? ($f['wife_name'] ?: '–') : ($f['husband_name'] ?: '–');
                     $spouseId   = $isHusband ? $f['wife_pk'] : $f['husband_pk'];
+                    if (is_privacy_restricted() && $spouseId) {
+                        $spouseData = $isHusband
+                            ? ['birth_date' => $f['wife_birth_date'] ?? null, 'death_date' => $f['wife_death_date'] ?? null, 'death_date_raw' => $f['wife_death_raw'] ?? null]
+                            : ['birth_date' => $f['husband_birth_date'] ?? null, 'death_date' => $f['husband_death_date'] ?? null, 'death_date_raw' => $f['husband_death_raw'] ?? null];
+                        if (person_is_living($spouseData)) {
+                            continue;
+                        }
+                    }
                 ?>
                     <div class="family-block">
                         <p class="u-margin-0">
@@ -736,13 +762,26 @@ include __DIR__ . '/includes/header.php';
 
             <?php if ($childFamilies): ?>
                 <h4 class="u-margin-12px-0-6px u-font-size-14px"><?= e(L('person.parent_family')) ?></h4>
-                <?php foreach ($childFamilies as $f): ?>
+                <?php foreach ($childFamilies as $f):
+                    $hLiving = is_privacy_restricted() && person_is_living([
+                        'birth_date' => $f['husband_birth_date'] ?? null,
+                        'death_date' => $f['husband_death_date'] ?? null,
+                        'death_date_raw' => $f['husband_death_raw'] ?? null,
+                    ]);
+                    $wLiving = is_privacy_restricted() && person_is_living([
+                        'birth_date' => $f['wife_birth_date'] ?? null,
+                        'death_date' => $f['wife_death_date'] ?? null,
+                        'death_date_raw' => $f['wife_death_raw'] ?? null,
+                    ]);
+                    $hName = $hLiving ? L('privacy.living_person') : trim((string)$f['husband_name']);
+                    $wName = $wLiving ? L('privacy.living_person') : trim((string)$f['wife_name']);
+                ?>
                     <div class="family-block">
                         <p class="u-margin-0 u-font-size-14px">
-                            <?= trim($f['husband_name']) !== '' ? e(trim($f['husband_name'])) : '–' ?>
+                            <?= $hName !== '' ? e($hName) : '–' ?>
                             &amp;
-                            <?= trim($f['wife_name']) !== '' ? e(trim($f['wife_name'])) : '–' ?>
-                            <?php if ($f['rel_type']): ?> <small>(<?= e($f['rel_type']) ?>)</small><?php endif; ?>
+                            <?= $wName !== '' ? e($wName) : '–' ?>
+                            <?php if (!$hLiving && !$wLiving && $f['rel_type']): ?> <small>(<?= e($f['rel_type']) ?>)</small><?php endif; ?>
                         </p>
                         <?php if (is_editor()): ?>
                             <div class="u-margin-4px-0-0 u-display-flex u-gap-6px u-align-items-center">

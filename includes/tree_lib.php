@@ -58,6 +58,9 @@ function tree_name(?array $p): string
     if (!$p) {
         return L('tree.unknown');
     }
+    if (is_privacy_restricted() && person_is_living($p)) {
+        return L('privacy.living_person');
+    }
     $n = trim($p['prefix'] . ' ' . $p['given_name'] . ' ' . $p['surname']);
     return $n !== '' ? $n : $p['gramps_id'];
 }
@@ -84,7 +87,8 @@ function tree_search(PDO $pdo, string $q, int $limit = 20): array
         'SELECT DISTINCT p.id, p.prefix, p.given_name, p.surname, p.birth_date
            FROM person_names pn
            JOIN people p ON p.id = pn.person_id
-          WHERE ' . $cond . '
+          WHERE ' . $cond
+          . (is_privacy_restricted() ? ' AND NOT ' . privacy_living_sql('p') : '') . '
           ORDER BY p.surname, p.given_name
           LIMIT ' . (int)$limit
     );
@@ -96,6 +100,9 @@ function tree_search(PDO $pdo, string $q, int $limit = 20): array
 function tree_lifespan(?array $p): string
 {
     if (!$p) {
+        return '';
+    }
+    if (is_privacy_restricted() && person_is_living($p)) {
         return '';
     }
     $b = $p['birth_date'] ?: ($p['birth_date_raw'] ?? '');
@@ -118,6 +125,9 @@ function tree_is_living(?array $p): bool
 function tree_photo(PDO $pdo, ?array $p): ?string
 {
     if (!$p) {
+        return null;
+    }
+    if (is_privacy_restricted() && person_is_living($p)) {
         return null;
     }
     static $cache = null;

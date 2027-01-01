@@ -527,6 +527,24 @@ function search_build_type_query(string $type, array $f, array $placeIds, array 
         return ['select' => '', 'from' => '', 'conditions' => [], 'params' => [], 'supported' => false];
     }
 
+    // DSGVO: Gäste und öffentliche Lese-Links sehen keine lebenden Personen
+    // und keine Objekte, die mit ihnen verknuepft sind.
+    if (is_privacy_restricted()) {
+        if ($type === 'people') {
+            $conds[] = 'NOT ' . privacy_living_sql('p');
+        } elseif ($type === 'families') {
+            $conds[] = privacy_partner_condition_sql('f.husband_id', 'f.wife_id');
+        } elseif ($type === 'events') {
+            $conds[] = privacy_event_condition_sql('e.id');
+        } elseif ($type === 'citations') {
+            $conds[] = privacy_citation_condition_sql('c.person_id', 'c.event_id');
+        } elseif ($type === 'notes') {
+            $conds[] = privacy_note_condition_sql('n.id', 'n.person_id');
+        } elseif ($type === 'media') {
+            $conds[] = privacy_media_condition_sql('m.id', 'm.person_id');
+        }
+    }
+
     return [
         'select' => $select,
         'from' => $from,

@@ -13,22 +13,24 @@
 /** Hauptperson: ?id, sonst derselbe Default wie tree.php (is_main, dann erste Person) */
 function tl_main_person(PDO $pdo, int $pid): ?array
 {
+    $cols = 'id, prefix, given_name, surname, birth_date, death_date, death_date_raw';
+    $priv = is_privacy_restricted() ? ' AND NOT ' . privacy_living_sql('') : '';
     if ($pid > 0) {
-        $stmt = $pdo->prepare('SELECT id, prefix, given_name, surname FROM people WHERE id = ?');
+        $stmt = $pdo->prepare("SELECT $cols FROM people WHERE id = ?$priv");
         $stmt->execute([$pid]);
         $row = $stmt->fetch();
         if ($row) {
             return $row;
         }
     }
-    $pid = (int)$pdo->query('SELECT id FROM people WHERE is_main = 1 LIMIT 1')->fetchColumn();
+    $pid = (int)$pdo->query("SELECT id FROM people WHERE is_main = 1$priv LIMIT 1")->fetchColumn();
     if (!$pid) {
-        $pid = (int)$pdo->query('SELECT id FROM people ORDER BY surname, given_name LIMIT 1')->fetchColumn();
+        $pid = (int)$pdo->query("SELECT id FROM people WHERE 1=1$priv ORDER BY surname, given_name LIMIT 1")->fetchColumn();
     }
     if (!$pid) {
         return null;
     }
-    $stmt = $pdo->prepare('SELECT id, prefix, given_name, surname FROM people WHERE id = ?');
+    $stmt = $pdo->prepare("SELECT $cols FROM people WHERE id = ?$priv");
     $stmt->execute([$pid]);
     return $stmt->fetch() ?: null;
 }

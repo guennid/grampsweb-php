@@ -47,7 +47,8 @@ $altNames = $stmt->fetchAll();
 $stmt = db()->prepare(
     'SELECT ev.id, ev.gramps_id, ev.event_type, ev.date_val, ev.date_raw
        FROM events ev
-      WHERE ev.place_id = ?
+      WHERE ev.place_id = ?'
+    . (is_privacy_restricted() ? ' AND ' . privacy_event_condition_sql('ev.id') : '') . '
       ORDER BY ev.date_val IS NULL, ev.date_val'
 );
 $stmt->execute([$pid]);
@@ -59,7 +60,8 @@ $stmt = db()->prepare(
        FROM event_participants ep
        JOIN events ev ON ev.id = ep.event_id
        JOIN people p  ON p.id = ep.person_id
-      WHERE ev.place_id = ?
+      WHERE ev.place_id = ?'
+    . (is_privacy_restricted() ? ' AND NOT ' . privacy_living_sql('p') : '') . '
       ORDER BY p.surname, p.given_name'
 );
 $stmt->execute([$pid]);

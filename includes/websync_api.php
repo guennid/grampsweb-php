@@ -125,7 +125,10 @@ function ws_permissions_for_role(string $role): array
         return ['ViewPrivate', 'ModifyPrivate', 'ModifyShared', 'ModifyOwner',
             'DeletePrivate', 'DeleteShared', 'DeleteOwner'];
     }
-    return ['ViewPrivate'];
+    if (in_array($role, ['editor', 'viewer'], true)) {
+        return ['ViewPrivate'];
+    }
+    return [];
 }
 
 /** Sync-Tabellen anlegen (idempotent) */
@@ -259,6 +262,10 @@ function ws_token(PDO $pdo): void
     }
     if (!empty($u['must_change_password'])) {
         ws_out(403, ['error' => 'Passwort muss zuerst in der Weboberflaeche geaendert werden']);
+        return;
+    }
+    if (!in_array((string)($u['role'] ?? ''), ['admin', 'editor', 'viewer'], true)) {
+        ws_out(403, ['error' => 'Kein WebSync-Zugriff fuer Gaeste']);
         return;
     }
     login_throttle_reset($ip, $username);
@@ -462,6 +469,10 @@ function ws_token_sync(PDO $pdo): void
     $row = $st->fetch();
     if ($row === false || strtotime((string)$row['expires_at']) < time()) {
         ws_out(401, ['error' => 'Sync-Token ungueltig oder abgelaufen']);
+        return;
+    }
+    if (!in_array((string)($row['role'] ?? ''), ['admin', 'editor', 'viewer'], true)) {
+        ws_out(403, ['error' => 'Kein WebSync-Zugriff fuer Gaeste']);
         return;
     }
     $access = ws_jwt([

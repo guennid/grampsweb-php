@@ -21,6 +21,11 @@ if (!$event) {
 
 $eid = (int)$event['id'];
 
+// DSGVO: Ereignisse mit lebenden Teilnehmern/Familien fuer Gaeste sperren.
+if (!privacy_event_allowed(db(), $eid)) {
+    dt_privacy_masked('list.php?type=events', L('event.back_to_list'));
+}
+
 // Ort
 $place = null;
 if ($event['place_id']) {
@@ -31,7 +36,8 @@ if ($event['place_id']) {
 
 // Beteiligte Personen
 $stmt = db()->prepare(
-    'SELECT p.id, p.gramps_id, p.prefix, p.given_name, p.surname, ep.role, ep.priv
+    'SELECT p.id, p.gramps_id, p.prefix, p.given_name, p.surname, ep.role, ep.priv,
+            p.birth_date, p.death_date, p.death_date_raw
        FROM event_participants ep
        JOIN people p ON p.id = ep.person_id
       WHERE ep.event_id = ?

@@ -1574,6 +1574,20 @@ class GrampsImporter
                 KEY idx_app_errors_time (created_at),
                 KEY idx_app_errors_level (level)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4',
+            'CREATE TABLE IF NOT EXISTS share_links (
+                id          INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                token_hash  CHAR(64) NOT NULL,
+                label       VARCHAR(100) NOT NULL DEFAULT \'\',
+                expires_at  DATETIME NOT NULL,
+                created_by  INT UNSIGNED NOT NULL DEFAULT 0,
+                created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                revoked_at  DATETIME NULL,
+                last_used_at DATETIME NULL,
+                PRIMARY KEY (id),
+                UNIQUE KEY uq_share_token (token_hash),
+                KEY idx_share_expires (expires_at),
+                KEY idx_share_creator (created_by)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4',
             'CREATE TABLE IF NOT EXISTS merge_log (
                 id                INT UNSIGNED NOT NULL AUTO_INCREMENT,
                 user_id           INT UNSIGNED NOT NULL DEFAULT 0,
@@ -1709,6 +1723,8 @@ class GrampsImporter
             'ALTER TABLE citations MODIFY date_raw VARCHAR(255) NULL',
             // Vornamen: GEDCOM-Zitate bis mind. 358 Zeichen im Vornamen-Feld
             'ALTER TABLE person_names MODIFY given_names TEXT NOT NULL',
+            // Rolle "viewer" (nur lesen, Vollzugriff inkl. lebender Personen)
+            "ALTER TABLE users MODIFY role ENUM('admin','editor','viewer','guest') NOT NULL DEFAULT 'guest'",
         ];
         foreach ($modDefs as $sql) {
             try { $this->pdo->exec($sql); } catch (PDOException $e) { /* schon so */ }

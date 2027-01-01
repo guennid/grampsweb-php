@@ -108,7 +108,8 @@ if ($person) {
     }
 }
 
-$title = $viewLabel . ' – ' . ($person ? tree_name($person) . ' (' . $person['gramps_id'] . ')' : '');
+$printMasked = $person && is_privacy_restricted() && person_is_living($person);
+$title = $viewLabel . ' – ' . ($person ? tree_name($person) . ($printMasked ? '' : ' (' . $person['gramps_id'] . ')') : '');
 $ptFmt = function (float $v): string {
     return number_format($v, 1, current_lang() === 'de' ? ',' : '.', '');
 };
@@ -314,7 +315,7 @@ $fRows    = $fs($gridOn, L('tree.print.tip_cols_rows'), L('tree.print.tip_inacti
 <div class="tp-pages">
 <?php
 $metaLines = [
-    L('tree.print.glue_person', tree_name($person), $person['gramps_id']),
+    L('tree.print.glue_person', tree_name($person), $printMasked ? '' : $person['gramps_id']),
     L('tree.print.glue_view', $viewLabel, $genLabel),
     L('tree.print.glue_grid', (string)$plan['cols'], (string)$plan['rows'], (string)$plan['sheetCount'], (string)(int)round((float)$plan['overlap'])),
     L('tree.print.glue_size', $numFmt($diag['w'] * $plan['factor']), $numFmt($diag['h'] * $plan['factor']), (string)(int)round($plan['factor'] * 100), $paper, $orientLabel($plan['orient'])),

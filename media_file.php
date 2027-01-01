@@ -34,6 +34,12 @@ if ($path === null || !is_file($path) || !is_readable($path)) {
     echo 'Datei nicht gefunden';
     exit;
 }
+if (privacy_media_file_restricted($name)) {
+    http_response_code(404);
+    header('Content-Type: text/plain; charset=utf-8');
+    echo 'Datei nicht gefunden';
+    exit;
+}
 
 $size  = (int)filesize($path);
 $mtime = (int)filemtime($path);

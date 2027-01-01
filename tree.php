@@ -45,14 +45,15 @@ function tree_card(PDO $pdo, ?array $p, bool $center, bool $chev, int $gen): str
              . '<div class="gw-cardinfo"><div class="gw-name">' . e(L('tree.unknown')) . '</div></div>'
              . '</div>';
     }
-    $photo = tree_photo($pdo, $p);
-    $initial = mb_strtoupper(mb_substr(trim($p['given_name'] . ' ' . $p['surname']), 0, 1));
+    $masked  = is_privacy_restricted() && person_is_living($p);
+    $photo   = $masked ? null : tree_photo($pdo, $p);
+    $initial = $masked ? '?' : mb_strtoupper(mb_substr(trim($p['given_name'] . ' ' . $p['surname']), 0, 1));
     $avatar = $photo !== null
         ? '<div class="gw-avatar"><img src="' . e(media_url($photo)) . '" alt="" width="38" height="38" loading="lazy" decoding="async"></div>'
         : '<div class="gw-avatar">' . e($initial !== '' ? $initial : '?') . '</div>';
 
-    $b = $p['birth_date'] ?: ($p['birth_date_raw'] ?? '');
-    $d = $p['death_date'] ?: ($p['death_date_raw'] ?? '');
+    $b = $masked ? '' : ($p['birth_date'] ?: ($p['birth_date_raw'] ?? ''));
+    $d = $masked ? '' : ($p['death_date'] ?: ($p['death_date_raw'] ?? ''));
     $dates = '';
     if ($b !== '') {
         $dates .= '<div class="gw-dates">* ' . e(fmt_date($b)) . '</div>';
@@ -77,8 +78,8 @@ function tree_card(PDO $pdo, ?array $p, bool $center, bool $chev, int $gen): str
          .   '</div>'
          .   ($chev ? '<span class="gw-chev">&rsaquo;</span>' : '')
          . '</a>'
-         . '<a class="gw-profile" href="person.php?id=' . $pid . '" title="' . e(L('tree.open_profile')) . '"'
-         .   ' aria-label="' . e(L('tree.open_profile_of', tree_name($p))) . '">&#128100;</a>'
+         . ($masked ? '' : '<a class="gw-profile" href="person.php?id=' . $pid . '" title="' . e(L('tree.open_profile')) . '"'
+         .   ' aria-label="' . e(L('tree.open_profile_of', tree_name($p))) . '">&#128100;</a>')
          . '</div>';
 }
 
@@ -638,9 +639,10 @@ if (!empty($_GET['q'])) {
 
 // ---------------- Gespeicherte Ansichten (speichern / loeschen) ----------------
 $pdo = db();
-$uid = (int)(current_user()['id'] ?? 0);
+$userNow = current_user();
+$uid = $userNow !== null ? (int)($userNow['id'] ?? 0) : 0;
 
-if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $uid > 0) {
     csrf_check();
     $action = (string)($_POST['action'] ?? '');
     $isDelete = ($action === 'delete_view');
@@ -697,7 +699,7 @@ if (!empty($_SESSION['tree_flash']) && is_array($_SESSION['tree_flash'])) {
     $viewFlash = $_SESSION['tree_flash'];
     unset($_SESSION['tree_flash']);
 }
-$savedViews = tree_views_list($pdo, $uid);
+$savedViews = $uid > 0 ? tree_views_list($pdo, $uid) : [];
 $initZoom = tree_view_clamp_zoom($_GET['zoom'] ?? null);
 $initCx   = tree_view_parse_coord($_GET['cx'] ?? null);
 $initCy   = tree_view_parse_coord($_GET['cy'] ?? null);
@@ -767,7 +769,10 @@ include __DIR__ . '/includes/header.php';
 
 <!-- Die Karte im Stil von Gramps Web -->
 <?php if ($person): ?>
-    <?php $cPhoto = tree_photo(db(), $person); ?>
+    <?php
+    $personMasked = is_privacy_restricted() && person_is_living($person);
+    $cPhoto = $personMasked ? null : tree_photo(db(), $person);
+    ?>
     <div class="card">
         <?php
         $tabPid    = (int)$person['id'];
@@ -789,12 +794,18 @@ include __DIR__ . '/includes/header.php';
                 <?php if ($cPhoto !== null): ?>
                     <img src="<?= e(media_url($cPhoto)) ?>" alt="" width="46" height="46" loading="lazy" decoding="async">
                 <?php else: ?>
-                    <?= e(mb_strtoupper(mb_substr(trim($person['given_name'] . ' ' . $person['surname']), 0, 1)) ?: '?') ?>
+                    <?= e($personMasked ? '?' : (mb_strtoupper(mb_substr(trim($person['given_name'] . ' ' . $person['surname']), 0, 1)) ?: '?')) ?>
                 <?php endif; ?>
             </div>
             <div>
-                <div class="gw-hname"><a href="person.php?id=<?= (int)$person['id'] ?>"><?= e(tree_name($person)) ?></a></div>
-                <div class="gw-hid"><?= e($person['gramps_id']) ?></div>
+                <div class="gw-hname">
+                    <?php if ($personMasked): ?>
+                        <?= e(tree_name($person)) ?>
+                    <?php else: ?>
+                        <a href="person.php?id=<?= (int)$person['id'] ?>"><?= e(tree_name($person)) ?></a>
+                    <?php endif; ?>
+                </div>
+                <div class="gw-hid"><?= $personMasked ? '&ndash;' : e($person['gramps_id']) ?></div>
             </div>
             <a class="btn btn-sm u-margin-left-auto" href="tree_print.php?id=<?= (int)$person['id'] ?>&view=<?= e($treeView) ?>&gen=<?= $gen ?>&dir=<?= e($treeDir) ?>">&#128424; <?= e(L('tree.print.button')) ?></a>
         </div>
@@ -824,6 +835,7 @@ include __DIR__ . '/includes/header.php';
                             data-label-hide="<?= e(L('tree.minimap_hide')) ?>" data-label-show="<?= e(L('tree.minimap_show')) ?>"
                             title="<?= e(L('tree.minimap_hide')) ?>"><?= e(L('tree.minimap')) ?></button>
                 </div>
+                <?php if ($uid > 0): ?>
                 <form method="post" action="tree.php" class="gw-saveview" id="gw-saveview-form">
                     <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                     <input type="hidden" name="action" value="save_view">
@@ -839,6 +851,7 @@ include __DIR__ . '/includes/header.php';
                            placeholder="<?= e(L('tree.save_view_placeholder')) ?>">
                     <button type="submit" class="btn btn-sm"><?= e(L('tree.save_view_button')) ?></button>
                 </form>
+                <?php endif; ?>
             </div>
             <?php if ($savedViews): ?>
             <div class="gw-views" aria-label="<?= e(L('tree.saved_views')) ?>">

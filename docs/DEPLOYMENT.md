@@ -34,7 +34,7 @@ laufenden Betrieb des Gramps-Web-Nachbaus (PHP/MySQL).
 6. Anmelden über `login.php`; unter **Verwaltung → Import/Export** Daten
    importieren.
 
-Das Schema umfasst 47 Tabellen (`sql/schema.sql`); `GrampsImporter::ensureSchema()`
+Das Schema umfasst 48 Tabellen (`sql/schema.sql`); `GrampsImporter::ensureSchema()`
 ergänzt Laufzeit-Tabellen und -Spalten (u. a. `saved_searches`, `tree_views`,
 `app_errors`, `trash`, `merge_log`) automatisch.
 
@@ -113,6 +113,11 @@ ergänzt Laufzeit-Tabellen und -Spalten (u. a. `saved_searches`, `tree_views`,
   zeigt die Grenzen im Import-/Upload-Bereich an.
 - **Medienordner:** keine ausführbaren Skripte in `assets/media/` ablegen;
   `.htaccess` dort nicht entfernen.
+- **Rollen und DSGVO:** `viewer` darf nur lesen und sieht alle Daten;
+  `guest` sieht keine Daten lebender Personen (kein Export, kein WebSync).
+  Öffentliche Lese-Links werden unter **Administration → Freigaben** mit
+  Ablaufdatum erstellt, nur als SHA-256-Hash gespeichert und können jederzeit
+  widerrufen werden; sie sind wie Gäste schreibgeschützt und maskiert.
 - **Sprachen:** Deutsch/Englisch; Standardsprache im Admin-Bereich. Neue
   UI-Texte immer in `lang/de.php` und `lang/en.php` pflegen.
 

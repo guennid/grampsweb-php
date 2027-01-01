@@ -39,7 +39,8 @@ if ($tlQ !== '') {
     $stmt = db()->prepare(
         'SELECT id, prefix, given_name, surname, birth_date
            FROM people
-          WHERE CONCAT(prefix," ",given_name," ",surname) LIKE ?
+          WHERE CONCAT(prefix," ",given_name," ",surname) LIKE ?'
+        . (is_privacy_restricted() ? ' AND NOT ' . privacy_living_sql('') : '') . '
           ORDER BY surname, given_name LIMIT 20'
     );
     $stmt->execute(['%' . $tlQ . '%']);
@@ -59,7 +60,8 @@ if ($scopeIds) {
                 p.name AS place_name
            FROM events e
       LEFT JOIN places p ON p.id = e.place_id
-          WHERE e.id IN (SELECT event_id FROM event_participants WHERE person_id IN ($inP))
+          WHERE e.id IN (SELECT event_id FROM event_participants WHERE person_id IN ($inP))"
+          . (is_privacy_restricted() ? ' AND ' . privacy_event_condition_sql('e.id') : '') . "
        ORDER BY e.date_val IS NULL, e.date_val, e.id"
     )->fetchAll();
 }

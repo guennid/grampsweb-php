@@ -482,6 +482,28 @@ if ($q !== '') {
     }
 }
 
+// DSGVO: Gäste und öffentliche Lese-Links sehen keine lebenden Personen
+// und keine Objekte, die mit ihnen verknuepft sind.
+if (is_privacy_restricted()) {
+    $privCond = '';
+    if ($type === 'people') {
+        $privCond = 'NOT ' . privacy_living_sql('');
+    } elseif ($type === 'families') {
+        $privCond = privacy_partner_condition_sql('f.husband_id', 'f.wife_id');
+    } elseif ($type === 'events') {
+        $privCond = privacy_event_condition_sql('ev.id');
+    } elseif ($type === 'citations') {
+        $privCond = privacy_citation_condition_sql('c.person_id', 'c.event_id');
+    } elseif ($type === 'notes') {
+        $privCond = privacy_note_condition_sql('n.id', 'n.person_id');
+    } elseif ($type === 'media') {
+        $privCond = privacy_media_condition_sql('m.id', 'm.person_id');
+    }
+    if ($privCond !== '') {
+        $where .= ($where === '' ? ' WHERE ' : ' AND ') . $privCond;
+    }
+}
+
 // Sortierung aus der URL (nur erlaubte Spalten, Richtung nur asc/desc)
 $d = $dir === 'desc' ? 'DESC' : 'ASC';
 if ($sort !== '' && isset($sortMap[$sort])) {
@@ -503,7 +525,7 @@ if ($sort !== '' && isset($sortMap[$sort])) {
 // Gesamtzahl fuer Pagination (ohne SELECT-Ausdruecke/JOINs, die nur der
 // Darstellung dienen; vermeidet insbesondere das Aggregieren aller Zeilen)
 if ($type === 'families' && $q === '') {
-    $countSql = 'SELECT COUNT(*) FROM families';
+    $countSql = 'SELECT COUNT(*) FROM families f';
 } else {
     $countSql = (string)($plan['count'] ?? ('SELECT COUNT(*) FROM (' . $plan['sql'] . ') x'));
 }
@@ -607,6 +629,7 @@ if ($type === 'events' && $rows) {
          FROM event_participants ep
          JOIN people per ON per.id = ep.person_id
          WHERE ep.event_id IN (' . $in . ')
+         ' . (is_privacy_restricted() ? ' AND NOT ' . privacy_living_sql('per') : '') . '
          ORDER BY ep.event_id, ep.person_id'
     );
     $pStmt->execute($evIds);
@@ -631,6 +654,9 @@ if ($type === 'people' && $rows) {
          LEFT JOIN people fh ON fh.id = f.husband_id
          LEFT JOIN people fw ON fw.id = f.wife_id
          WHERE fc.child_id IN (' . $in . ')
+         ' . (is_privacy_restricted()
+              ? ' AND (fh.id IS NULL OR NOT ' . privacy_living_sql('fh') . ')'
+              . ' AND (fw.id IS NULL OR NOT ' . privacy_living_sql('fw') . ')' : '') . '
          ORDER BY fc.child_id, f.id'
     );
     $st->execute($pIds);
@@ -650,7 +676,8 @@ if ($type === 'people' && $rows) {
          FROM families f
          JOIN family_children fc ON fc.family_id = f.id
          JOIN people c ON c.id = fc.child_id
-         WHERE f.husband_id IN (' . $in . ') OR f.wife_id IN (' . $in . ')
+         WHERE (f.husband_id IN (' . $in . ') OR f.wife_id IN (' . $in . '))
+         ' . (is_privacy_restricted() ? ' AND NOT ' . privacy_living_sql('c') : '') . '
          ORDER BY f.id, fc.child_id'
     );
     $st->execute(array_merge($pIds, $pIds));

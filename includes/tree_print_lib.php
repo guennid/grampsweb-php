@@ -139,15 +139,16 @@ function tp_card_svg(PDO $pdo, ?array $p, float $cx, float $cy, bool $center = f
     $svg .= '<rect x="' . tp_num($x) . '" y="' . tp_num($y) . '" width="' . tp_num($w) . '" height="' . tp_num($h) . '"'
           . ' rx="1.5" ry="1.5" fill="#ffffff" stroke="' . $stroke . '" stroke-width="' . tp_num($sw) . '"/>';
 
-    $initial = mb_strtoupper(mb_substr(trim($p['given_name'] . ' ' . $p['surname']), 0, 1));
+    $masked = is_privacy_restricted() && person_is_living($p);
+    $initial = $masked ? '?' : mb_strtoupper(mb_substr(trim($p['given_name'] . ' ' . $p['surname']), 0, 1));
     if ($initial === '') {
         $initial = '?';
     }
     $svg .= '<circle cx="' . tp_num($x + 7.4) . '" cy="' . tp_num($cy) . '" r="4.3" fill="#e0e0e0"/>';
     $svg .= tp_svg_text($x + 7.4, $cy + 1.5, $initial, TP_FONT_INIT, '#616161', ['anchor' => 'middle', 'bold' => true]);
 
-    $b = $p['birth_date'] ?: ($p['birth_date_raw'] ?? '');
-    $d = $p['death_date'] ?: ($p['death_date_raw'] ?? '');
+    $b = $masked ? '' : ($p['birth_date'] ?: ($p['birth_date_raw'] ?? ''));
+    $d = $masked ? '' : ($p['death_date'] ?: ($p['death_date_raw'] ?? ''));
     $lines = [];
     if ($b !== '') {
         $lines[] = '* ' . fmt_date($b);
@@ -811,8 +812,13 @@ function tp_build_fan(PDO $pdo, array $person, int $gen): array
 
     $rCenter = (70 - 4) * $sc;
     $body .= '<circle cx="' . tp_num($cx) . '" cy="' . tp_num($cy) . '" r="' . tp_num($rCenter) . '" fill="#1976d2"/>';
-    $gn = tp_fit_text((string)$person['given_name'], 12 * $sc, 2 * $rCenter - 4, true);
-    $sn = tp_fit_text((string)$person['surname'], 12 * $sc, 2 * $rCenter - 4, true);
+    if (is_privacy_restricted() && person_is_living($person)) {
+        $gn = tp_fit_text(L('privacy.living_person'), 12 * $sc, 2 * $rCenter - 4, true);
+        $sn = '';
+    } else {
+        $gn = tp_fit_text((string)$person['given_name'], 12 * $sc, 2 * $rCenter - 4, true);
+        $sn = tp_fit_text((string)$person['surname'], 12 * $sc, 2 * $rCenter - 4, true);
+    }
     if ($gn !== '') {
         $body .= '<text x="' . tp_num($cx) . '" y="' . tp_num($cy - 6 * $sc) . '" font-size="' . tp_num(12 * $sc) . '"'
                . ' fill="#ffffff" text-anchor="middle" dominant-baseline="middle" font-weight="bold">' . tp_esc($gn) . '</text>';

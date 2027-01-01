@@ -6,6 +6,9 @@
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/merge_lib.php';
 require_login();
+if (is_privacy_restricted()) {
+    privacy_deny_page();
+}
 merge_ensure_schema();
 
 $user    = current_user();

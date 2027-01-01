@@ -22,14 +22,16 @@ if ((current_user()['role'] ?? '') !== 'admin') {
 
 $section = (string)($_GET['section'] ?? 'einstellungen');
 if ($section === 'sprache') { $section = 'einstellungen'; } // Alt-Link abfangen
-if (!in_array($section, ['einstellungen', 'benutzer', 'system'], true)) {
+if (!in_array($section, ['einstellungen', 'benutzer', 'freigaben', 'system'], true)) {
     $section = 'einstellungen';
 }
+share_ensure_schema();
 
 $me    = (int)current_user()['id'];
 $roles = [
     'admin'  => ['label' => L('users.role_admin'),  'desc' => L('users.role_admin_desc')],
     'editor' => ['label' => L('users.role_editor'), 'desc' => L('users.role_editor_desc')],
+    'viewer' => ['label' => L('users.role_viewer'), 'desc' => L('users.role_viewer_desc')],
     'guest'  => ['label' => L('users.role_guest'),  'desc' => L('users.role_guest_desc')],
 ];
 
@@ -181,7 +183,60 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             }
         }
     }
+
+    // -------- Oeffentliche Lese-Links (Freigaben) --------
+    if ($section === 'freigaben') {
+        if ($action === 'create_share') {
+            $label    = trim((string)($_POST['label'] ?? ''));
+            $expRaw   = trim((string)($_POST['expires_at'] ?? ''));
+            $dt       = DateTime::createFromFormat('Y-m-d\TH:i', $expRaw);
+            if ($dt === false) {
+                $dt = DateTime::createFromFormat('Y-m-d H:i:s', $expRaw);
+            }
+            if (mb_strlen($label) > 100) {
+                $label = mb_substr($label, 0, 100);
+            }
+            if ($label === '') {
+                $label = L('share.default_label');
+            }
+            if ($dt === false) {
+                $flashError = L('share.err_expiry');
+            } else {
+                $exp = $dt->format('Y-m-d H:i:s');
+                if ($exp <= date('Y-m-d H:i:s')) {
+                    $flashError = L('share.err_expiry_past');
+                } else {
+                    $token = bin2hex(random_bytes(32));
+                    try {
+                        db()->prepare(
+                            'INSERT INTO share_links (token_hash, label, expires_at, created_by)
+                             VALUES (?, ?, ?, ?)'
+                        )->execute([share_token_hash($token), $label, $exp, $me]);
+                        $createdShareUrl = app_base_url() . '/share.php?t=' . $token;
+                        $flash = L('share.created', $label);
+                    } catch (Throwable $ex) {
+                        $flashError = L('share.err_create');
+                    }
+                }
+            }
+        } elseif ($action === 'revoke_share') {
+            $sid = (int)($_POST['share_id'] ?? 0);
+            if ($sid > 0) {
+                db()->prepare('UPDATE share_links SET revoked_at = NOW() WHERE id = ? AND revoked_at IS NULL')
+                    ->execute([$sid]);
+                $flash = L('share.revoked_ok');
+            }
+        } elseif ($action === 'delete_share') {
+            $sid = (int)($_POST['share_id'] ?? 0);
+            if ($sid > 0) {
+                db()->prepare('DELETE FROM share_links WHERE id = ?')->execute([$sid]);
+                $flash = L('share.deleted_ok');
+            }
+        }
+    }
 }
+
+$createdShareUrl = $createdShareUrl ?? '';
 
 // aktuelle Website-Standardsprache
 $curDefault = setting_get('default_lang', 'de');
@@ -203,6 +258,14 @@ $pwPolicy      = password_policy_settings();
 $users = ($section === 'benutzer')
     ? db()->query('SELECT * FROM users ORDER BY role, username')->fetchAll()
     : [];
+$shareLinks = ($section === 'freigaben')
+    ? db()->query(
+        'SELECT s.*, u.username, u.display_name
+           FROM share_links s
+           LEFT JOIN users u ON u.id = s.created_by
+          ORDER BY s.created_at DESC, s.id DESC'
+    )->fetchAll()
+    : [];
 
 $page_title = L('admin.title');
 $active     = 'admin';
@@ -215,6 +278,8 @@ include __DIR__ . '/includes/header.php';
        href="admin.php?section=einstellungen"><?= e(L('admin.tab_settings')) ?></a>
     <a class="btn <?= $section === 'benutzer' ? '' : 'btn-outline' ?>"
        href="admin.php?section=benutzer"><?= e(L('admin.tab_users')) ?></a>
+    <a class="btn <?= $section === 'freigaben' ? '' : 'btn-outline' ?>"
+       href="admin.php?section=freigaben"><?= e(L('admin.tab_shares')) ?></a>
     <a class="btn <?= $section === 'system' ? '' : 'btn-outline' ?>"
        href="admin.php?section=system"><?= e(L('admin.tab_system')) ?></a>
 </div>
@@ -327,6 +392,8 @@ include __DIR__ . '/includes/header.php';
 
 <?php elseif ($section === 'benutzer'): ?>
     <?php include __DIR__ . '/includes/users_page.php'; ?>
+<?php elseif ($section === 'freigaben'): ?>
+    <?php include __DIR__ . '/includes/share_page.php'; ?>
 <?php else: ?>
     <?php include __DIR__ . '/includes/system_status.php'; ?>
 <?php endif; ?>

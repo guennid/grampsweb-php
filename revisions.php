@@ -7,6 +7,9 @@
  */
 require_once __DIR__ . '/includes/functions.php';
 require_login();
+if (is_privacy_restricted()) {
+    privacy_deny_page();
+}
 
 // Deutscher Objekttyp-Name -> Detailseite
 $detailMap = [

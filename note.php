@@ -24,6 +24,11 @@ if (!$note) {
 
 $nid = (int)$note['id'];
 
+// DSGVO: Notizen zu lebenden Personen fuer Gaeste sperren.
+if (!privacy_note_allowed(db(), $nid, $note['person_id'] !== null ? (int)$note['person_id'] : null)) {
+    dt_privacy_masked('list.php?type=notes', L('note.back_to_list'));
+}
+
 /** Anzeigenamen aller verknuepften Objekte in gebuendelten Abfragen laden */
 function note_link_names(PDO $pdo, array $links): array
 {

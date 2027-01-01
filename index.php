@@ -7,11 +7,16 @@
 require_once __DIR__ . '/includes/functions.php';
 require_login();
 
+$restricted = is_privacy_restricted();
+
 // --- Hauptperson ---------------------------------------------------
 $main = db()->query(
     'SELECT * FROM people WHERE is_main = 1 LIMIT 1'
 )->fetch()
    ?? db()->query('SELECT * FROM people ORDER BY id LIMIT 1')->fetch();
+if ($restricted && $main && person_is_living($main)) {
+    $main = null;
+}
 
 // --- Jahrestage: heute Geburtstag oder Todestag ---------------------
 // Performance: MONTH()/DAY() statt DATE_FORMAT() pro Zeile und Ausgabe
@@ -19,8 +24,11 @@ $main = db()->query(
 $today_md    = date('m-d');
 $today_month = (int)date('n');
 $today_day   = (int)date('j');
-$anniv_where = "(birth_date IS NOT NULL AND MONTH(birth_date) = ? AND DAY(birth_date) = ?)
-             OR (death_date IS NOT NULL AND MONTH(death_date) = ? AND DAY(death_date) = ?)";
+$anniv_where = "((birth_date IS NOT NULL AND MONTH(birth_date) = ? AND DAY(birth_date) = ?)
+             OR (death_date IS NOT NULL AND MONTH(death_date) = ? AND DAY(death_date) = ?))";
+if ($restricted) {
+    $anniv_where .= ' AND NOT ' . privacy_living_sql('');
+}
 $anniv_limit = 100;
 $stmt = db()->prepare('SELECT COUNT(*) FROM people WHERE ' . $anniv_where);
 $stmt->execute([$today_month, $today_day, $today_month, $today_day]);
@@ -39,8 +47,8 @@ if ($anniv_total > 0) {
     $anniversaries = $stmt->fetchAll();
 }
 
-// --- Zuletzt geaenderte Objekte -------------------------------------
-$recent = db()->query(
+// --- Zuletzt geaenderte Objekte (fuer Gaeste ausgeblendet) ----------
+$recent = $restricted ? [] : db()->query(
     'SELECT * FROM changes ORDER BY changed_at DESC LIMIT 8'
 )->fetchAll();
 
@@ -52,9 +60,29 @@ $latest_post = db()->query(
 // --- Statistik -------------------------------------------------------
 $stats = [];
 foreach (list_types() as $key => $cfg) {
+    $countSql = 'SELECT COUNT(*) c FROM ' . $cfg['table'];
+    if ($restricted) {
+        $cond = '';
+        if ($key === 'people') {
+            $cond = 'NOT ' . privacy_living_sql('');
+        } elseif ($key === 'families') {
+            $cond = privacy_partner_condition_sql('families.husband_id', 'families.wife_id');
+        } elseif ($key === 'events') {
+            $cond = privacy_event_condition_sql('events.id');
+        } elseif ($key === 'citations') {
+            $cond = privacy_citation_condition_sql('citations.person_id', 'citations.event_id');
+        } elseif ($key === 'notes') {
+            $cond = privacy_note_condition_sql('notes.id', 'notes.person_id');
+        } elseif ($key === 'media') {
+            $cond = privacy_media_condition_sql('media.id', 'media.person_id');
+        }
+        if ($cond !== '') {
+            $countSql .= ' WHERE ' . $cond;
+        }
+    }
     $stats[$key] = [
         'label' => $cfg['title'],
-        'count' => (int) db()->query('SELECT COUNT(*) c FROM ' . $cfg['table'])->fetch()['c'],
+        'count' => (int) db()->query($countSql)->fetch()['c'],
     ];
 }
 
@@ -67,7 +95,12 @@ include __DIR__ . '/includes/header.php';
     <h3><?= e(L('index.welcome')) ?></h3>
     <p class="u-margin-0 u-color-text-dim">
         <?= e(L('index.intro')) ?>
-        <strong><?= e(current_user()['display_name'] ?: current_user()['username']) ?></strong>.
+        <?php $u = current_user(); ?>
+        <?php if ($u !== null): ?>
+            <strong><?= e($u['display_name'] ?: $u['username']) ?></strong>.
+        <?php else: ?>
+            <strong><?= e(L('privacy.share_access')) ?></strong>.
+        <?php endif; ?>
     </p>
 </div>
 
@@ -93,6 +126,8 @@ include __DIR__ . '/includes/header.php';
             <p class="u-margin-12px-0-0">
                 <a class="btn btn-outline" href="list.php?type=people"><?= e(L('index.view_people')) ?></a>
             </p>
+        <?php elseif ($restricted): ?>
+            <p class="u-color-text-dim u-margin-0">&#128274; <?= e(L('privacy.main_masked')) ?></p>
         <?php else: ?>
             <p class="u-color-text-dim"><?= e(L('index.no_main')) ?></p>
         <?php endif; ?>
@@ -135,7 +170,9 @@ include __DIR__ . '/includes/header.php';
     <!-- Zuletzt geaenderte Objekte -->
     <div class="card">
         <h3><?= e(L('index.recent_changes')) ?></h3>
-        <?php if ($recent): ?>
+        <?php if ($restricted): ?>
+            <p class="u-color-text-dim u-margin-0">&#128274; <?= e(L('privacy.guest_banner')) ?></p>
+        <?php elseif ($recent): ?>
             <ul class="item-list">
             <?php foreach ($recent as $r): ?>
                 <li>
@@ -154,6 +191,7 @@ include __DIR__ . '/includes/header.php';
 
     <!-- Neuester Blogeintrag + Statistik -->
     <div>
+        <?php if (!is_share_visitor()): ?>
         <div class="card">
             <h3><?= e(L('index.latest_blog')) ?></h3>
             <?php if ($latest_post): ?>
@@ -167,6 +205,7 @@ include __DIR__ . '/includes/header.php';
                 <p class="u-color-text-dim"><?= e(L('index.no_blog')) ?></p>
             <?php endif; ?>
         </div>
+        <?php endif; ?>
 
         <div class="card">
             <h3><?= e(L('index.statistics')) ?></h3>
