@@ -679,7 +679,7 @@ include __DIR__ . '/includes/header.php';
                             <?= $f['marriage_place'] ? ' ' . e(L('person.in_place')) . ' ' . e($f['marriage_place']) : '' ?>
                         </p>
                         <?php if (is_editor()): ?>
-                            <p style="margin:4px 0 0;display:flex;gap:6px;align-items:center">
+                            <div style="margin:4px 0 0;display:flex;gap:6px;align-items:center">
                                 <a class="btn btn-sm btn-icon" title="<?= e(L('family.edit')) ?>"
                                    href="family.php?id=<?= (int)$f['id'] ?>&amp;edit=1">&#9998;</a>
                                 <form method="post" style="display:inline"
@@ -690,7 +690,7 @@ include __DIR__ . '/includes/header.php';
                                     <button class="btn btn-sm btn-danger btn-icon"
                                             title="<?= e(L('family.delete')) ?>"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg></button>
                                 </form>
-                            </p>
+                            </div>
                         <?php endif; ?>
                         <?php $kids = $childrenByFamily[$f['id']] ?? []; ?>
                         <?php if ($kids): ?>
@@ -741,7 +741,7 @@ include __DIR__ . '/includes/header.php';
                             <?php if ($f['rel_type']): ?> <small>(<?= e($f['rel_type']) ?>)</small><?php endif; ?>
                         </p>
                         <?php if (is_editor()): ?>
-                            <p style="margin:4px 0 0;display:flex;gap:6px;align-items:center">
+                            <div style="margin:4px 0 0;display:flex;gap:6px;align-items:center">
                                 <a class="btn btn-sm btn-icon" title="<?= e(L('family.edit')) ?>"
                                    href="family.php?id=<?= (int)$f['id'] ?>&amp;edit=1">&#9998;</a>
                                 <form method="post" style="display:inline"
@@ -751,7 +751,7 @@ include __DIR__ . '/includes/header.php';
                                     <input type="hidden" name="family_id" value="<?= (int)$f['id'] ?>">
                                     <button class="btn btn-sm"><?= e(L('person.leave_family')) ?></button>
                                 </form>
-                            </p>
+                            </div>
                         <?php endif; ?>
                     </div>
                 <?php endforeach; ?>
