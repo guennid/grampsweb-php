@@ -35,7 +35,7 @@ laufenden Betrieb des Gramps-Web-Nachbaus (PHP/MySQL).
 6. Anmelden über `login.php`; unter **Verwaltung → Import/Export** Daten
    importieren.
 
-Das Schema umfasst 50 Tabellen (`sql/schema.sql`); `GrampsImporter::ensureSchema()`
+Das Schema umfasst 52 Tabellen (`sql/schema.sql`); `GrampsImporter::ensureSchema()`
 ergänzt Laufzeit-Tabellen und -Spalten (u. a. `saved_searches`, `tree_views`,
 `app_errors`, `trash`, `merge_log`) automatisch. Die DNA-Tabellen (`dna_tests`,
 `dna_matches`) legt `dna_ensure_schema()` beim ersten Aufruf der DNA-Seiten
@@ -106,6 +106,15 @@ Person auf `NULL` gesetzt (Papierkorb-Restore stellt die Verknüpfung wieder her
   Medien-Waisen (Prüfung mit „Waisen löschen“-Button; optional vorherige
   Verschiebung in einen geschützten Backup-Ordner unter `logs/media-waisen-…`)
   und das Fehlerlog (`app_errors`).
+- **WebSync ohne Cron/exec (shared-hosting-tauglich):** Die WebSync-Aufgaben-
+  warteschlange (`sync_tasks`) wird rein über HTTP-Abrufe kooperativ abgearbeitet:
+  Große Transaktionen mit `background=1` liefern HTTP 202 mit Task-Referenz; jeder
+  `GET /api/tasks/{id}` verarbeitet den nächsten Chunk (20 Elemente) in eigener
+  DB-Transaktion und setzt nach einem Abbruch am gespeicherten Fortschritt fort.
+  Fehlgeschlagene Aufgaben lassen sich per `POST /api/tasks/{id}/resume` fortsetzen.
+  Der JSON-Lines-Export streamt ohne Cron und ohne dauerhafte Exportdateien
+  (`POST /exporters/jsonl/file` → `file_name`, Download über `processed/{name}`).
+  Konflikte landen im Protokoll `sync_conflicts` (API `GET /api/transactions/conflicts`).
 - **Health-Endpunkt:** `GET health.php` liefert ohne Login JSON mit
   `status: ok|error`, `checks.database`, `checks.schema`, `checks.media_dir`
   und HTTP 200 bzw. 503 – ideal für Monitoring/Uptime-Checks.
@@ -119,6 +128,9 @@ Person auf `NULL` gesetzt (Papierkorb-Restore stellt die Verknüpfung wieder her
 - **Housekeeping:** alte `login_attempts`, abgeschlossene `import_jobs`,
   `changes`-Einträge und `app_errors` bei Bedarf archivieren/leeren
   (Fehlerlog-Leeren im Admin-Systemstatus; Papierkorb endgültig leeren).
+  Abgeschlossene WebSync-Aufgaben (`sync_tasks`) werden nach 14 Tagen automatisch
+  aufgeräumt; das Konfliktprotokoll (`sync_conflicts`) bleibt für die Nachvoll-
+  ziehung erhalten und kann bei Bedarf geleert werden.
 - **Medien-Waisen:** Im Systemstatus prüfen und über **„Waisen löschen“**
   aufräumen (Standard mit Backup-Verschiebung nach `logs/media-waisen-…`,
   optional direkt); manuelles Aufräumen über `media_cleanup_orphans(PDO $pdo, ?string $dir = null, array $opts = [])`

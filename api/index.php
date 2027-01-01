@@ -108,6 +108,22 @@ switch ($route) {
         ws_out(405, ['error' => 'Nur GET oder POST erlaubt']);
         return;
 
+    case 'exporters/jsonl/file':
+        if ($method === 'GET') {
+            // Direkter JSON-Lines-Download (optional ?compress=1, ?gramps_id=)
+            ws_jsonl_stream($pdo, ws_bool_query('compress'), 'grampsweb-export.jsonl', [
+                'gramps_id' => (string)($_GET['gramps_id'] ?? ''),
+            ]);
+            return;
+        }
+        if ($method === 'POST') {
+            // Wie Gramps-Export: {"file_name": ...}, Datei per processed/{name}
+            ws_jsonl_export_start($pdo);
+            return;
+        }
+        ws_out(405, ['error' => 'Nur GET oder POST erlaubt']);
+        return;
+
     case 'users/-/access-tokens/sync/tokens':
         if ($method !== 'POST') {
             ws_out(405, ['error' => 'Nur POST erlaubt']);
@@ -131,6 +147,45 @@ switch ($route) {
         }
         ws_transactions($pdo, $user);
         return;
+
+    case 'transactions/conflicts':
+        if ($method !== 'GET') {
+            ws_out(405, ['error' => 'Nur GET erlaubt']);
+            return;
+        }
+        if (!in_array((string)($user['role'] ?? ''), ['admin', 'editor'], true)) {
+            ws_out(403, ['error' => 'Kein Zugriff auf das Konfliktprotokoll']);
+            return;
+        }
+        $cf = [
+            'limit'         => min(200, max(1, (int)($_GET['limit'] ?? 50))),
+            'task_id'       => trim((string)($_GET['task_id'] ?? '')),
+            'gramps_id'     => trim((string)($_GET['gramps_id'] ?? '')),
+            'conflict_type' => trim((string)($_GET['conflict_type'] ?? '')),
+        ];
+        if ((string)($user['role'] ?? '') !== 'admin') {
+            $cf['user_id'] = (int)$user['id'];
+        }
+        ws_out(200, ws_conflicts_list($pdo, $cf));
+        return;
+
+    case 'tasks':
+        if ($method !== 'GET') {
+            ws_out(405, ['error' => 'Nur GET erlaubt']);
+            return;
+        }
+        $limit = max(1, min(200, (int)($_GET['limit'] ?? 100)));
+        $rows = ws_task_list(
+            $pdo,
+            (string)($user['role'] ?? '') === 'admin' ? null : (int)$user['id'],
+            $limit
+        );
+        $out = [];
+        foreach ($rows as $row) {
+            $out[] = ws_task_public($row);
+        }
+        ws_out(200, $out);
+        return;
 }
 
 /* ---- exporters/gramps/file/processed/{name} ---- */
@@ -144,6 +199,94 @@ if (count($segments) === 5 && $segments[0] === 'exporters' && $segments[1] === '
     }
     // Zustandlos: Datei wird neu erzeugt, der Name wird nur protokolliert.
     ws_export($pdo);
+    return;
+}
+
+/* ---- exporters/jsonl/file/processed/{name} ---- */
+
+if (count($segments) === 5 && $segments[0] === 'exporters' && $segments[1] === 'jsonl'
+    && $segments[2] === 'file' && $segments[3] === 'processed'
+    && preg_match('/^[A-Za-z0-9_.\-]{1,128}$/', $segments[4])) {
+    if ($method !== 'GET') {
+        ws_out(405, ['error' => 'Nur GET erlaubt']);
+        return;
+    }
+    $gzip = ws_bool_query('compress') || str_ends_with(strtolower($segments[4]), '.gz');
+    ws_jsonl_stream($pdo, $gzip, $segments[4], [
+        'gramps_id' => (string)($_GET['gramps_id'] ?? ''),
+    ]);
+    return;
+}
+
+/* ---- tasks/{id} und tasks/{id}/resume ---- */
+
+if (count($segments) === 2 && $segments[0] === 'tasks') {
+    $taskId = $segments[1];
+    if (!preg_match('/^[A-Za-z0-9\-]{8,64}$/', $taskId)) {
+        ws_out(400, ['error' => 'Ungueltige Aufgaben-ID']);
+        return;
+    }
+    $task = ws_task_get($pdo, $taskId);
+    if ($task === null) {
+        ws_out(404, ['error' => 'Aufgabe nicht gefunden']);
+        return;
+    }
+    if (!ws_task_allowed($task, $user)) {
+        ws_out(403, ['error' => 'Kein Zugriff auf diese Aufgabe']);
+        return;
+    }
+    if ($method === 'GET') {
+        // Kooperatives Abarbeiten: jeder Abruf verarbeitet den naechsten
+        // Chunk (ohne Cron/exec); bei Abbruch setzt der naechste Abruf am
+        // gespeicherten Fortschritt fort.
+        if (in_array((string)$task['status'], ['queued', 'running'], true)) {
+            $task = ws_task_advance($pdo, $taskId);
+            if ($task === null) {
+                ws_out(404, ['error' => 'Aufgabe nicht gefunden']);
+                return;
+            }
+        }
+        ws_out(200, ws_task_public($task));
+        return;
+    }
+    if ($method === 'POST') {
+        $task = ws_task_resume($pdo, $taskId);
+        if ($task === null) {
+            ws_out(404, ['error' => 'Aufgabe nicht gefunden']);
+            return;
+        }
+        ws_out(200, ws_task_public($task));
+        return;
+    }
+    ws_out(405, ['error' => 'Nur GET oder POST erlaubt']);
+    return;
+}
+
+if (count($segments) === 3 && $segments[0] === 'tasks' && $segments[2] === 'resume') {
+    $taskId = $segments[1];
+    if (!preg_match('/^[A-Za-z0-9\-]{8,64}$/', $taskId)) {
+        ws_out(400, ['error' => 'Ungueltige Aufgaben-ID']);
+        return;
+    }
+    if ($method !== 'POST') {
+        ws_out(405, ['error' => 'Nur POST erlaubt']);
+        return;
+    }
+    $task = ws_task_get($pdo, $taskId);
+    if ($task === null) {
+        ws_out(404, ['error' => 'Aufgabe nicht gefunden']);
+        return;
+    }
+    if (!ws_task_allowed($task, $user)) {
+        ws_out(403, ['error' => 'Kein Zugriff auf diese Aufgabe']);
+        return;
+    }
+    $task = ws_task_resume($pdo, $taskId);
+    if ($task === null) {
+        ws_out(404, ['error' => 'Aufgabe nicht gefunden']);
+        return;
+    }
+    ws_out(200, ws_task_public($task));
     return;
 }
 

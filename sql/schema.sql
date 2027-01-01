@@ -659,6 +659,55 @@ CREATE TABLE IF NOT EXISTS `sync_tokens` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- ------------------------------------------------------------
+-- sync_tasks (WebSync-Aufgabenwarteschlange, rein DB-gesteuert)
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `sync_tasks` (
+  `id` varchar(36) NOT NULL,
+  `type` varchar(32) NOT NULL DEFAULT 'transactions',
+  `name` varchar(64) NOT NULL DEFAULT 'process_transactions',
+  `status` varchar(16) NOT NULL DEFAULT 'queued',
+  `user_id` int(10) unsigned NOT NULL DEFAULT 0,
+  `payload` longtext NOT NULL,
+  `total_items` int(10) unsigned NOT NULL DEFAULT 0,
+  `processed_items` int(10) unsigned NOT NULL DEFAULT 0,
+  `chunk_size` int(10) unsigned NOT NULL DEFAULT 25,
+  `force_flag` tinyint(1) NOT NULL DEFAULT 0,
+  `result` longtext DEFAULT NULL,
+  `error` text DEFAULT NULL,
+  `info` varchar(255) NOT NULL DEFAULT '',
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `started_at` datetime DEFAULT NULL,
+  `finished_at` datetime DEFAULT NULL,
+  `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_sync_tasks_user` (`user_id`),
+  KEY `idx_sync_tasks_status` (`status`),
+  KEY `idx_sync_tasks_created` (`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- ------------------------------------------------------------
+-- sync_conflicts (WebSync-Konfliktprotokoll)
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `sync_conflicts` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `task_id` varchar(36) NOT NULL DEFAULT '',
+  `user_id` int(10) unsigned NOT NULL DEFAULT 0,
+  `object_class` varchar(40) NOT NULL DEFAULT '',
+  `gramps_id` varchar(100) NOT NULL DEFAULT '',
+  `handle` varchar(64) NOT NULL DEFAULT '',
+  `conflict_type` varchar(40) NOT NULL,
+  `resolution` varchar(20) NOT NULL DEFAULT 'rejected',
+  `message` text DEFAULT NULL,
+  `details` longtext DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_sync_conflicts_task` (`task_id`),
+  KEY `idx_sync_conflicts_user` (`user_id`),
+  KEY `idx_sync_conflicts_created` (`created_at`),
+  KEY `idx_sync_conflicts_gid` (`gramps_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- ------------------------------------------------------------
 -- tag_links
 -- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `tag_links` (

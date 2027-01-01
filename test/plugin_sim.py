@@ -70,9 +70,26 @@ check("database.name nicht leer",
       bool((md.get("database") or {}).get("name")), md)
 check("locale.lang vorhanden", bool((md.get("locale") or {}).get("lang")), md)
 
-# 3) jsonl-Export gibt es nicht -> Plugin faellt auf gramps-Export zurueck
-st, _ = call("POST", "exporters/jsonl/file", {}, token=tok)
-check("POST exporters/jsonl/file -> 404 (Fallback)", st == 404, st)
+# 3) JSON-Lines-Export (POST -> file_name, GET processed -> JSONL)
+st, j = call("POST", "exporters/jsonl/file", {}, token=tok)
+check("POST exporters/jsonl/file -> 200", st == 200, (st, j))
+jsonl_name = (j or {}).get("file_name", "")
+check("jsonl file_name endet auf .jsonl", jsonl_name.endswith(".jsonl"), jsonl_name)
+# Nur die erste Zeile lesen (der volle Baum-Export kann sehr gross sein)
+jsonl_url = BASE + "exporters/jsonl/file/processed/" + urllib.parse.quote(jsonl_name)
+jsonl_req = urllib.request.Request(jsonl_url)
+jsonl_req.add_header("Authorization", "Bearer " + tok)
+try:
+    with urllib.request.urlopen(jsonl_req, context=CTX) as resp:
+        st = resp.status
+        first_line = resp.readline().decode("utf-8", "replace")
+    check("GET jsonl processed -> 200", st == 200, st)
+    first_obj = json.loads(first_line)
+    check("JSONL: erste Zeile ist JSON-Objekt mit _class/handle",
+          isinstance(first_obj, dict) and "_class" in first_obj and "handle" in first_obj, first_obj)
+except Exception as e:
+    check("GET jsonl processed -> 200", False, e)
+    check("JSONL: erste Zeile ist JSON-Objekt mit _class/handle", False, e)
 
 # 4) gramps-Export: POST -> file_name -> GET processed/{name}
 st, j = call("POST", "exporters/gramps/file", {}, token=tok)

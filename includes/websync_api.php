@@ -32,6 +32,8 @@
 require_once __DIR__ . '/functions.php';
 require_once __DIR__ . '/gramps_import.php';
 require_once __DIR__ . '/xml_export.php';
+require_once __DIR__ . '/websync_tasks.php';
+require_once __DIR__ . '/websync_jsonl.php';
 
 /** Gueltigkeit eines Sync-Tokens in Sekunden (gleitend) */
 const WS_TOKEN_TTL = 2592000; // 30 Tage
@@ -48,6 +50,22 @@ function ws_out(int $status, array $payload): void
         header('Content-Type: application/json; charset=utf-8');
     }
     echo json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+}
+
+/** Query-Parameter als Boolean lesen (1/true/yes/on). */
+function ws_bool_query(string $name): bool
+{
+    if (!isset($_GET[$name])) {
+        return false;
+    }
+    $v = $_GET[$name];
+    if (is_bool($v)) {
+        return $v;
+    }
+    if (is_array($v)) {
+        return false;
+    }
+    return in_array(strtolower(trim((string)$v)), ['1', 'true', 'yes', 'on'], true);
 }
 
 /** Request-Body als JSON-Array lesen; null bei Ungueltigem */
@@ -179,6 +197,51 @@ function ws_ensure_schema(PDO $pdo): void
             updated_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             PRIMARY KEY (handle),
             KEY idx_gid (gramps_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'
+    );
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS sync_tasks (
+            id              VARCHAR(36) NOT NULL,
+            type            VARCHAR(32) NOT NULL DEFAULT \'transactions\',
+            name            VARCHAR(64) NOT NULL DEFAULT \'process_transactions\',
+            status          VARCHAR(16) NOT NULL DEFAULT \'queued\',
+            user_id         INT UNSIGNED NOT NULL DEFAULT 0,
+            payload         LONGTEXT NOT NULL,
+            total_items     INT UNSIGNED NOT NULL DEFAULT 0,
+            processed_items INT UNSIGNED NOT NULL DEFAULT 0,
+            chunk_size      INT UNSIGNED NOT NULL DEFAULT 25,
+            force_flag      TINYINT(1) NOT NULL DEFAULT 0,
+            result          LONGTEXT DEFAULT NULL,
+            error           TEXT DEFAULT NULL,
+            info            VARCHAR(255) NOT NULL DEFAULT \'\',
+            created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            started_at      DATETIME DEFAULT NULL,
+            finished_at     DATETIME DEFAULT NULL,
+            updated_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            KEY idx_sync_tasks_user (user_id),
+            KEY idx_sync_tasks_status (status),
+            KEY idx_sync_tasks_created (created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'
+    );
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS sync_conflicts (
+            id            INT UNSIGNED NOT NULL AUTO_INCREMENT,
+            task_id       VARCHAR(36) NOT NULL DEFAULT \'\',
+            user_id       INT UNSIGNED NOT NULL DEFAULT 0,
+            object_class  VARCHAR(40) NOT NULL DEFAULT \'\',
+            gramps_id     VARCHAR(100) NOT NULL DEFAULT \'\',
+            handle        VARCHAR(64) NOT NULL DEFAULT \'\',
+            conflict_type VARCHAR(40) NOT NULL,
+            resolution    VARCHAR(20) NOT NULL DEFAULT \'rejected\',
+            message       TEXT DEFAULT NULL,
+            details       LONGTEXT DEFAULT NULL,
+            created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            KEY idx_sync_conflicts_task (task_id),
+            KEY idx_sync_conflicts_user (user_id),
+            KEY idx_sync_conflicts_created (created_at),
+            KEY idx_sync_conflicts_gid (gramps_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'
     );
 }
@@ -672,7 +735,29 @@ function ws_transactions(PDO $pdo, array $user): void
         ws_out(400, ['error' => 'Erwartet wurde ein JSON-Array von Transaktionen']);
         return;
     }
-    $result = ws_apply_transactions($pdo, $items, $user);
+    $force = ws_bool_query('force');
+    $background = ws_bool_query('background');
+
+    // Sehr grosse Transaktionen mit background=1 in die DB-Warteschlange
+    // legen (HTTP 202 + Task-Referenz). Kleine Batches bleiben synchron,
+    // damit bestehende Clients/Plugins unveraendert weiterfunktionieren.
+    if ($background && count($items) > WS_ASYNC_THRESHOLD) {
+        if (!in_array((string)($user['role'] ?? ''), ['admin', 'editor'], true)) {
+            ws_out(403, ['error' => 'Dieser Benutzer darf keine Daten aendern']);
+            return;
+        }
+        $task = ws_task_create_transactions($pdo, $items, $user, $force);
+        if ($task === null) {
+            ws_out(500, ['error' => 'Aufgabe konnte nicht angelegt werden']);
+            return;
+        }
+        $tid = (string)$task['id'];
+        $base = rtrim(str_replace('\\', '/', dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/api/index.php'))), '/');
+        ws_out(202, ['task' => ['href' => $base . '/tasks/' . $tid, 'id' => $tid]]);
+        return;
+    }
+
+    $result = ws_apply_transactions($pdo, $items, $user, $force);
     if (($result['error'] ?? '') === 'forbidden') {
         ws_out(403, ['error' => 'Dieser Benutzer darf keine Daten aendern']);
         return;
@@ -686,7 +771,7 @@ function ws_transactions(PDO $pdo, array $user): void
  * @param array $items Liste von {type: add|update|delete, _class, handle, old, new}
  * @param array $user  Angemeldeter Benutzer (Rollenpruefung)
  */
-function ws_apply_transactions(PDO $pdo, array $items, array $user): array
+function ws_apply_transactions(PDO $pdo, array $items, array $user, bool $force = false, string $taskId = '', ?callable $onCommit = null): array
 {
     if (!in_array((string)$user['role'], ['admin', 'editor'], true)) {
         return ['error' => 'forbidden'];
@@ -694,6 +779,8 @@ function ws_apply_transactions(PDO $pdo, array $items, array $user): array
 
     $map = ws_class_map();
     $errors = [];
+    $conflicts = [];
+    $existsCache = [];
 
     // --- Ereignisse aus dem Batch vorab erfassen (fuer Familien-Heirat) --
     $batchEvents = [];
@@ -726,34 +813,42 @@ function ws_apply_transactions(PDO $pdo, array $items, array $user): array
 
     foreach ($items as $i => $item) {
         if (!is_array($item)) {
-            $errors[] = "Item $i: kein Objekt";
+            $msg = "Item $i: kein Objekt";
+            $errors[] = $msg;
+            $conflicts[] = ws_conflict_make('', '', '', 'invalid_item', 'rejected', $msg, ['index' => $i]);
             continue;
         }
-        $class = ws_normalize_class((string)($item['_class'] ?? ''));
+        $rawClass = (string)($item['_class'] ?? '');
+        $class = ws_normalize_class($rawClass);
         if (!isset($map[$class])) {
-            $errors[] = "Item $i: unbekannte Klasse '" . (string)($item['_class'] ?? '') . "'";
+            $msg = "Item $i: unbekannte Klasse '" . $rawClass . "'";
+            $errors[] = $msg;
+            $conflicts[] = ws_conflict_make($rawClass, '', '', 'invalid_item', 'rejected', $msg, ['index' => $i]);
             continue;
         }
         $info = $map[$class];
         $type = (string)($item['type'] ?? '');
-        $obj  = $item['new'] ?? $item['old'] ?? null;
-        if (!is_array($obj)) {
+        $rawObj = $item['new'] ?? $item['old'] ?? null;
+        if (!is_array($rawObj)) {
             // Ein Delete kann ohne Objektdaten kommen (der Client kennt dann
-            // nur Handle/Gramps-ID) — dann die Angaben des Items selbst
+            // nur Handle/Gramps-ID) - dann die Angaben des Items selbst
             // verwenden, statt das Item als Fehler zu behandeln.
-            $obj = [];
+            $rawObj = [];
             if ($type === 'delete') {
                 $h = trim((string)($item['handle'] ?? ''));
                 $g = trim((string)($item['gramps_id'] ?? ''));
                 if ($h !== '' || $g !== '') {
-                    $obj = ['handle' => $h, 'gramps_id' => $g];
+                    $rawObj = ['handle' => $h, 'gramps_id' => $g];
                 }
             }
         }
-        if (!is_array($obj)) {
-            $errors[] = "Item $i: keine Objektdaten";
+        if (!is_array($rawObj) || ($rawObj === [] && $type !== 'delete')) {
+            $msg = "Item $i: keine Objektdaten";
+            $errors[] = $msg;
+            $conflicts[] = ws_conflict_make($rawClass, '', '', 'invalid_item', 'rejected', $msg, ['index' => $i, 'type' => $type]);
             continue;
         }
+        $obj = $rawObj;
         $handle = trim((string)($obj['handle'] ?? $item['handle'] ?? ''));
         $gid = trim((string)($obj['gramps_id'] ?? ''));
         if ($gid === '') {
@@ -762,16 +857,78 @@ function ws_apply_transactions(PDO $pdo, array $items, array $user): array
         if ($gid === '' && $handle !== '' && $class !== 'event') {
             // Handle-Fallback nur fuer Nicht-Events: ID-lose Events muessen
             // mit gid='' ankommen (id="" im XML), damit der Import sie als
-            // id-lostspeichert und der Export sie wieder id-lost liefert.
+            // id-lost speichert und der Export sie wieder id-lost liefert.
             $gid = ltrim($handle, '_');
         }
         if ($gid === '' && $handle === '') {
-            $errors[] = "Item $i: weder gramps_id noch Handle";
+            $msg = "Item $i: weder gramps_id noch Handle";
+            $errors[] = $msg;
+            $conflicts[] = ws_conflict_make($rawClass, '', '', 'invalid_item', 'rejected', $msg, ['index' => $i, 'type' => $type]);
             continue;
         }
         if ($handle === '') {
             $handle = '_' . $gid;
         }
+        if (!in_array($type, ['add', 'update', 'delete'], true)) {
+            $msg = "Item $i: unbekannter Typ '$type'";
+            $errors[] = $msg;
+            $conflicts[] = ws_conflict_make($rawClass, $gid, $handle, 'invalid_item', 'rejected', $msg, ['index' => $i, 'type' => $type]);
+            continue;
+        }
+
+        // --- Konfliktpruefung gegen den aktuellen Serverstand -----------
+        $details = [
+            'index'     => $i,
+            'type'      => $type,
+            'class'     => $rawClass,
+            'gramps_id' => $gid,
+            'handle'    => $handle,
+        ];
+        if ($gid !== '') {
+            $table = (string)$info['table'];
+            $cacheKey = $table . "\0" . $gid;
+            if (!array_key_exists($cacheKey, $existsCache)) {
+                $stEx = $pdo->prepare('SELECT id FROM `' . $table . '` WHERE gramps_id = ? LIMIT 1');
+                $stEx->execute([$gid]);
+                $existsCache[$cacheKey] = $stEx->fetchColumn() !== false;
+            }
+            $exists = (bool)$existsCache[$cacheKey];
+            if ($type === 'add' && $exists) {
+                if ($force) {
+                    $conflicts[] = ws_conflict_make($rawClass, $gid, $handle, 'already_exists', 'forced',
+                        'Objekt existiert bereits auf dem Server; mit force ueberschrieben/ersetzt.', $details);
+                } else {
+                    $errors[] = "Item $i: $class $gid existiert bereits auf dem Server (Konflikt)";
+                    $conflicts[] = ws_conflict_make($rawClass, $gid, $handle, 'already_exists', 'rejected',
+                        'Objekt existiert bereits auf dem Server.', $details);
+                    continue;
+                }
+            } elseif (($type === 'update' || $type === 'delete') && !$exists) {
+                if ($force) {
+                    $conflicts[] = ws_conflict_make($rawClass, $gid, $handle, 'not_found', 'forced',
+                        $type === 'delete'
+                            ? 'Objekt fehlt bereits; Loeschung mit force als erledigt behandelt.'
+                            : 'Objekt fehlt auf dem Server; mit force neu angelegt/ersetzt.', $details);
+                    if ($type === 'delete') {
+                        // Nichts zu loeschen; Handle-Zuordnung wie bisher uebernehmen
+                        $handlePairs[] = [$handle, $gid, $info['ref']];
+                        $affectedGids[$info['table']][$gid] = true;
+                        continue;
+                    }
+                } else {
+                    $errors[] = "Item $i: $class $gid nicht auf dem Server gefunden (Konflikt)";
+                    $conflicts[] = ws_conflict_make($rawClass, $gid, $handle, 'not_found', 'rejected',
+                        'Objekt nicht auf dem Server gefunden.', $details);
+                    continue;
+                }
+            }
+            if ($type === 'delete') {
+                $existsCache[$cacheKey] = false;
+            } else {
+                $existsCache[$cacheKey] = true;
+            }
+        }
+
         $handlePairs[] = [$handle, $gid, $info['ref']];
         $affectedGids[$info['table']][$gid] = true;
 
@@ -779,21 +936,41 @@ function ws_apply_transactions(PDO $pdo, array $items, array $user): array
             $deletes[$info['table']][] = $gid;
             continue;
         }
-        if ($type !== 'add' && $type !== 'update') {
-            $errors[] = "Item $i: unbekannter Typ '$type'";
-            continue;
-        }
         $xml = ws_to_xml($class, $obj, $pdo, $batchEvents);
         if ($xml === null) {
-            $errors[] = "Item $i (" . $class . ' ' . $gid . '): konnte nicht konvertiert werden';
+            $msg = "Item $i (" . $class . ' ' . $gid . '): konnte nicht konvertiert werden';
+            $errors[] = $msg;
+            $conflicts[] = ws_conflict_make($rawClass, $gid, $handle, 'invalid_item', 'rejected', $msg, $details);
             continue;
         }
         $buckets[$info['section']][] = $xml;
     }
-
     if (empty($buckets) && empty($deletes) && empty($handlePairs)) {
-        return ['ok' => true, 'applied' => 0, 'errors' => []];
+        $summary = [
+            'ok'             => $errors === [],
+            'applied'        => 0,
+            'errors'         => $errors,
+            'conflicts'      => [],
+            'conflict_count' => count($conflicts),
+        ];
+        if ($conflicts !== [] || $onCommit !== null) {
+            try {
+                $pdo->beginTransaction();
+                $summary['conflicts'] = ws_conflicts_insert_batch($pdo, $conflicts, (int)$user['id'], $taskId);
+                if ($onCommit !== null) {
+                    $onCommit($summary);
+                }
+                $pdo->commit();
+            } catch (Throwable $t) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                return ['error' => 'Konfliktprotokoll fehlgeschlagen: ' . $t->getMessage()];
+            }
+        }
+        return $summary;
     }
+
 
     // --- ID-Schnappschuss vor der Aenderung -------------------------
     // Performance: Nur die Gramps-IDs des Batches nachschlagen statt alle
@@ -853,6 +1030,7 @@ function ws_apply_transactions(PDO $pdo, array $items, array $user): array
         }
     }
 
+    $summary = null;
     try {
         $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
         $pdo->beginTransaction();
@@ -897,6 +1075,19 @@ function ws_apply_transactions(PDO $pdo, array $items, array $user): array
             }
         }
 
+        $importErrors = is_array($log['errors'] ?? null) ? $log['errors'] : [];
+        $allErrors = array_merge($errors, $importErrors);
+        $summary = [
+            'ok'             => $allErrors === [],
+            'applied'        => array_sum(array_map('count', $buckets)) + array_sum(array_map('count', $deletes)),
+            'errors'         => $allErrors,
+            'conflicts'      => [],
+            'conflict_count' => count($conflicts),
+        ];
+        $summary['conflicts'] = ws_conflicts_insert_batch($pdo, $conflicts, (int)$user['id'], $taskId);
+        if ($onCommit !== null) {
+            $onCommit($summary);
+        }
         $pdo->commit();
     } catch (Throwable $t) {
         if ($pdo->inTransaction()) {
@@ -924,8 +1115,8 @@ function ws_apply_transactions(PDO $pdo, array $items, array $user): array
         }
     }
 
-    $applied = array_sum(array_map('count', $buckets)) + array_sum(array_map('count', $deletes));
-    $importErrors = $log['errors'] ?? [];
+    $applied = (int)($summary['applied'] ?? 0);
+    $importErrors = is_array($log['errors'] ?? null) ? $log['errors'] : [];
     if (!empty($importErrors) && function_exists('app_log')) {
         app_log('warning', 'websync', 'Importfehler beim Sync: ' . implode(' | ', array_slice($importErrors, 0, 5)), [
             'count' => count($importErrors),
@@ -1023,9 +1214,11 @@ function ws_apply_transactions(PDO $pdo, array $items, array $user): array
     }
 
     return [
-        'ok'      => true,
-        'applied' => $applied,
-        'errors'  => array_merge($errors, is_array($importErrors) ? $importErrors : []),
+        'ok'             => (bool)($summary['ok'] ?? ($applied > 0)),
+        'applied'        => $applied,
+        'errors'         => is_array($summary['errors'] ?? null) ? $summary['errors'] : array_merge($errors, $importErrors),
+        'conflicts'      => is_array($summary['conflicts'] ?? null) ? $summary['conflicts'] : [],
+        'conflict_count' => (int)($summary['conflict_count'] ?? 0),
     ];
 }
 

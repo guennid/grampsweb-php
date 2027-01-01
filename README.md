@@ -66,7 +66,7 @@ Webspace oder mit XAMPP/LAMP läuft.
    (Demo-Personen mit Jahrestagen relativ zu heute). Der Installer lädt diese
    Datei absichtlich **nicht** – eine frische Installation ist leer.
 
-**Schema:** Der Installer spielt `sql/schema.sql` (50 Tabellen) ein und
+**Schema:** Der Installer spielt `sql/schema.sql` (52 Tabellen) ein und
 ergänzt danach über `GrampsImporter::ensureSchema()` alle Laufzeit-Tabellen,
 -spalten und Performance-Indizes (u. a. `saved_searches`, `tree_views`,
 `share_links`, die Rolle `viewer` im `users`-Enum, `idx_people_name`,
@@ -407,6 +407,8 @@ grampsweb-php/
 │   ├── tree_tabs.php       # Navigations-Tabs im Stammbaum-Bereich
 │   ├── import_form.php / import_job_card.php / import_job_run.php / import_jobs.php
 │   ├── websync_api.php     # WebSync-API: Auth, Export, Medien, Transaktionen
+│   ├── websync_tasks.php   # WebSync-Aufgabenwarteschlange + Konfliktprotokoll
+│   ├── websync_jsonl.php   # JSON-Lines-Export (Streaming, optional gzip)
 │   ├── header.php / footer.php
 │   ├── users_page.php      # Benutzerverwaltung (Rollen inkl. viewer/guest)
 │   ├── share_page.php      # Verwaltung öffentlicher Lese-Links (Freigaben)
@@ -418,7 +420,7 @@ grampsweb-php/
 │   ├── fpdf.php            # PDF-Bibliothek für Berichte
 │   └── .htaccess           # Sperrt direkten Web-Zugriff auf Includes
 ├── logs/                   # Laufzeit-Fehlerlog (error.log + Rotation; .htaccess schützt)
-├── lang/de.php / lang/en.php  # Sprachdateien (1433 Schlüssel je Sprache)
+├── lang/de.php / lang/en.php  # Sprachdateien (1457 Schlüssel je Sprache)
 ├── assets/css/style.css    # Designsystem (Tokens, moderne Optik, Mobile, A11y)
 ├── assets/css/utilities.css # Utility-Klassen (Ersatz statischer Inline-Styles)
 ├── assets/css/tree-print.css / report-print.css (+ -landscape) # Druck-Layouts
@@ -444,11 +446,12 @@ grampsweb-php/
 │   ├── map_test.php        # Kartenfilter, Marker, DSGVO, Leaflet-Assets/CSP
 │   ├── dna_test.php        # DNA-Tests/Matches, gemeinsame Vorfahren, Filter, Zugriffsschutz
 │   ├── websync_test.php    # WebSync-API End-to-End (HTTP + DB, 113 Pruefungen)
+│   ├── websync_queue_test.php # WebSync JSONL, Konfliktprotokoll, Queue/Resume (isoliert)
 │   ├── lint.php / run_tests.php / ci_setup_db.php / server_router.php
 │   └── ingalls.gramps / periodical.gramps / ... (Fixtures)
 
 └── sql/
-    ├── schema.sql          # Vollständiges Datenbankschema (50 Tabellen)
+    ├── schema.sql          # Vollständiges Datenbankschema (52 Tabellen)
     ├── sample_data.sql     # Optionale Beispieldaten (nicht vom Installer geladen)
     └── .htaccess           # Sperrt direkten Web-Zugriff auf SQL-Dateien
 ```
@@ -659,11 +662,17 @@ liegt unter `api/index.php` und ist mit dem Plugin-Protokoll kompatibel
 | `token/` | POST | Anmeldung mit Benutzername/Passwort → JWT |
 | `token/sync/` | POST | Sync-Token gegen Access-Token tauschen |
 | `metadata/` | GET | Server-Metadaten (API-Version, Task-Queue, Baumname) |
-| `exporters/gramps/file` | POST / GET | Export anstoßen → `{"file_name": …}`; GET lädt direkt |
+| `exporters/gramps/file` | POST / GET | Export anstoßen  `{"file_name": .}`; GET lädt direkt |
 | `exporters/gramps/file/processed/{name}` | GET | Export-Datei laden (gzip) |
+| `exporters/jsonl/file` | POST / GET | JSON-Lines-Export anstoßen (`file_name`, `url`) bzw. direkt streamen (`?compress=1` für gzip) |
+| `exporters/jsonl/file/processed/{name}` | GET | JSONL-Datei streamen (eine JSON-Zeile je Objekt; optional gzip) |
 | `media/` | GET | Medienliste (`?filemissing=1`) |
 | `media/{handle}/file` | GET / PUT | Datei laden/hochladen (Token auch per `?jwt=`) |
-| `transactions/` | POST | Gramps-JSON-Transaktionen anwenden |
+| `transactions/` | POST | Gramps-JSON-Transaktionen anwenden (`?force=1`; `?background=1` legt sehr große Batches als Aufgabe an → 202) |
+| `transactions/conflicts` | GET | Konfliktprotokoll abfragen (Admin/Editor; Filter `task_id`, `gramps_id`, `conflict_type`, `limit`) |
+| `tasks/` | GET | Eigene WebSync-Aufgaben (Admin: alle) |
+| `tasks/{id}` | GET / POST | Aufgabe abfragen und nächsten Chunk verarbeiten (GET) bzw. fortsetzen (POST) |
+| `tasks/{id}/resume/` | POST | Fehlgeschlagene/abgebrochene Aufgabe am gespeicherten Fortschritt fortsetzen |
 | `users/-/access-tokens/sync/tokens/` | POST | Sync-Token (Geräteschlüssel) anlegen |
 | `users/-/access-tokens/sync/tokens/{id}/` | DELETE | Sync-Token widerrufen |
 
@@ -676,6 +685,36 @@ wendet Änderungen in beide Richtungen an. Nach erfolgreichen Transaktionen
 mit Medienbezug werden nicht mehr referenzierte Dateien aus `assets/media/`
 aufgeräumt; beim Ersetzen einer Mediendatei per Upload wird die alte Datei
 entfernt, sofern sie nicht mehr referenziert ist.
+
+**JSON-Lines, Aufgabenwarteschlange und Konfliktprotokoll (shared-hosting-tauglich):**
+
+- **JSON-Lines-Export:** `POST exporters/jsonl/file` liefert `file_name`/`url`, die Datei kommt
+  über `GET exporters/jsonl/file/processed/{name}` (optional `?compress=1` für gzip). Der Export
+  streamt mit konstantem Speicherbedarf (Keyset-Pagination) eine JSON-Zeile je Objekt mit
+  `_class`, `handle`, `gramps_id`, `change` sowie den Tabellenfeldern und wichtigen Verknüpfungen
+  (Personen mit Namen/Geschlecht, Familien mit Eltern-/Kinder-Handles, Ereignisse mit Ort und
+  Teilnehmern, Orte mit Eltern-Handle/Alternativnamen, Zitate mit Quellen-Handle). Der bestehende
+  Gramps-XML-Export bleibt unverändert; `plugin_sim.py` und `websync_test.php` prüfen beide Wege.
+- **Asynchrone Aufgabenwarteschlange ohne Cron/exec:** Sehr große Transaktionen
+  (`?background=1` und mehr als `WS_ASYNC_THRESHOLD` = 50 Elemente) werden in `sync_tasks`
+  gespeichert und mit HTTP **202** plus `{"task":{"id":...,"href":".../tasks/{id}"}}`
+  beantwortet. Jeder `GET /api/tasks/{id}` verarbeitet kooperativ den nächsten Chunk
+  (`WS_TASK_CHUNK_SIZE` = 20 Elemente) in einer eigenen DB-Transaktion; kein Hintergrundprozess,
+  kein Cron und kein `exec` nötig (funktioniert auf Shared Hosting). Kleine Batches bleiben
+  synchron (HTTP 200), damit bestehende Plugins/Clients unverändert weiterlaufen.
+- **Wiederaufnahme nach Abbruch:** Der Fortschritt (`processed_items`, kumuliertes Ergebnis) wird
+  zusammen mit jedem Chunk in derselben Transaktion gespeichert; bricht ein Request ab, setzt der
+  nächste Abruf am gespeicherten Stand fort (Lock per MySQL `GET_LOCK`, das beim Verbindungsende
+  automatisch frei wird). Fehlgeschlagene Aufgaben lassen sich per `POST /api/tasks/{id}/resume`
+  oder `POST /api/tasks/{id}` am erhaltenen Offset fortsetzen.
+- **Konfliktprotokoll:** Abweichungen vom Serverstand (`already_exists`, `not_found`,
+  `invalid_item`) werden dauerhaft in `sync_conflicts` protokolliert (Objekt, Gramps-ID, Handle,
+  Typ, Auflösung `rejected`/`forced`, Meldung, Details, Aufgabe, Benutzer, Zeit). Ohne `force=1`
+  werden Konflikte abgelehnt (`ok=false`, Eintrag in `errors`); mit `force=1` (wie vom Plugin
+  gesendet) werden sie angewendet und als `forced` protokolliert. Abfrage über
+  `GET /api/transactions/conflicts`; der Admin-Systemstatus zeigt Aufgaben und letzte Konflikte.
+  Die Tabellen `sync_tasks` und `sync_conflicts` legt `ws_ensure_schema()` automatisch an
+  (zusätzlich in `sql/schema.sql`).
 
 **Hinweise:**
 
@@ -696,8 +735,11 @@ entfernt, sofern sie nicht mehr referenziert ist.
   Vertrauen des Clients liegen (Python/Gramps prüfen es gegen den
   Windows-Wurzelspeicher).
 - **Tests:**
-  - `php test/websync_test.php` — End-to-End-Prüfungen (HTTP + DB-Zustand,
-    legt Testobjekte mit Präfix `TST-` an und räumt sie am Ende auf)
+  - `php test/websync_test.php` — End-to-End-Prüfungen (HTTP + DB-Zustand inkl.
+    JSONL-Export, Konfliktprotokoll, Aufgabenwarteschlange/Resume; legt Testobjekte
+    mit Präfix `TST-` an und räumt sie am Ende auf)
+  - `php test/websync_queue_test.php` — isolierter Test (Temp-DB) für JSONL-Struktur,
+    Konfliktregeln, Chunk-Verarbeitung und Wiederaufnahme
   - `python test/plugin_sim.py` — simuliert die exakte Anfrage-Reihenfolge
     des Plugins inklusive TLS-Verifizierung; erwartet ein Admin-Testkonto
     `ws_pytest` (Passwort `PyTest!234`) in der Datenbank
@@ -764,7 +806,7 @@ php test/websync_test.php        # WebSync End-to-End gegen laufenden Server
 ```
 
 - **Isolierte Tests:** `import_test.php` (Gramps `.gramps`/`.gpkg`, Ersetzen/Wipe,
-  GEDCOM 5.5.1, Schema mit 50 Tabellen), `media_test.php` (Umlaute/Dateinamen,
+  GEDCOM 5.5.1, Schema mit 52 Tabellen), `media_test.php` (Umlaute/Dateinamen,
   GPKG-Deduplizierung gleicher Bytes, Cleanup mit Dry-Run/Backup/`keep`/Papierkorb-
   Schutz), `crud_test.php` (Validierung, Anlegen/Bearbeiten/Loeschen,
   Referenzaufloesung, `person_names`-Spiegelung, Protokoll, Papierkorb-Restore),
@@ -779,7 +821,9 @@ php test/websync_test.php        # WebSync End-to-End gegen laufenden Server
   Medien, Drag-&-Drop-Markup; mit `php -d extension=gd test/media_gallery_test.php`
   wird der GD-Pfad lokal mitgetestet) sowie `error_handling_test.php`
   (Produktionsmodus/display_errors, DB- und Datei-Logrotation, saubere
-  403/404/500-Seiten, ErrorDocument, Produktionshinweise), `map_test.php`
+  403/404/500-Seiten, ErrorDocument, Produktionshinweise), `websync_queue_test.php`
+  (JSONL-Export, Konfliktprotokoll, Aufgabenwarteschlange mit Chunks und Wiederaufnahme),
+  `map_test.php`
   (Kartenfilter/-marker, DSGVO, Leaflet/CSP) und `dna_test.php` (DNA-Tests und
   Matches, Validierung, Personenauflösung, gemeinsame Vorfahren, Suche/Filter/
   Pagination, Zugriffsschutz).

@@ -26,6 +26,7 @@ define('BASE', rtrim((string)$testBase, '/') . '/api/');
 define('TESTUSER', 'ws_test');
 define('TESTPASS', 'ws_test_pass');
 define('GUESTUSER', 'ws_test_guest');
+define('VIEWERUSER', 'ws_test_viewer');
 
 $pass = 0;
 $fail = 0;
@@ -124,6 +125,7 @@ if ($repaired > 0) {
 $uploadedFiles = [];   // zum Aufraeumen
 $token = '';
 $guestToken = '';
+$viewerToken = '';
 $syncAccess = '';
 
 function q(PDO $pdo, string $sql, array $args = [])
@@ -153,6 +155,11 @@ $pdo->prepare(
      VALUES (?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE password_hash = VALUES(password_hash), role = VALUES(role)'
 )->execute([GUESTUSER, password_hash(TESTPASS, PASSWORD_DEFAULT), 'WebSync Gast', 'guest']);
+$pdo->prepare(
+    'INSERT INTO users (username, password_hash, display_name, role)
+     VALUES (?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE password_hash = VALUES(password_hash), role = VALUES(role)'
+)->execute([VIEWERUSER, password_hash(TESTPASS, PASSWORD_DEFAULT), 'WebSync Viewer', 'viewer']);
 echo "  Testbenutzer angelegt.\n";
 
 /* ================================================================ 1) Token */
@@ -167,8 +174,11 @@ $token = (string)($r['json']['access_token'] ?? '');
 check('access_token vorhanden', $token !== '');
 
 $r = http('POST', BASE . 'token', ['username' => GUESTUSER, 'password' => TESTPASS]);
-$guestToken = (string)($r['json']['access_token'] ?? '');
-check('Gast-Token erhalten', $guestToken !== '');
+check('Gast-Login im WebSync-API verweigert -> 403', $r['code'] === 403, "Code {$r['code']}");
+$guestToken = '';
+$r = http('POST', BASE . 'token', ['username' => VIEWERUSER, 'password' => TESTPASS]);
+$viewerToken = (string)($r['json']['access_token'] ?? '');
+check('Viewer-Token erhalten (nur lesen)', $r['code'] === 200 && $viewerToken !== '', "Code {$r['code']}");
 
 /* JWT-Struktur: das Plugin (Gramps 6.0) dekodiert exp und permissions */
 $jparts = explode('.', $token);
@@ -178,10 +188,10 @@ $jpayload = is_array($jparts) && count($jparts) === 3
 check('JWT-Payload: exp in der Zukunft', ($jpayload['exp'] ?? 0) > time());
 check('JWT-Payload: permissions mit ViewPrivate',
     in_array('ViewPrivate', (array)($jpayload['permissions'] ?? []), true));
-$gparts = explode('.', $guestToken);
-$gp = count($gparts) === 3
-    ? json_decode(base64_decode(strtr($gparts[1], '-_', '+/')), true) : [];
-check('Gast-JWT: nur ViewPrivate', (array)($gp['permissions'] ?? []) === ['ViewPrivate']);
+$vparts = explode('.', $viewerToken);
+$vp = count($vparts) === 3
+    ? json_decode(base64_decode(strtr($vparts[1], '-_', '+/')), true) : [];
+check('Viewer-JWT: nur ViewPrivate', (array)($vp['permissions'] ?? []) === ['ViewPrivate']);
 
 $r = http('GET', BASE . 'metadata');
 check('metadata ohne Token -> 401', $r['code'] === 401, "Code {$r['code']}");
@@ -339,8 +349,10 @@ check('Notiz-Link N1->I1', $nl !== false);
 /* ================================================================ 3) Gast darf nicht aendern */
 
 echo "== 3) Rollen ==\n";
-$r = http('POST', BASE . 'transactions?force=1', $items, auth($guestToken));
-check('Gast bei transaktionen -> 403', $r['code'] === 403, "Code {$r['code']}");
+$r = http('POST', BASE . 'transactions?force=1', $items, auth($viewerToken));
+check('Viewer (nur lesen) bei Transaktionen -> 403', $r['code'] === 403, "Code {$r['code']}");
+$r = http('POST', BASE . 'transactions?force=1', $items);
+check('Transaktionen ohne Token -> 401', $r['code'] === 401, "Code {$r['code']}");
 
 /* ================================================================ 4) Aktualisieren (IDs aendern sich!) */
 
@@ -531,9 +543,37 @@ $r = http('GET', BASE . 'exporters/gramps/file/processed/' . rawurlencode($fname
 check('GET processed/{name} -> 200', $r['code'] === 200, "Code {$r['code']}");
 $xml2 = @gzdecode($r['body']);
 check('processed-Datei ist gzip-XML', $xml2 !== false && str_contains($xml2, '<database '));
-/* jsonl-Unterstuetzung fehlt -> Plugin muss auf gramps-Export zurueckfallen */
+/* JSON-Lines-Export: POST -> file_name (.jsonl), GET processed -> JSONL (optional gzip) */
 $r = http('POST', BASE . 'exporters/jsonl/file', [], auth($token));
-check('jsonl-Export -> 404 (Plugin-Fallback)', $r['code'] === 404, "Code {$r['code']}");
+check('POST jsonl-Export -> 200', $r['code'] === 200, "Code {$r['code']} body={$r['body']}");
+$jname = (string)($r['json'] ['file_name'] ?? '');
+check('jsonl-Antwort enthaelt file_name .jsonl und url',
+    $jname !== '' && str_ends_with($jname, '.jsonl')
+    && str_contains((string)($r['json']['url'] ?? ''), '/exporters/jsonl/file/processed/'));
+// Auf Testobjekt filtern (?gramps_id=), damit der Live-Baum nicht komplett
+// durch den Test-Client geladen werden muss (der Voll-Export wird isoliert getestet).
+$r = http('GET', BASE . 'exporters/jsonl/file/processed/' . rawurlencode($jname) . '?gramps_id=TST-I1', null, auth($token));
+$o1 = json_decode(trim((string)$r['body']), true);
+check('GET jsonl processed (Filter gramps_id) -> 200 Person', $r['code'] === 200 && is_array($o1)
+    && ($o1['_class'] ?? '') === 'Person' && ($o1['gramps_id'] ?? '') === 'TST-I1'
+    && ($o1['handle'] ?? '') === '_TST-I1'
+    && ($o1['primary_name']['surname'] ?? '') === 'Meyer-Neu'
+    && strpos(trim((string)$r['body']), "\n") === false, 'Code ' . $r['code'] . ' body=' . substr((string)$r['body'], 0, 200));
+$r = http('GET', BASE . 'exporters/jsonl/file/processed/' . rawurlencode($jname) . '?gramps_id=TST-F1&compress=1', null, auth($token));
+$jsonlGz = @gzdecode((string)$r['body']);
+$oFam = $jsonlGz !== false ? json_decode(trim($jsonlGz), true) : null;
+check('jsonl processed gzip -> 200 und dekomprimierbar (Familie)', $r['code'] === 200 && $jsonlGz !== false
+    && is_array($oFam) && ($oFam['_class'] ?? '') === 'Family'
+    && in_array('_TST-I1', (array)($oFam['children'] ?? []), true)
+    && ($oFam['father'] ?? '') === '_TST-I2', 'Code ' . $r['code']);
+$r = http('GET', BASE . 'exporters/jsonl/file/processed/' . rawurlencode($jname) . '?gramps_id=TST-E1', null, auth($token));
+$oEv = json_decode(trim((string)$r['body']), true);
+check('jsonl processed Ereignis mit Ort-Handle', $r['code'] === 200 && is_array($oEv)
+    && ($oEv['_class'] ?? '') === 'Event' && ($oEv['place'] ?? '') === '_TST-P1', 'Code ' . $r['code']);
+$r = http('GET', BASE . 'exporters/jsonl/file?gramps_id=TST-P1', null, auth($token));
+$oPl = json_decode(trim((string)$r['body']), true);
+check('GET jsonl direkt -> 200 JSONL (Ort)', $r['code'] === 200 && is_array($oPl)
+    && ($oPl['_class'] ?? '') === 'Place' && ($oPl['gramps_id'] ?? '') === 'TST-P1', 'Code ' . $r['code']);
 
 /* Sync-Tokens (Geraeteschluessel): erstellen, tauschen, widerrufen */
 $r = http('POST', BASE . 'users/-/access-tokens/sync/tokens', ['label' => 'Testgeraet'], auth($token));
@@ -558,6 +598,82 @@ check('widerrufener Token -> 401', $r['code'] === 401, "Code {$r['code']}");
 $r = http('POST', BASE . 'token/sync', ['token' => 'schwab_sinn']);
 check('unbekannter Sync-Token -> 401', $r['code'] === 401, "Code {$r['code']}");
 
+/* ================================================================ 6c) Konflikte, Queue, Resume */
+
+echo "== 6c) Konfliktprotokoll, Aufgabenwarteschlange, Wiederaufnahme ==\n";
+$r = http('POST', BASE . 'transactions', [
+    ['type' => 'add', '_class' => 'Note', 'handle' => '_TST-N1', 'old' => null, 'new' => $noteN1],
+], auth($token));
+check('Doppeltes Add ohne force -> Konflikt (ok=false)', $r['code'] === 200
+    && ($r['json']['ok'] ?? true) === false
+    && (int)($r['json']['conflict_count'] ?? 0) === 1
+    && (($r['json']['conflicts'][0]['conflict_type'] ?? '') === 'already_exists')
+    && (($r['json']['conflicts'][0]['resolution'] ?? '') === 'rejected'), json_encode($r['json']));
+$r = http('GET', BASE . 'transactions/conflicts?gramps_id=TST-N1', null, auth($token));
+check('Konfliktprotokoll per API abfragbar', $r['code'] === 200 && (int)($r['json']['total'] ?? 0) >= 1
+    && (($r['json']['conflicts'][0]['gramps_id'] ?? '') === 'TST-N1'), json_encode($r['json']));
+$r = http('GET', BASE . 'transactions/conflicts', null, auth($viewerToken));
+check('Viewer darf Konfliktprotokoll nicht lesen -> 403', $r['code'] === 403, 'Code ' . $r['code']);
+
+$queueItems = [];
+for ($qi = 1; $qi <= 55; $qi++) {
+    $qg = sprintf('TST-Q%02d', $qi);
+    $queueItems[] = [
+        'type' => 'add', '_class' => 'Note', 'handle' => '_' . $qg, 'old' => null,
+        'new' => ['gramps_id' => $qg, 'handle' => '_' . $qg, 'change' => $change, 'type' => '', 'text' => 'Warteschlangen-Notiz ' . $qi],
+    ];
+}
+$r = http('POST', BASE . 'transactions?force=1&background=1', $queueItems, auth($viewerToken));
+check('Viewer darf keine Hintergrund-Aufgabe anlegen -> 403', $r['code'] === 403, 'Code ' . $r['code']);
+$r = http('POST', BASE . 'transactions?force=1&background=1', $queueItems, auth($token));
+check('Grosse Transaktion background=1 -> 202 mit Task-Referenz', $r['code'] === 202
+    && is_array($r['json']['task'] ?? null) && ($r['json']['task']['id'] ?? '') !== ''
+    && str_contains((string)($r['json']['task']['href'] ?? ''), '/tasks/'), json_encode($r['json']));
+$taskId = (string)($r['json']['task']['id'] ?? '');
+$trow = q($pdo, 'SELECT * FROM sync_tasks WHERE id = ?', [$taskId]);
+check('Aufgabe in DB gespeichert (queued, 55 Elemente)', $trow !== false && $trow['status'] === 'queued'
+    && (int)$trow['total_items'] === 55);
+$r = http('GET', BASE . 'tasks/' . rawurlencode($taskId), null, auth($token));
+check('GET task -> 200 STARTED nach erstem Chunk', $r['code'] === 200 && ($r['json']['task_id'] ?? '') === $taskId
+    && ($r['json']['state'] ?? '') === 'STARTED' && ($r['json']['status'] ?? '') === 'running'
+    && (int)($r['json']['processed_items'] ?? 0) === 20 && (int)($r['json']['total_items'] ?? 0) === 55,
+    json_encode($r['json']));
+check('Erster Chunk: 20 Notizen angelegt',
+    (int)q($pdo, "SELECT COUNT(*) c FROM notes WHERE gramps_id LIKE 'TST-Q%'")['c'] === 20);
+$trow = q($pdo, 'SELECT * FROM sync_tasks WHERE id = ?', [$taskId]);
+check('Abbruch: Fortschritt bleibt in DB erhalten', $trow !== false
+    && (int)$trow['processed_items'] === 20 && $trow['status'] === 'running');
+$r = http('GET', BASE . 'tasks/' . rawurlencode($taskId), null, auth($token));
+check('Wiederaufnahme: zweiter Chunk', $r['code'] === 200 && (int)($r['json']['processed_items'] ?? 0) === 40,
+    json_encode($r['json']));
+$done = null;
+for ($poll = 0; $poll < 8; $poll++) {
+    $r = http('GET', BASE . 'tasks/' . rawurlencode($taskId), null, auth($token));
+    if ($r['code'] === 200 && ($r['json']['state'] ?? '') === 'SUCCESS') {
+        $done = $r['json'];
+        break;
+    }
+}
+check('Aufgabe erfolgreich abgeschlossen (SUCCESS)', $done !== null && ($done['status'] ?? '') === 'succeeded'
+    && (int)($done['processed_items'] ?? 0) === 55 && (float)($done['progress'] ?? 0) === 100.0
+    && (int)($done['result_object']['applied'] ?? 0) === 55 && (int)($done['result_object']['chunks'] ?? 0) === 3,
+    json_encode($done));
+check('Alle 55 Queue-Notizen in DB',
+    (int)q($pdo, "SELECT COUNT(*) c FROM notes WHERE gramps_id LIKE 'TST-Q%'")['c'] === 55);
+$r = http('GET', BASE . 'tasks/' . rawurlencode($taskId), null, auth($viewerToken));
+check('Fremde Aufgabe (Viewer) -> 403', $r['code'] === 403, 'Code ' . $r['code']);
+$r = http('GET', BASE . 'tasks', null, auth($token));
+check('Aufgabenliste enthaelt Aufgabe', $r['code'] === 200 && is_array($r['json'])
+    && in_array($taskId, array_column($r['json'], 'task_id'), true), json_encode($r['json']));
+$pdo->prepare("UPDATE sync_tasks SET status = 'failed', error = 'Simulierter Fehler', processed_items = 40, result = NULL WHERE id = ?")
+    ->execute([$taskId]);
+$r = http('POST', BASE . 'tasks/' . rawurlencode($taskId) . '/resume', [], auth($token));
+check('POST task/resume -> 200 queued ab Offset 40', $r['code'] === 200 && ($r['json']['status'] ?? '') === 'queued'
+    && (int)($r['json']['processed_items'] ?? 0) === 40, json_encode($r['json']));
+$r = http('GET', BASE . 'tasks/' . rawurlencode($taskId), null, auth($token));
+check('Fortsetzung ab Offset 40 -> erfolgreich', $r['code'] === 200 && ($r['json']['state'] ?? '') === 'SUCCESS'
+    && (int)($r['json']['processed_items'] ?? 0) === 55, json_encode($r['json']));
+
 /* ================================================================ 7) Loeschen */
 
 echo "== 7) Transaktionen: Loeschen ==\n";
@@ -571,6 +687,17 @@ $tlDel = (int)q($pdo, 'SELECT COUNT(*) c FROM tag_links WHERE tag_id = ?', [$t1[
 check('Tag-Links nach Loeschung weg', $tlDel === 0, "Anzahl $tlDel");
 $nlDel = (int)q($pdo, 'SELECT COUNT(*) c FROM note_links WHERE note_id = ?', [$n1['id']])['c'];
 check('Notiz-Links nach Loeschung weg', $nlDel === 0, "Anzahl $nlDel");
+
+// Queue-Testnotizen (TST-Q01..Q55) wieder loeschen
+$qDelItems = [];
+for ($qi = 1; $qi <= 55; $qi++) {
+    $qg = sprintf('TST-Q%02d', $qi);
+    $qDelItems[] = ['type' => 'delete', '_class' => 'Note', 'handle' => '_' . $qg,
+        'old' => ['gramps_id' => $qg, 'handle' => '_' . $qg], 'new' => null];
+}
+$r = http('POST', BASE . 'transactions?force=1', $qDelItems, auth($token));
+check('Queue-Notizen geloescht -> 200', $r['code'] === 200 && empty($r['json']['errors']),
+    json_encode($r['json']['errors'] ?? $r['json']));
 
 $i1f = q($pdo, "SELECT * FROM people WHERE gramps_id = 'TST-I1'");
 $r = http('POST', BASE . 'transactions?force=1', [
@@ -648,13 +775,17 @@ foreach (['people', 'families', 'events', 'places', 'notes', 'tags', 'media',
 }
 $pdo->exec("DELETE FROM sync_handles WHERE gramps_id LIKE 'TST-%'");
 $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
-foreach ([$token, $guestToken, $syncAccess] as $tk) {
+foreach ([$token, $guestToken, $viewerToken, $syncAccess] as $tk) {
     if ($tk !== '') {
         $pdo->prepare('DELETE FROM sync_tokens WHERE token = ?')->execute([$tk]);
     }
 }
-$st = $pdo->prepare('DELETE FROM users WHERE username IN (?, ?)');
-$st->execute([TESTUSER, GUESTUSER]);
+$st = $pdo->prepare('DELETE FROM sync_conflicts WHERE user_id IN (SELECT id FROM users WHERE username IN (?, ?, ?))');
+$st->execute([TESTUSER, GUESTUSER, VIEWERUSER]);
+$st = $pdo->prepare('DELETE FROM sync_tasks WHERE user_id IN (SELECT id FROM users WHERE username IN (?, ?, ?))');
+$st->execute([TESTUSER, GUESTUSER, VIEWERUSER]);
+$st = $pdo->prepare('DELETE FROM users WHERE username IN (?, ?, ?)');
+$st->execute([TESTUSER, GUESTUSER, VIEWERUSER]);
 foreach ($uploadedFiles as $f) {
     if (is_file($f)) {
         @unlink($f);

@@ -26,6 +26,7 @@ $isolated = [
     'Fehlerbehandlungs-Test' => 'error_handling_test.php',
     'Karten-Test' => 'map_test.php',
     'DNA-Test' => 'dna_test.php',
+    'WebSync-Queue-Test' => 'websync_queue_test.php',
 ];
 $runWebsync = getenv('GRAMPS_TEST_BASE') !== false && getenv('GRAMPS_TEST_BASE') !== ''
     || in_array('--all', $argv ?? [], true);

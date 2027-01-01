@@ -132,7 +132,7 @@
   Dev-Abhängigkeit `phpstan/phpstan` 1.12 für PHP 7.4/8.2).
 - **Automatisierte Tests** (`test/run_tests.php`):
   - `import_test.php`: Gramps-XML/-GPKG (ingalls/periodical), Ersetzen/Wipe,
-    GEDCOM-5.5.1-Import, Schema (50 Tabellen)
+    GEDCOM-5.5.1-Import, Schema (52 Tabellen)
   - `media_test.php`: Dateinamen/Umlaute, GPKG-Dedup (gleiche Bytes über
     Dateiname und `media.checksum`), Cleanup (Dry-Run, Backup, Löschen, keep,
     Papierkorb-Schutz), `media_delete_file_if_unreferenced`
@@ -159,8 +159,11 @@
     gemeinsame Vorfahren (Geschwister, Cousins, entfernte Grade, direkte
     Linie, Generationsgrenze), Match-Suche/Filter/Sortierung/Pagination,
     Rollen-/Datenschutzschutz und CSP-konforme Oberfläche
-  - `websync_test.php`: WebSync-API End-to-End (HTTP + DB, räumt `TST-`Objekte
-    selbst auf)
+  - `websync_queue_test.php`: WebSync JSONL-Export (Struktur/Handles/Unicode),
+    Konfliktprotokoll (already_exists/not_found/invalid_item, force), Aufgaben-
+    warteschlange mit Chunks, Fortschritt und Wiederaufnahme
+  - `websync_test.php`: WebSync-API End-to-End (HTTP + DB inkl. JSONL, Konflikte,
+    Hintergrund-Aufgaben und Resume, räumt `TST-`Objekte selbst auf)
   - Die isolierten Tests legen temporäre Datenbanken und Medienordner an
     (Umgebungsvariablen `GRAMPS_TEST_DB_*` und `GRAMPS_TEST_MEDIA_DIR`) und
     löschen sie am Ende wieder; sie berühren nie den Live-Bestand.

@@ -24,7 +24,7 @@ echo "== Vorbereitung ==\n";
 $pdo = test_create_temp_db($dbName);
 test_load_schema($pdo);
 $tableCount = (int)$pdo->query('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()')->fetchColumn();
-test_ok('Schema geladen (50 Tabellen)', $tableCount === 50, 'tables=' . $tableCount);
+test_ok('Schema geladen (52 Tabellen)', $tableCount === 52, 'tables=' . $tableCount);
 
 /* ---------------------------------------------------------------- Gramps-Import */
 echo "== Gramps-Import (ingalls.gramps) ==\n";

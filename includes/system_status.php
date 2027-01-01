@@ -5,6 +5,8 @@
  * Wird von admin.php im Abschnitt section=system eingebunden.
  */
 $pdo = db();
+require_once __DIR__ . '/websync_tasks.php';
+$wsInfo = ws_tasks_summary($pdo);
 app_errors_ensure_schema($pdo);
 $phpInfo = monitoring_php_info();
 $dbInfo  = monitoring_db_size($pdo);
@@ -187,6 +189,84 @@ $fmtTime = static function (string $dt): string {
                 </tbody>
             </table>
         </div>
+    <?php endif; ?>
+</div>
+
+<div class="card">
+    <h3 class="u-margin-top-0"><?= e(L('sys.ws_heading')) ?></h3>
+    <?php if (!empty($wsInfo['error'])): ?>
+        <div class="error-box"><?= e((string)$wsInfo['error']) ?></div>
+    <?php else: ?>
+        <p class="u-margin-0-0-8px u-font-size-13px">
+            <?= e(L('sys.ws_tasks')) ?>:
+            <span class="stat-pill <?= $wsInfo['counts']['queued'] > 0 ? 'stat-warn' : 'stat-ok' ?>"><?= (int)$wsInfo['counts']['queued'] ?> <?= e(L('sys.ws_status_queued')) ?></span>
+            <span class="stat-pill <?= $wsInfo['counts']['running'] > 0 ? 'stat-warn' : 'stat-ok' ?>"><?= (int)$wsInfo['counts']['running'] ?> <?= e(L('sys.ws_status_running')) ?></span>
+            <span class="stat-pill stat-ok"><?= (int)$wsInfo['counts']['succeeded'] ?> <?= e(L('sys.ws_status_succeeded')) ?></span>
+            <span class="stat-pill <?= $wsInfo['counts']['failed'] > 0 ? 'stat-bad' : 'stat-ok' ?>"><?= (int)$wsInfo['counts']['failed'] ?> <?= e(L('sys.ws_status_failed')) ?></span>
+            &middot; <?= e(L('sys.ws_conflicts')) ?>:
+            <span class="stat-pill <?= $wsInfo['conflict_total'] > 0 ? 'stat-warn' : 'stat-ok' ?>"><?= (int)$wsInfo['conflict_total'] ?></span>
+        </p>
+        <p class="u-margin-0-0-12px u-font-size-12px u-color-text-dim"><?= e(L('sys.ws_queue_note')) ?></p>
+        <?php if (!$wsInfo['tasks'] && !$wsInfo['conflicts']): ?>
+            <p class="u-margin-0 u-color-text-dim u-font-size-13px"><?= e(L('sys.ws_none')) ?></p>
+        <?php else: ?>
+            <?php if ($wsInfo['tasks']): ?>
+                <h4 class="u-margin-10px-0-6px u-font-size-13px u-color-text-dim"><?= e(L('sys.ws_tasks_recent')) ?></h4>
+                <div class="table-wrap">
+                    <table class="data">
+                        <thead><tr>
+                            <th><?= e(L('sys.ws_col_task')) ?></th>
+                            <th><?= e(L('sys.ws_col_status')) ?></th>
+                            <th><?= e(L('sys.ws_col_progress')) ?></th>
+                            <th><?= e(L('sys.ws_col_time')) ?></th>
+                        </tr></thead>
+                        <tbody>
+                        <?php foreach ($wsInfo['tasks'] as $wt):
+                            $wst = (string)$wt['status'];
+                            $pill = $wst === 'failed' ? 'stat-bad' : ($wst === 'succeeded' ? 'stat-ok' : 'stat-warn');
+                        ?>
+                            <tr>
+                                <td><span class="mono"><?= e((string)$wt['id']) ?></span><br><span class="u-font-size-12px u-color-text-dim"><?= e((string)$wt['name']) ?></span></td>
+                                <td><span class="stat-pill <?= $pill ?>"><?= e($wst) ?></span></td>
+                                <td><?= (int)$wt['processed_items'] ?> / <?= (int)$wt['total_items'] ?></td>
+                                <td class="u-white-space-nowrap"><?= e($fmtTime((string)($wt['finished_at'] ?: ($wt['started_at'] ?: $wt['created_at'])))) ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php endif; ?>
+            <?php if ($wsInfo['conflicts']): ?>
+                <h4 class="u-margin-10px-0-6px u-font-size-13px u-color-text-dim"><?= e(L('sys.ws_conflicts_recent')) ?></h4>
+                <div class="table-wrap">
+                    <table class="data">
+                        <thead><tr>
+                            <th><?= e(L('sys.ws_col_time')) ?></th>
+                            <th><?= e(L('sys.ws_col_object')) ?></th>
+                            <th><?= e(L('sys.ws_col_conflict')) ?></th>
+                            <th><?= e(L('sys.ws_col_resolution')) ?></th>
+                            <th><?= e(L('sys.ws_col_message')) ?></th>
+                        </tr></thead>
+                        <tbody>
+                        <?php foreach ($wsInfo['conflicts'] as $wc):
+                            $ctype = (string)$wc['conflict_type'];
+                            $wsTypeLabels = ['already_exists' => L('sys.ws_type_already_exists'), 'not_found' => L('sys.ws_type_not_found'), 'invalid_item' => L('sys.ws_type_invalid_item')];
+                            $res = (string)$wc['resolution'];
+                            $resLabel = $res === 'forced' ? L('sys.ws_res_forced') : L('sys.ws_res_rejected');
+                        ?>
+                            <tr>
+                                <td class="u-white-space-nowrap"><?= e($fmtTime((string)$wc['created_at'])) ?></td>
+                                <td><?= e((string)$wc['object_class']) ?> <span class="mono"><?= e((string)$wc['gramps_id']) ?></span></td>
+                                <td><?= e($wsTypeLabels[$ctype] ?? $ctype) ?></td>
+                                <td><span class="stat-pill <?= $res === 'forced' ? 'stat-warn' : 'stat-bad' ?>"><?= e($resLabel) ?></span></td>
+                                <td><?= e((string)$wc['message']) ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php endif; ?>
+        <?php endif; ?>
     <?php endif; ?>
 </div>
 
