@@ -221,5 +221,10 @@ test_ok('Orte-Filter nach Kategorie',
     && count(merge_duplicates_page($pdo, 'places', 1, 0, 'identical')['groups']) === 1
     && merge_duplicates_page($pdo, 'places', 0, 0, 'possible')['total'] === 0);
 test_ok('Unbekannter Typ liefert leere Seite', merge_duplicates_page($pdo, 'events', 20, 0) === ['groups' => [], 'total' => 0]);
+$dupUi = (string)file_get_contents(__DIR__ . '/../duplicates.php');
+test_ok('Kategorie-Filter ist ein Auswahlmenue mit Auto-Submit',
+    strpos($dupUi, 'id="duplicates-category" name="category"') !== false
+    && strpos($dupUi, 'data-auto-submit="1"') !== false
+    && strpos($dupUi, "duplicates.filter_apply") !== false);
 
 test_finish();

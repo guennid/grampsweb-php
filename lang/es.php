@@ -1580,4 +1580,5 @@ return [
     'sys.backup_verify_unknown' => 'Inconfirmado',
     'duplicates.filter_label' => 'Categoría',
     'duplicates.filter_all' => 'Todas',
+    'duplicates.filter_apply' => 'Aplicar',
 ];

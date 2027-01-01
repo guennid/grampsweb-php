@@ -94,24 +94,27 @@ include __DIR__ . '/includes/header.php';
         <?php endforeach; ?>
     </div>
 
-    <div class="u-display-flex u-flex-wrap-wrap u-gap-6px u-align-items-center u-margin-0-0-14px" role="group"
-         aria-label="<?= e(L('duplicates.filter_label')) ?>">
-        <span class="u-font-size-13px u-color-text-dim"><?= e(L('duplicates.filter_label')) ?>:</span>
-        <?php
-        $categoryOptions = ['' => L('duplicates.filter_all')];
-        foreach (merge_duplicate_categories() as $cat) {
-            $categoryOptions[$cat] = L('merge.severity_' . $cat);
-        }
-        foreach ($categoryOptions as $cat => $catLabel):
-            $catHref = 'duplicates.php?type=' . urlencode($type)
-                . '&category=' . urlencode($cat === '' ? 'all' : $cat);
-        ?>
-            <a class="btn btn-sm<?= $category === $cat ? '' : ' btn-outline' ?>"
-               href="<?= e($catHref) ?>"<?= $category === $cat ? ' aria-current="page"' : '' ?>>
-                <?= e($catLabel) ?>
-            </a>
-        <?php endforeach; ?>
-    </div>
+    <?php
+    $categoryOptions = ['' => L('duplicates.filter_all')];
+    foreach (merge_duplicate_categories() as $cat) {
+        $categoryOptions[$cat] = L('merge.severity_' . $cat);
+    }
+    ?>
+    <form method="get" action="duplicates.php"
+          class="u-display-flex u-flex-wrap-wrap u-gap-8px u-align-items-center u-margin-0-0-14px">
+        <input type="hidden" name="type" value="<?= e($type) ?>">
+        <label for="duplicates-category" class="u-font-size-13px u-color-text-dim"><?= e(L('duplicates.filter_label')) ?>:</label>
+        <select id="duplicates-category" name="category"
+                class="u-padding-6px-8px u-border-1px-solid-border u-border-radius-8px u-font-inherit u-font-size-13px u-background-fff"
+                data-auto-submit="1">
+            <?php foreach ($categoryOptions as $cat => $catLabel): ?>
+                <option value="<?= e($cat === '' ? 'all' : $cat) ?>"<?= $category === $cat ? ' selected' : '' ?>>
+                    <?= e($catLabel) ?>
+                </option>
+            <?php endforeach; ?>
+        </select>
+        <noscript><button type="submit" class="btn btn-sm"><?= e(L('duplicates.filter_apply')) ?></button></noscript>
+    </form>
 
     <p class="u-margin-0-0-12px u-color-text-dim u-font-size-13px">
         <?= e(L('duplicates.group_count', number_format($totalGroups, 0, ',', '.'))) ?>

@@ -618,9 +618,10 @@ als Schnappschuss in der Tabelle `trash` abgelegt:
 Die **Dublettenzentrale** (`duplicates.php`) findet mögliche doppelte Personen,
 Familien und Orte (normalisierte Namen, Daten/Orte, Partner/Kinder,
 Alternativnamen, Koordinaten), sortiert sie nach *identisch / wahrscheinlich /
-möglich* mit Begründung und bietet einen **Kategorie-Filter** für diese drei
-Dubletten-Kategorien (inkl. Seitenzahlen der gefilterten Treffer; Auswahl bleibt
-beim Objekttyp- und Seitenwechsel erhalten). Redakteure und Admins öffnen von dort oder über die
+möglich* mit Begründung und bietet ein **Auswahlmenü für die Dubletten-Kategorie**
+(Alle / Identisch / Wahrscheinlich / Möglich, mit automatischem Absenden; inkl.
+Seitenzahlen der gefilterten Treffer; Auswahl bleibt beim Objekttyp- und
+Seitenwechsel erhalten). Redakteure und Admins öffnen von dort oder über die
 Listen-Auswahl den **Merge-Assistenten** (`merge.php`):
 
 - **Feldwahl:** Jedes fachliche Feld ist einzeln wählbar (Vorbelegung: Ziel
