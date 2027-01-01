@@ -41,16 +41,19 @@ if (!empty($_SESSION['merge_flash']) && is_array($_SESSION['merge_flash'])) {
     unset($_SESSION['merge_flash']);
 }
 
-$groups      = merge_find_duplicates(db(), $type);
-$totalGroups = count($groups);
+$pdo         = db();
 $perPage     = max(1, (int)PER_PAGE);
 $page        = max(1, (int)($_GET['page'] ?? 1));
+$offset      = ($page - 1) * $perPage;
+$dupPage     = merge_duplicates_page($pdo, $type, $perPage, $offset);
+$totalGroups = (int)$dupPage['total'];
 $pageCount   = max(1, (int)ceil($totalGroups / $perPage));
 if ($page > $pageCount) {
-    $page = $pageCount;
+    $page   = $pageCount;
+    $offset = ($page - 1) * $perPage;
+    $dupPage = merge_duplicates_page($pdo, $type, $perPage, $offset);
 }
-$offset  = ($page - 1) * $perPage;
-$visible = array_slice($groups, $offset, $perPage);
+$visible = $dupPage['groups'];
 
 $st = db()->prepare('SELECT * FROM merge_log WHERE object_type = ? ORDER BY id DESC LIMIT 50');
 $st->execute([$type]);

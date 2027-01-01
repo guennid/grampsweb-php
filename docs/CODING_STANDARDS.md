@@ -159,6 +159,9 @@
     gemeinsame Vorfahren (Geschwister, Cousins, entfernte Grade, direkte
     Linie, Generationsgrenze), Match-Suche/Filter/Sortierung/Pagination,
     Rollen-/Datenschutzschutz und CSP-konforme Oberfläche
+  - `duplicates_test.php`: `people.name_key`-Migration/Index/Backfill, Pflege bei
+    CRUD/Import/Merge/Undo, paginierte Dubletten (Personen/Familien/Orte) und
+    unveränderte Schweregrade/Gründe
   - `websync_queue_test.php`: WebSync JSONL-Export (Struktur/Handles/Unicode),
     Konfliktprotokoll (already_exists/not_found/invalid_item, force), Aufgaben-
     warteschlange mit Chunks, Fortschritt und Wiederaufnahme

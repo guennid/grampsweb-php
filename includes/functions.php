@@ -109,6 +109,56 @@ function name_variants(string $t): array
 }
 
 /**
+ * Normalisierter Namensschluessel fuer die Dubletten-Erkennung
+ * (gleiche Semantik wie der fruehere SQL-Ausdruck
+ * LOWER(TRIM(CONCAT_WS(' ', given_name, surname)))).
+ */
+function people_name_key(string $givenName, string $surname): string
+{
+    $key = trim($givenName . ' ' . $surname);
+    if ($key === '') {
+        return '';
+    }
+    $key = mb_strtolower($key, 'UTF-8');
+    if (mb_strlen($key) > 255) {
+        $key = mb_substr($key, 0, 255);
+    }
+    return $key;
+}
+
+/**
+ * Sorgt dafuer, dass die Spalte people.name_key samt Index existiert und
+ * Bestandsdaten befuellt sind (idempotent, funktioniert auch ohne Cron).
+ */
+function people_ensure_name_key(?PDO $pdo = null, bool $force = false): void
+{
+    static $done = [];
+    $pdo = $pdo ?? db();
+    $key = spl_object_id($pdo);
+    if (!$force && !empty($done[$key])) {
+        return;
+    }
+    $st = $pdo->query("SHOW COLUMNS FROM people LIKE 'name_key'");
+    if ($st === false || $st->fetch() === false) {
+        $pdo->exec("ALTER TABLE people ADD COLUMN name_key VARCHAR(255) NOT NULL DEFAULT ''");
+    }
+    $st = $pdo->query("SHOW INDEX FROM people WHERE Key_name = 'idx_people_name_key'");
+    if ($st === false || $st->fetch() === false) {
+        $pdo->exec("ALTER TABLE people ADD INDEX idx_people_name_key (name_key)");
+    }
+    // Bestandsdaten nur befuellen, wenn wirklich noetig (Indexsuche auf '').
+    $st = $pdo->query("SELECT 1 FROM people WHERE name_key = '' AND (given_name <> '' OR surname <> '') LIMIT 1");
+    if ($st !== false && $st->fetchColumn() !== false) {
+        $pdo->exec(
+            "UPDATE people
+                SET name_key = LOWER(TRIM(CONCAT_WS(' ', given_name, surname)))
+              WHERE name_key = '' AND (given_name <> '' OR surname <> '')"
+        );
+    }
+    $done[$key] = true;
+}
+
+/**
  * SQL-Bedingung fuer die Suche: Jedes Suchwort (max. 8) muss in einem der
  * uebergebenen SQL-Ausdruecke vorkommen (Reihenfolge egal); Umlaute werden
  * auch als ae/oe/ue bzw. ue/ae/oe gefunden. Liefert [Bedingung, Parameter].

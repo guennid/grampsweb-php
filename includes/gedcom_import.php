@@ -130,6 +130,11 @@ class GedcomImporter
         if ($this->wipe) {
             $this->wipeData();
         }
+        // Spalte/Index people.name_key vor der Transaktion sicherstellen
+        // (DDL wuerde sonst ein implizites Commit ausloesen).
+        if (function_exists('people_ensure_name_key')) {
+            people_ensure_name_key($this->pdo);
+        }
 
         $this->pdo->beginTransaction();
         try {
@@ -517,9 +522,9 @@ class GedcomImporter
     private function insertPersons(): void
     {
         $stP = $this->pdo->prepare(
-            'INSERT INTO people (gramps_id, given_name, surname, prefix, sex,
+            'INSERT INTO people (gramps_id, given_name, surname, name_key, prefix, sex,
                 birth_date, birth_date_raw, birth_place, death_date, death_date_raw, death_place, photo)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         );
         $stN = $this->pdo->prepare(
             'INSERT INTO person_names (person_id, name_type, given_names, surname, prefix, suffix, is_primary)
@@ -591,7 +596,9 @@ class GedcomImporter
                 $dd = $deat !== null ? $this->parseDate($this->valOf($nodes, $deat, 'DATE')) : [null, null];
 
                 $stP->execute([
-                    $gid, $primary['given'], $primary['surn'], $primary['prefix'], $sex,
+                    $gid, $primary['given'], $primary['surn'],
+                    function_exists('people_name_key') ? people_name_key($primary['given'], $primary['surn']) : mb_strtolower(trim($primary['given'] . ' ' . $primary['surn'])),
+                    $primary['prefix'], $sex,
                     $bd[0], $bd[1], $birt !== null ? ($this->valOf($nodes, $birt, 'PLAC') ?: null) : null,
                     $dd[0], $dd[1], $deat !== null ? ($this->valOf($nodes, $deat, 'PLAC') ?: null) : null,
                     null,

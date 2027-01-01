@@ -41,6 +41,9 @@ ergänzt Laufzeit-Tabellen und -Spalten (u. a. `saved_searches`, `tree_views`,
 `dna_matches`) legt `dna_ensure_schema()` beim ersten Aufruf der DNA-Seiten
 auch in bestehenden Installationen an; `person_id` wird beim Löschen einer
 Person auf `NULL` gesetzt (Papierkorb-Restore stellt die Verknüpfung wieder her).
+Die Spalte `people.name_key` samt Index `idx_people_name_key` und Backfill legt
+`people_ensure_name_key()` automatisch an (aufgerufen von der Dublettenseite,
+beim Import und beim Bearbeiten von Personen).
 
 ## 3. Webserver, HTTPS und Sicherheitsheader
 

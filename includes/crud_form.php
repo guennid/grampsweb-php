@@ -137,6 +137,18 @@ function crud_store(string $type, ?array $row, array $data): int
 {
     $cfg = crud_types()[$type];
 
+    // Normalisierten Namensschluessel fuer die Dubletten-Erkennung pflegen.
+    if ($type === 'people') {
+        people_ensure_name_key();
+        $given = array_key_exists('given_name', $data)
+            ? (string)$data['given_name']
+            : (string)($row['given_name'] ?? '');
+        $surname = array_key_exists('surname', $data)
+            ? (string)$data['surname']
+            : (string)($row['surname'] ?? '');
+        $data['name_key'] = people_name_key($given, $surname);
+    }
+
     if ($row === null) {
         $data['gramps_id'] = crud_next_gramps_id(db(), $type);
         $cols = array_keys($data);

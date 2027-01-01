@@ -60,6 +60,7 @@ function merge_ensure_schema(?PDO $pdo = null): void
             KEY `idx_merge_source` (`object_type`,`source_id`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci'
     );
+    people_ensure_name_key($pdo);
     $done[$key] = true;
 }
 
@@ -877,6 +878,12 @@ function merge_build_plan(PDO $pdo, string $type, int $targetId, int $sourceId, 
             $targetChanges[$col] = $targetNew[$col];
         }
     }
+    if ($type === 'people' && merge_table_has_col($pdo, 'people', 'name_key')) {
+        $nk = people_name_key((string)($targetNew['given_name'] ?? ''), (string)($targetNew['surname'] ?? ''));
+        if (!merge_values_equal($trow['name_key'] ?? null, $nk)) {
+            $targetChanges['name_key'] = $nk;
+        }
+    }
 
     $ops = [];
     $warnings = [];
@@ -1182,6 +1189,15 @@ function merge_undo(PDO $pdo, int $mergeId, array $user): void
         foreach (array_reverse($ops) as $op) {
             merge_revert_op($pdo, $op);
         }
+        // Aeltere Merge-Logs kennen name_key noch nicht: nach dem Restore neu setzen.
+        if ($type === 'people' && merge_table_has_col($pdo, 'people', 'name_key')) {
+            $fixRows = $pdo->prepare('SELECT id, given_name, surname FROM people WHERE id IN (?, ?)');
+            $fixRows->execute([(int)$entry['target_id'], (int)$entry['source_id']]);
+            $fixNk = $pdo->prepare('UPDATE people SET name_key = ? WHERE id = ?');
+            foreach ($fixRows->fetchAll(PDO::FETCH_ASSOC) as $pr) {
+                $fixNk->execute([people_name_key((string)$pr['given_name'], (string)$pr['surname']), (int)$pr['id']]);
+            }
+        }
 
         $userName = merge_user_name($user);
         $st = $pdo->prepare(
@@ -1239,42 +1255,87 @@ function merge_norm_text(string $s): string
  * Rueckgabe: Liste von Gruppen:
  *   ['severity' => identical|likely|possible, 'reasons' => [...], 'items' => [[id, gramps_id, label, meta], ...]]
  */
+/**
+ * Dubletten einer Objektart ermitteln (kompatibel: alle Gruppen).
+ * Fuer die Anzeige paginierter Seiten merge_duplicates_page() nutzen.
+ */
 function merge_find_duplicates(PDO $pdo, string $type): array
 {
-    if ($type === 'people') {
-        return merge_find_duplicate_people($pdo);
-    }
-    if ($type === 'families') {
-        return merge_find_duplicate_families($pdo);
-    }
-    if ($type === 'places') {
-        return merge_find_duplicate_places($pdo);
-    }
-    return [];
+    $res = merge_duplicates_page($pdo, $type, 0, 0);
+    return $res['groups'];
 }
 
-function merge_find_duplicate_people(PDO $pdo): array
+/**
+ * Dubletten seitenweise ermitteln.
+ * Rueckgabe: ['groups' => [...], 'total' => Gesamtzahl der Gruppen].
+ * $limit <= 0 liefert alle Gruppen (Altverhalten).
+ */
+function merge_duplicates_page(PDO $pdo, string $type, int $limit = 0, int $offset = 0): array
 {
-    $rows = $pdo->query(
-        'SELECT p.id, p.gramps_id, p.prefix, p.given_name, p.surname, p.sex,
-                p.birth_date, p.birth_place, p.death_date, p.death_place
-         FROM people p
-         JOIN (
-             SELECT LOWER(TRIM(CONCAT_WS(" ", COALESCE(given_name, ""), COALESCE(surname, "")))) AS nk
-             FROM people
-             GROUP BY nk
-             HAVING COUNT(*) >= 2 AND nk <> ""
-         ) d
-           ON LOWER(TRIM(CONCAT_WS(" ", COALESCE(p.given_name, ""), COALESCE(p.surname, "")))) = d.nk
-         ORDER BY d.nk, p.birth_date, p.id'
-    )->fetchAll(PDO::FETCH_ASSOC);
-    $byKey = [];
-    foreach ($rows as $r) {
-        $key = merge_norm_text((string)$r['given_name'] . ' ' . (string)$r['surname']);
-        $byKey[$key][] = $r;
+    if ($type === 'people') {
+        return merge_find_duplicate_people_page($pdo, $limit, $offset);
     }
+    if ($type === 'families') {
+        return merge_find_duplicate_families_page($pdo, $limit, $offset);
+    }
+    if ($type === 'places') {
+        return merge_find_duplicate_places_page($pdo, $limit, $offset);
+    }
+    return ['groups' => [], 'total' => 0];
+}
+
+/**
+ * Personen-Dubletten ueber den indexierten Namensschluessel (people.name_key).
+ * Es werden nur die Gruppen der angefragten Seite geladen und aufbereitet.
+ */
+function merge_find_duplicate_people_page(PDO $pdo, int $limit = 0, int $offset = 0): array
+{
+    people_ensure_name_key($pdo);
+
+    $total = (int)$pdo->query(
+        "SELECT COUNT(*) FROM (
+            SELECT name_key FROM people
+             WHERE name_key <> ''
+             GROUP BY name_key
+            HAVING COUNT(*) >= 2
+         ) d"
+    )->fetchColumn();
+    if ($total === 0) {
+        return ['groups' => [], 'total' => 0];
+    }
+
+    $sql = "SELECT name_key FROM people
+             WHERE name_key <> ''
+             GROUP BY name_key
+            HAVING COUNT(*) >= 2
+             ORDER BY name_key";
+    if ($limit > 0) {
+        $sql .= ' LIMIT ' . max(1, (int)$limit) . ' OFFSET ' . max(0, (int)$offset);
+    }
+    $keys = $pdo->query($sql)->fetchAll(PDO::FETCH_COLUMN);
+    if (!$keys) {
+        return ['groups' => [], 'total' => $total];
+    }
+
+    $rowsByKey = [];
+    foreach (array_chunk($keys, 400) as $chunk) {
+        $in = implode(',', array_fill(0, count($chunk), '?'));
+        $st = $pdo->prepare(
+            'SELECT id, gramps_id, prefix, given_name, surname, sex,
+                    birth_date, birth_place, death_date, death_place, name_key
+               FROM people
+              WHERE name_key IN (' . $in . ')
+              ORDER BY name_key, birth_date, id'
+        );
+        $st->execute($chunk);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $rowsByKey[(string)$r['name_key']][] = $r;
+        }
+    }
+
     $groups = [];
-    foreach ($byKey as $members) {
+    foreach ($keys as $key) {
+        $members = $rowsByKey[(string)$key] ?? [];
         if (count($members) < 2) {
             continue;
         }
@@ -1317,8 +1378,8 @@ function merge_find_duplicate_people(PDO $pdo): array
                 . ($m['birth_date'] ?? '') . '|' . ($m['birth_place'] ?? '') . '|'
                 . ($m['death_date'] ?? '') . '|' . ($m['death_place'] ?? '')));
         };
-        $keys = array_unique(array_map($norm, $members));
-        if (count($keys) === 1) {
+        $keysNorm = array_unique(array_map($norm, $members));
+        if (count($keysNorm) === 1) {
             $severity = 'identical';
         } elseif (count($birthDates) === 1 || count($deathDates) === 1
             || count($birthPlaces) === 1 || count($deathPlaces) === 1) {
@@ -1341,10 +1402,10 @@ function merge_find_duplicate_people(PDO $pdo): array
         $order = ['identical' => 0, 'likely' => 1, 'possible' => 2];
         return ($order[$a['severity']] ?? 9) <=> ($order[$b['severity']] ?? 9);
     });
-    return $groups;
+    return ['groups' => $groups, 'total' => $total];
 }
 
-function merge_find_duplicate_families(PDO $pdo): array
+function merge_find_duplicate_families_page(PDO $pdo, int $limit = 0, int $offset = 0): array
 {
     $fams = $pdo->query(
         'SELECT f.id, f.gramps_id, f.husband_id, f.wife_id, f.rel_type,
@@ -1386,7 +1447,7 @@ function merge_find_duplicate_families(PDO $pdo): array
         $f['_children'] = $childNames;
         $byKey[$key][] = $f;
     }
-    $groups = [];
+    $skeleton = [];
     foreach ($byKey as $members) {
         if (count($members) < 2) {
             continue;
@@ -1433,8 +1494,20 @@ function merge_find_duplicate_families(PDO $pdo): array
         } else {
             $severity = 'possible';
         }
+        $skeleton[] = ['severity' => $severity, 'reasons' => $reasons, 'members' => $members];
+    }
+    usort($skeleton, static function ($a, $b) {
+        $order = ['identical' => 0, 'likely' => 1, 'possible' => 2];
+        return ($order[$a['severity']] ?? 9) <=> ($order[$b['severity']] ?? 9);
+    });
+    $total = count($skeleton);
+    $slice = $limit > 0
+        ? array_slice($skeleton, max(0, $offset), max(1, $limit))
+        : $skeleton;
+    $groups = [];
+    foreach ($slice as $g) {
         $items = [];
-        foreach ($members as $m) {
+        foreach ($g['members'] as $m) {
             $items[] = [
                 'id'        => (int)$m['id'],
                 'gramps_id' => (string)$m['gramps_id'],
@@ -1442,16 +1515,12 @@ function merge_find_duplicate_families(PDO $pdo): array
                 'meta'      => merge_item_meta('families', $m),
             ];
         }
-        $groups[] = ['severity' => $severity, 'reasons' => $reasons, 'items' => $items];
+        $groups[] = ['severity' => $g['severity'], 'reasons' => $g['reasons'], 'items' => $items];
     }
-    usort($groups, static function ($a, $b) {
-        $order = ['identical' => 0, 'likely' => 1, 'possible' => 2];
-        return ($order[$a['severity']] ?? 9) <=> ($order[$b['severity']] ?? 9);
-    });
-    return $groups;
+    return ['groups' => $groups, 'total' => $total];
 }
 
-function merge_find_duplicate_places(PDO $pdo): array
+function merge_find_duplicate_places_page(PDO $pdo, int $limit = 0, int $offset = 0): array
 {
     $places = $pdo->query(
         'SELECT id, gramps_id, name, place_type, latitude, longitude, parent_id FROM places ORDER BY id'
@@ -1501,7 +1570,7 @@ function merge_find_duplicate_places(PDO $pdo): array
         $root = $find($pid);
         $grouped[$root][] = $p;
     }
-    $groups = [];
+    $skeleton = [];
     foreach ($grouped as $members) {
         if (count($members) < 2) {
             continue;
@@ -1559,8 +1628,20 @@ function merge_find_duplicate_places(PDO $pdo): array
         } else {
             $severity = 'possible';
         }
+        $skeleton[] = ['severity' => $severity, 'reasons' => $reasons, 'members' => $members];
+    }
+    usort($skeleton, static function ($a, $b) {
+        $order = ['identical' => 0, 'likely' => 1, 'possible' => 2];
+        return ($order[$a['severity']] ?? 9) <=> ($order[$b['severity']] ?? 9);
+    });
+    $total = count($skeleton);
+    $slice = $limit > 0
+        ? array_slice($skeleton, max(0, $offset), max(1, $limit))
+        : $skeleton;
+    $groups = [];
+    foreach ($slice as $g) {
         $items = [];
-        foreach ($members as $m) {
+        foreach ($g['members'] as $m) {
             $items[] = [
                 'id'        => (int)$m['id'],
                 'gramps_id' => (string)$m['gramps_id'],
@@ -1568,11 +1649,7 @@ function merge_find_duplicate_places(PDO $pdo): array
                 'meta'      => merge_item_meta('places', $m),
             ];
         }
-        $groups[] = ['severity' => $severity, 'reasons' => $reasons, 'items' => $items];
+        $groups[] = ['severity' => $g['severity'], 'reasons' => $g['reasons'], 'items' => $items];
     }
-    usort($groups, static function ($a, $b) {
-        $order = ['identical' => 0, 'likely' => 1, 'possible' => 2];
-        return ($order[$a['severity']] ?? 9) <=> ($order[$b['severity']] ?? 9);
-    });
-    return $groups;
+    return ['groups' => $groups, 'total' => $total];
 }

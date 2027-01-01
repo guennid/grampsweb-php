@@ -1373,6 +1373,7 @@ class GrampsImporter
         }
 
         // Spalten ergaenzen, die eine alte Installation nicht hat
+        $this->ensureColumn('people',    'name_key',        "VARCHAR(255) NOT NULL DEFAULT '' AFTER surname");
         $this->ensureColumn('people',    'birth_date_raw',  "VARCHAR(60) NULL AFTER birth_place");
         $this->ensureColumn('people',    'death_date_raw',  "VARCHAR(60) NULL AFTER death_place");
         $this->ensureColumn('families',  'rel_type',        "VARCHAR(50) NOT NULL DEFAULT '' AFTER wife_id");
@@ -1733,6 +1734,7 @@ class GrampsImporter
         // Performance-Indizes fuer Listen und Suche (idempotent).
         // FULLTEXT-Indizes beschleunigen die Personensuche (search_fulltext_query()).
         $this->ensureIndex('people', 'idx_people_name', 'KEY idx_people_name (surname, given_name)');
+        $this->ensureIndex('people', 'idx_people_name_key', 'KEY idx_people_name_key (name_key)');
         $this->ensureIndex('people', 'idx_people_birth', 'KEY idx_people_birth (birth_date)');
         $this->ensureIndex('people', 'idx_people_death', 'KEY idx_people_death (death_date)');
         $this->ensureIndex('people', 'ft_people_name', 'FULLTEXT KEY ft_people_name (prefix, given_name, surname)');
@@ -1742,6 +1744,19 @@ class GrampsImporter
         $this->ensureIndex('families', 'idx_families_marriage', 'KEY idx_families_marriage (marriage_date)');
         $this->ensureIndex('places', 'idx_places_name', 'KEY idx_places_name (name)');
         $this->ensureIndex('repositories', 'idx_repositories_name', 'KEY idx_repositories_name (name)');
+
+        // Bestehende Personen ohne Namensschluessel nachtragen (nur falls noetig;
+        // nutzt den Index auf name_key, daher im Normalfall ein schneller Leertest).
+        $stNk = $this->pdo->query(
+            "SELECT 1 FROM people WHERE name_key = '' AND (given_name <> '' OR surname <> '') LIMIT 1"
+        );
+        if ($stNk !== false && $stNk->fetchColumn() !== false) {
+            $this->pdo->exec(
+                "UPDATE people
+                    SET name_key = LOWER(TRIM(CONCAT_WS(' ', given_name, surname)))
+                  WHERE name_key = '' AND (given_name <> '' OR surname <> '')"
+            );
+        }
     }
 
     private function ensureColumn(string $table, string $column, string $definition): void
@@ -1948,10 +1963,10 @@ class GrampsImporter
         $prefix  = $this->namePrefix($primary);
 
         $st = $this->stmt(
-            'INSERT INTO people (gramps_id, given_name, surname, prefix, sex, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?)'
+            'INSERT INTO people (gramps_id, given_name, surname, name_key, prefix, sex, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)'
         );
-        $st->execute([$gid, $given, $surname, $prefix, $gender, $this->ts(x_attr($obj, 'change'))]);
+        $st->execute([$gid, $given, $surname, people_name_key($given, $surname), $prefix, $gender, $this->ts(x_attr($obj, 'change'))]);
         $id = (int)$this->pdo->lastInsertId();
         $this->map[x_attr($obj, 'handle')] = ['type' => 'person', 'id' => $id];
         $this->stats['person']++;

@@ -445,8 +445,9 @@ grampsweb-php/
 │   ├── error_handling_test.php # Produktionsmodus, Logrotation, Fehlerseiten, Hinweise
 │   ├── map_test.php        # Kartenfilter, Marker, DSGVO, Leaflet-Assets/CSP
 │   ├── dna_test.php        # DNA-Tests/Matches, gemeinsame Vorfahren, Filter, Zugriffsschutz
-│   ├── websync_test.php    # WebSync-API End-to-End (HTTP + DB, 113 Pruefungen)
+│   ├── websync_test.php    # WebSync-API End-to-End (HTTP + DB, inkl. JSONL/Queue/Konflikte)
 │   ├── websync_queue_test.php # WebSync JSONL, Konfliktprotokoll, Queue/Resume (isoliert)
+│   ├── duplicates_test.php    # name_key-Migration, Dubletten-Pagination, Merge/Undo
 │   ├── lint.php / run_tests.php / ci_setup_db.php / server_router.php
 │   └── ingalls.gramps / periodical.gramps / ... (Fixtures)
 
@@ -752,6 +753,12 @@ entfernt, sofern sie nicht mehr referenziert ist.
   FULLTEXT-Indizes auf `people(prefix, given_name, surname)` und
   `person_names(prefix, given_names, surname)` (in `sql/schema.sql` und
   `GrampsImporter::ensureSchema()`).
+- **Dubletten:** Die Personendubletten laufen über den indexierten Namensschlüssel
+  `people.name_key` (Migration/Backfill automatisch über `people_ensure_name_key()`
+  bzw. `GrampsImporter::ensureSchema()`, Pflege bei CRUD, Import und Merge/Undo). Die
+  Dublettenseite lädt und berechnet nur die sichtbare Seite (20 Gruppen) samt
+  Gesamtzahl; statt ~17.900 Personenzeilen werden pro Aufruf nur die Zeilen der
+  sichtbaren Gruppen geladen (Familien und Orte ebenfalls seitenweise).
 - **Listen:** Die Gesamtzahl wird ohne Darstellungs-JOINs/Ausdrücke berechnet.
   Sortierungen nach Kinderzahl bzw. Ereignisteilnehmern aggregieren einmal und
   holen nur die Seiteneinträge (erst IDs sortieren, dann Zeilen per Primärschlüssel);
@@ -823,7 +830,8 @@ php test/websync_test.php        # WebSync End-to-End gegen laufenden Server
   (Produktionsmodus/display_errors, DB- und Datei-Logrotation, saubere
   403/404/500-Seiten, ErrorDocument, Produktionshinweise), `websync_queue_test.php`
   (JSONL-Export, Konfliktprotokoll, Aufgabenwarteschlange mit Chunks und Wiederaufnahme),
-  `map_test.php`
+  `duplicates_test.php` (name_key-Migration/Index, Pflege bei CRUD/Import/Merge/Undo,
+  paginierte Person-/Familien-/Orts-Dubletten), `map_test.php`
   (Kartenfilter/-marker, DSGVO, Leaflet/CSP) und `dna_test.php` (DNA-Tests und
   Matches, Validierung, Personenauflösung, gemeinsame Vorfahren, Suche/Filter/
   Pagination, Zugriffsschutz).

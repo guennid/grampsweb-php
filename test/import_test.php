@@ -45,6 +45,9 @@ $charles = test_row($pdo, "SELECT p.*, (SELECT COUNT(*) FROM person_names pn WHE
 test_ok('Person I0001 (Charles Phillip Ingalls) vorhanden', $charles !== null
     && $charles['given_name'] === 'Charles Phillip' && $charles['surname'] === 'Ingalls'
     && $charles['sex'] === 'M');
+test_ok('Gramps-Import setzt name_key', $charles !== null
+    && ($charles['name_key'] ?? '') === 'charles phillip ingalls'
+    && test_count($pdo, 'people', "name_key <> ''") === test_count($pdo, 'people'));
 test_ok('Primaername in person_names gespiegelt', $charles !== null && (int)$charles['name_count'] >= 1);
 test_ok('Geburtsdatum aus Ereignis abgeleitet', $charles !== null && (string)$charles['birth_date'] === '1836-01-10');
 test_ok('Familien-/Ereignisverknuepfungen vorhanden', test_count($pdo, 'family_children') >= 1
@@ -84,7 +87,8 @@ test_ok('GEDCOM: 3 Personen, 1 Familie', (int)($gstats['person'] ?? 0) === 3 && 
 test_ok('GEDCOM: Personen in DB', test_count($pdo, 'people') === 3 && test_count($pdo, 'families') === 1);
 $johann = test_row($pdo, "SELECT * FROM people WHERE given_name = 'Johann' AND surname = 'Test'");
 test_ok('GEDCOM: Name, Geschlecht und Geburtsdatum uebernommen', $johann !== null
-    && $johann['sex'] === 'M' && $johann['birth_date'] === '1900-01-01');
+    && $johann['sex'] === 'M' && $johann['birth_date'] === '1900-01-01'
+    && $johann['name_key'] === 'johann test');
 test_ok('GEDCOM: Familienbande verknuepft', test_count($pdo, 'family_children') === 1
     && test_row($pdo, 'SELECT * FROM families WHERE gramps_id = ?', ['F0001']) !== null);
 
