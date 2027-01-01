@@ -49,6 +49,9 @@ return [
     'nav.users'              => 'User management',
     'nav.menu'               => 'Menu',
     'nav.language'         => 'Language',
+    'nav.open_menu'        => 'Open menu',
+    'nav.close_menu'       => 'Close menu',
+    'a11y.skip_to_content' => 'Skip to content',
 
     // ---------- Objekttypen ----------
     'type.person'            => 'Person',

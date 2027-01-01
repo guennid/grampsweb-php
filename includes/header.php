@@ -13,16 +13,16 @@ $user       = current_user();
 /** Navigationspunkt ausgeben */
 function nav_link(string $href, string $label, string $key, string $active, string $icon = ''): void
 {
-    $cls = ($key === $active) ? ' class="active"' : '';
-    echo '<a href="' . e($href) . '"' . $cls . '>';
+    $isActive = ($key === $active);
+    echo '<a href="' . e($href) . '"' . ($isActive ? ' class="active" aria-current="page"' : '') . '>';
     if ($icon !== '') {
         echo '<span aria-hidden="true">' . $icon . '</span>';
     }
-    echo e($label) . '</a>';
+    echo '<span class="nav-label">' . e($label) . '</span></a>';
 }
 ?>
 <!DOCTYPE html>
-<html lang="<?= current_lang() ?>">
+<html lang="<?= e(current_lang()) ?>">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -30,11 +30,19 @@ function nav_link(string $href, string $label, string $key, string $active, stri
 <link rel="stylesheet" href="assets/css/style.css?v=<?= filemtime(__DIR__ . '/../assets/css/style.css') ?>">
 </head>
 <body>
+<a class="skip-link" href="#main-content"><?= e(L('a11y.skip_to_content')) ?></a>
+<div class="sidebar-overlay" id="sidebar-overlay" hidden></div>
 <div class="layout">
 
     <!-- Seitenleiste -->
-    <aside class="sidebar">
-        <div class="brand"><span class="logo">&#127795;</span> Gramps Web</div>
+    <aside class="sidebar" id="sidebar">
+        <div class="brand">
+            <a class="brand-link" href="index.php">
+                <span class="logo" aria-hidden="true">&#127795;</span>
+                <span class="brand-name"><?= e(SITE_NAME) ?></span>
+            </a>
+            <button type="button" class="sidebar-close" id="sidebar-close" aria-label="<?= e(L('nav.close_menu')) ?>">&times;</button>
+        </div>
         <nav aria-label="<?= e(L('nav.menu')) ?>">
             <?php
             nav_link('index.php',      L('nav.home'), 'home',      $active, '&#127968;');
@@ -64,23 +72,21 @@ function nav_link(string $href, string $label, string $key, string $active, stri
             }
             ?>
         </nav>
-        <div class="sidebar-footer" style="padding-bottom:0">
+        <div class="sidebar-footer sidebar-lang">
             <?php
             $backUrl  = preg_replace('/[^A-Za-z0-9_\-\.\/?=&%#]/', '', (string)($_SERVER['REQUEST_URI'] ?? 'index.php'));
             $backEnc  = rawurlencode((string)$backUrl);
             $curLang  = current_lang();
             $curFlag  = lang_flag_file($curLang);
-            $selStyle = 'background:rgba(255,255,255,.08);color:inherit;border:1px solid rgba(255,255,255,.25);border-radius:4px;padding:2px 4px;font-size:12px;max-width:110px';
             ?>
-            <span style="display:inline-flex;align-items:center;gap:6px">
+            <span class="lang-picker">
                 <?php if ($curFlag !== ''): ?>
-                    <img id="lang-flag" src="assets/img/flags/<?= e($curFlag) ?>" width="18" height="12" alt=""
-                         onerror="this.style.display='none'"
-                         style="border:1px solid rgba(255,255,255,.35);border-radius:2px">
+                    <img id="lang-flag" class="lang-flag" src="assets/img/flags/<?= e($curFlag) ?>" width="18" height="12" alt=""
+                         onerror="this.style.display='none'">
                 <?php else: ?>
-                    <img id="lang-flag" src="" alt="" style="display:none">
+                    <img id="lang-flag" class="lang-flag" src="" alt="" style="display:none">
                 <?php endif; ?>
-                <select aria-label="<?= e(L('nav.language')) ?>" style="<?= $selStyle ?>"
+                <select class="lang-select" aria-label="<?= e(L('nav.language')) ?>"
                         onchange="var i=document.getElementById('lang-flag'),f={'de':'de','en':'gb'};var n=(f[this.value]||this.value);i.src='assets/img/flags/'+n+'.svg';location.href='lang_switch.php?l='+encodeURIComponent(this.value)+'&back=<?= e($backEnc) ?>'">
                     <?php foreach (lang_available() as $code => $name): ?>
                         <option value="<?= e($code) ?>"<?= $code === $curLang ? ' selected' : '' ?>><?= e($name) ?></option>
@@ -88,7 +94,7 @@ function nav_link(string $href, string $label, string $key, string $active, stri
                 </select>
             </span>
         </div>
-        <div class="sidebar-footer">
+        <div class="sidebar-footer sidebar-user">
             <?= e(L('common.logged_in_as')) ?> <strong><?= e($user['display_name'] ?: $user['username']) ?></strong><br>
             <a href="password.php"><?= e(L('common.change_password')) ?></a> &middot;
             <a href="logout.php"><?= e(L('common.logout')) ?></a>
@@ -98,6 +104,8 @@ function nav_link(string $href, string $label, string $key, string $active, stri
     <!-- Hauptbereich -->
     <div class="main">
         <header class="topbar">
+            <button type="button" class="menu-toggle" id="menu-toggle" aria-controls="sidebar" aria-expanded="false"
+                    aria-label="<?= e(L('nav.open_menu')) ?>"><span aria-hidden="true">&#9776;</span></button>
             <h1><?= e($page_title) ?></h1>
         </header>
-        <main class="content">
+        <main class="content" id="main-content" tabindex="-1">

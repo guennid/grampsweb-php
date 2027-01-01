@@ -31,6 +31,7 @@ Webspace oder mit XAMPP/LAMP läuft.
 | **Gramps-WebSync-API** (Desktop-Plugin „Gramps Web Sync“, kompatibel zu Gramps 6.0) | ✅ (siehe unten) |
 | Administration: Benutzerverwaltung, Standardsprache, Upload-/Importgrenzen, Registrierung, Passwortregeln | ✅ `admin.php` |
 | Sprachen Deutsch / Englisch (umschaltbar, Standardsprache im Admin-Bereich) | ✅ `lang/de.php`, `lang/en.php` |
+| **Modernes UI & Barrierefreiheit:** helles Designsystem mit Systemschriften, Sticky-Topbar, mobile Off-Canvas-Navigation, Skip-Link, Fokus-Indikatoren, Dialog-Fokusfallen, Touch-Ziele und `prefers-reduced-motion` | ✅ `assets/css/style.css`, `assets/js/ui.js`, `includes/header.php` |
 | Landkarte, DNA-Ansicht | ⏳ nicht umgesetzt |
 
 ## Installation (z. B. mit XAMPP unter Windows)
@@ -77,9 +78,9 @@ Include-Dateien.
   Web-Zugriff.
 - **HTTP-Security-Header** werden zentral in `includes/functions.php` gesetzt
   (Content-Security-Policy, X-Content-Type-Options, X-Frame-Options,
-  Referrer-Policy, Permissions-Policy; HSTS bei HTTPS). Die CSP erlaubt die
-  vorhandenen Inline-Styles/-Skripte sowie Google Fonts, blockiert aber externe
-  Skripte, Frames und Objekte.
+  Referrer-Policy, Permissions-Policy; HSTS bei HTTPS). Die CSP erlaubt nur
+  eigene Ressourcen sowie die vorhandenen Inline-Styles/-Skripte und blockiert
+  externe Skripte, Schriften, Frames und Objekte.
 - **Medienzugriff:** `assets/media/` ist per `.htaccess` direkt gesperrt; die
   Auslieferung erfolgt nur für angemeldete Benutzer über `media_file.php` mit
   Cache-/ETag-Headern und HTTP-Range-Unterstützung (206/416). Unbekannte
@@ -251,7 +252,8 @@ grampsweb-php/
 │   ├── fpdf.php            # PDF-Bibliothek für Berichte
 │   └── .htaccess           # Sperrt direkten Web-Zugriff auf Includes
 ├── lang/de.php / lang/en.php  # Sprachdateien (946 Schlüssel je Sprache)
-├── assets/css/style.css    # Design (an Material Design angelehnt)
+├── assets/css/style.css    # Designsystem (Tokens, moderne Optik, Mobile, A11y)
+├── assets/js/ui.js         # Mobile-Navigation + Dialog-Fokusfallen
 ├── assets/media/           # Hochgeladene/entpackte Medien (+ .gitkeep, .htaccess)
 ├── test/                   # Tests/Testdaten (nur im Repo; test/.htaccess sperrt Webzugriff)
 └── sql/
