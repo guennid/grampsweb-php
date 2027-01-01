@@ -84,7 +84,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         }
     }
 
-    // -------- Systemstatus / Fehlerlog --------
+    // -------- Systemstatus / Fehlerlog / Medien-Waisen --------
     if ($section === 'system' && $action === 'clear_errors') {
         try {
             app_errors_ensure_schema(db());
@@ -92,6 +92,23 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             $flash = L('sys.log_cleared');
         } catch (Throwable $t) {
             $flashError = L('sys.log_clear_error', $t->getMessage());
+        }
+    }
+    if ($section === 'system' && $action === 'cleanup_orphans') {
+        try {
+            $backup = !empty($_POST['backup']);
+            $res = monitoring_cleanup_media_orphans(db(), $backup);
+            if (!empty($res['errors'])) {
+                $flashError = L('sys.orphans_cleanup_err', implode('; ', $res['errors']));
+            } elseif ((int)$res['moved'] > 0) {
+                $flash = L('sys.orphans_cleanup_moved', (string)$res['moved'], (string)($res['backup_dir'] ?? ''));
+            } elseif ((int)$res['deleted'] > 0) {
+                $flash = L('sys.orphans_cleanup_deleted', (string)$res['deleted'], monitoring_format_bytes((int)$res['bytes']));
+            } else {
+                $flash = L('sys.orphans_cleanup_none');
+            }
+        } catch (Throwable $t) {
+            $flashError = L('sys.orphans_cleanup_err', $t->getMessage());
         }
     }
 

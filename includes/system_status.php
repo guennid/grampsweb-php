@@ -202,6 +202,20 @@ $fmtTime = static function (string $dt): string {
         <?php if (!$orphans['files']): ?>
             <p class="u-margin-0 u-color-text-dim u-font-size-13px"><?= e(L('sys.orphans_none')) ?></p>
         <?php else: ?>
+            <div class="u-display-flex u-flex-wrap-wrap u-gap-8px u-align-items-center u-margin-0-0-12px">
+                <form method="post" action="admin.php?section=system"
+                      class="u-display-flex u-flex-wrap-wrap u-gap-8px u-align-items-center u-margin-0"
+                      data-confirm="<?= e(L('sys.orphans_confirm', number_format(count($orphans['files']), 0, ',', '.'))) ?>">
+                    <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
+                    <input type="hidden" name="action" value="cleanup_orphans">
+                    <label class="u-display-inline-flex u-align-items-center u-gap-6px u-font-size-13px">
+                        <input type="checkbox" name="backup" value="1" checked>
+                        <?= e(L('sys.orphans_backup_label')) ?>
+                    </label>
+                    <button type="submit" class="btn btn-sm btn-danger">&#128465; <?= e(L('sys.orphans_cleanup_btn')) ?></button>
+                </form>
+                <span class="u-font-size-12px u-color-text-dim"><?= e(L('sys.orphans_backup_hint')) ?></span>
+            </div>
             <div class="table-wrap">
                 <table class="data">
                     <thead><tr><th><?= e(L('sys.col_file')) ?></th><th><?= e(L('sys.col_size')) ?></th></tr></thead>

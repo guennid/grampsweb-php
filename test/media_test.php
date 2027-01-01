@@ -182,4 +182,23 @@ trash_purge($pdo, $tid, $tUser, $dir);
 test_ok('Papierkorb-Leeren loescht Mediendatei', !is_file($dir . '/in_trash.png') && test_count($pdo, 'trash') === 0);
 test_rmdir_recursive($backupDir);
 
+echo "== Admin-Aktion: Medien-Waisen aufraeumen ==\n";
+file_put_contents($mediaDir . '/ui_orphan.png', 'ORPHAN_UI');
+$uiMoved = monitoring_cleanup_media_orphans($pdo, true);
+$uiBackup = (string)($uiMoved['backup_dir'] ?? '');
+test_ok('Backup-Verschiebung ueber Admin-Funktion',
+    (int)$uiMoved['moved'] >= 1 && !is_file($mediaDir . '/ui_orphan.png')
+    && $uiBackup !== '' && is_file($uiBackup . DIRECTORY_SEPARATOR . 'ui_orphan.png')
+    && str_starts_with(str_replace('\\', '/', $uiBackup), str_replace('\\', '/', app_log_dir())));
+if ($uiBackup !== '' && is_dir($uiBackup)) {
+    test_rmdir_recursive($uiBackup);
+}
+file_put_contents($mediaDir . '/ui_orphan2.png', 'ORPHAN_UI2');
+$uiDeleted = monitoring_cleanup_media_orphans($pdo, false);
+test_ok('Direktes Loeschen ueber Admin-Funktion',
+    (int)$uiDeleted['deleted'] >= 1 && !is_file($mediaDir . '/ui_orphan2.png'));
+$uiNone = monitoring_cleanup_media_orphans($pdo, true);
+test_ok('Ohne Waisen entsteht kein Backup und nichts wird geloescht',
+    (int)$uiNone['moved'] === 0 && (int)$uiNone['deleted'] === 0 && empty($uiNone['backup_dir']));
+
 test_finish();

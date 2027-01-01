@@ -88,7 +88,9 @@ ergänzt Laufzeit-Tabellen und -Spalten (u. a. `saved_searches`, `tree_views`,
   `import_worker_last_run` und `import_worker_last_mode` in `settings`.
 - **Status prüfen:** `admin.php?section=system` zeigt wartende/laufende/
   fehlgeschlagene Jobs, Worker-Heartbeat, PHP/Extensions, DB-Größe,
-  Medien-Waisen (Dry-Run) und das Fehlerlog (`app_errors`).
+  Medien-Waisen (Prüfung mit „Waisen löschen“-Button; optional vorherige
+  Verschiebung in einen geschützten Backup-Ordner unter `logs/media-waisen-…`)
+  und das Fehlerlog (`app_errors`).
 - **Health-Endpunkt:** `GET health.php` liefert ohne Login JSON mit
   `status: ok|error`, `checks.database`, `checks.schema`, `checks.media_dir`
   und HTTP 200 bzw. 503 – ideal für Monitoring/Uptime-Checks.
@@ -102,8 +104,9 @@ ergänzt Laufzeit-Tabellen und -Spalten (u. a. `saved_searches`, `tree_views`,
 - **Housekeeping:** alte `login_attempts`, abgeschlossene `import_jobs`,
   `changes`-Einträge und `app_errors` bei Bedarf archivieren/leeren
   (Fehlerlog-Leeren im Admin-Systemstatus; Papierkorb endgültig leeren).
-- **Medien-Waisen:** Im Systemstatus nur als Dry-Run anzeigen; manuelles
-  Aufräumen über `media_cleanup_orphans(PDO $pdo, ?string $dir = null, array $opts = [])`
+- **Medien-Waisen:** Im Systemstatus prüfen und über **„Waisen löschen“**
+  aufräumen (Standard mit Backup-Verschiebung nach `logs/media-waisen-…`,
+  optional direkt); manuelles Aufräumen über `media_cleanup_orphans(PDO $pdo, ?string $dir = null, array $opts = [])`
   mit `dry_run`, `backup_dir` oder `keep` – vorher Backup.
 
 ## 6. Aktualisierung (Deployment)

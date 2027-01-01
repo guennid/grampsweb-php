@@ -523,6 +523,35 @@ function monitoring_media_orphans(PDO $pdo): array
     }
 }
 
+/**
+ * Medien-Waisen tatsaechlich aufraeumen (Admin-Aktion).
+ * $backup=true verschiebt die Dateien zuerst in einen geschuetzten Backup-Ordner
+ * unter dem Log-Verzeichnis; sonst werden sie direkt geloescht.
+ */
+function monitoring_cleanup_media_orphans(PDO $pdo, bool $backup = true): array
+{
+    $preview = media_cleanup_orphans($pdo, null, ['dry_run' => true]);
+    if (empty($preview['files'])) {
+        $preview['dry_run'] = false;
+        $preview['backup'] = $backup;
+        return $preview;
+    }
+    $opts = [];
+    if ($backup) {
+        $base = rtrim(app_log_dir(), '/\\') . DIRECTORY_SEPARATOR . 'media-waisen-' . date('Ymd-His');
+        $dir = $base;
+        $n = 1;
+        while (is_dir($dir)) {
+            $dir = $base . '-' . $n;
+            $n++;
+        }
+        $opts['backup_dir'] = $dir;
+    }
+    $res = media_cleanup_orphans($pdo, null, $opts);
+    $res['backup'] = $backup;
+    return $res;
+}
+
 /** Letzte Fehlerlog-Eintraege inkl. Gesamtzahl. */
 function monitoring_error_log(PDO $pdo, int $limit = 50): array
 {

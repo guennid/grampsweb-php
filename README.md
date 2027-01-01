@@ -35,7 +35,7 @@ Webspace oder mit XAMPP/LAMP läuft.
 | **Gramps-WebSync-API** (Desktop-Plugin „Gramps Web Sync“, kompatibel zu Gramps 6.0) | ✅ (siehe unten) |
 | **Rollen und Datenschutz:** `admin`, `editor`, `viewer` (nur lesen, alle Daten inkl. lebender Personen), `guest` (nur lesen; Daten lebender Personen und verknüpfte Objekte ausgeblendet); optional öffentliche Lese-Links mit Ablaufdatum und Widerruf | ✅ `admin.php`, `share.php`, `includes/share_page.php` |
 | Administration: Benutzerverwaltung, Standardsprache, Upload-/Importgrenzen, Registrierung, Passwortregeln | ✅ `admin.php` |
-| **Monitoring & Systemstatus:** zentrales Fehlerlog, PHP/Extensions, DB-Größe, Import-Worker/Cron-Status, Medien-Waisen-Dry-Run, Health-Endpunkt | ✅ `admin.php?section=system`, `health.php`, `includes/monitoring_lib.php` |
+| **Monitoring & Systemstatus:** zentrales Fehlerlog, PHP/Extensions, DB-Größe, Import-Worker/Cron-Status, Medien-Waisen prüfen/aufräumen (optional mit Backup), Health-Endpunkt | ✅ `admin.php?section=system`, `health.php`, `includes/monitoring_lib.php` |
 | **Fehlerbehandlung & Produktionsmodus:** `display_errors` in Produktion aus, zentrales Fehlerlog (DB + rotierende Datei), saubere 403/404/500-Seiten, HTTPS-/Installer-Hinweise im Systemstatus und Installer | ✅ `error.php`, `.htaccess`, `includes/monitoring_lib.php`, `config.php` |
 | **Automatisierte Tests & CI:** `php -l` über alle Dateien, PHPStan (Level 3), isolierte Tests für Import (Gramps/GEDCOM), Medien-Dedup/Cleanup, CRUD/Papierkorb und WebSync; GitHub-Actions-Matrix PHP 7.4/8.2 mit MariaDB | ✅ `test/`, `composer.json`, `phpstan.neon`, `.github/workflows/ci.yml` |
 | Sprachen Deutsch / Englisch (umschaltbar, Standardsprache im Admin-Bereich) | ✅ `lang/de.php`, `lang/en.php` |
@@ -381,7 +381,7 @@ grampsweb-php/
 │   ├── fpdf.php            # PDF-Bibliothek für Berichte
 │   └── .htaccess           # Sperrt direkten Web-Zugriff auf Includes
 ├── logs/                   # Laufzeit-Fehlerlog (error.log + Rotation; .htaccess schützt)
-├── lang/de.php / lang/en.php  # Sprachdateien (1264 Schlüssel je Sprache)
+├── lang/de.php / lang/en.php  # Sprachdateien (1272 Schlüssel je Sprache)
 ├── assets/css/style.css    # Designsystem (Tokens, moderne Optik, Mobile, A11y)
 ├── assets/css/utilities.css # Utility-Klassen (Ersatz statischer Inline-Styles)
 ├── assets/css/tree-print.css / report-print.css (+ -landscape) # Druck-Layouts
@@ -595,8 +595,11 @@ In den Listen (`list.php`) stehen Redakteuren und Admins Auswahl-Checkboxen
 - **Admin → Systemstatus** (`admin.php?section=system`): PHP-Version und
   geladene/fehlende Erweiterungen, Datenbankgröße inkl. größter Tabellen und
   Bestandszahlen, Import-Worker-/Cron-Status (letzter Lauf, wartende/laufende/
-  fehlgeschlagene Jobs, Heartbeat-Warnung), Medien-Waisen-**Dry-Run** (zeigt
-  nur an, löscht nichts) und das Fehlerlog mit „Fehlerlog leeren“.
+  fehlgeschlagene Jobs, Heartbeat-Warnung), Medien-Waisen mit **„Waisen
+  löschen“**-Button (Standard: vorherige Verschiebung in einen geschützten
+  Backup-Ordner `logs/media-waisen-…`; Backup-Option abwählbar für direktes
+  Löschen; CSRF-geschützt mit Bestätigungsdialog) sowie das Fehlerlog mit
+  „Fehlerlog leeren“.
 - **Cron-/Worker-Vermerk:** `import_worker_cron.php` und `import_worker.php`
   schreiben `import_worker_last_run` / `import_worker_last_mode` in `settings`.
 - **Health-Endpunkt:** `GET health.php` liefert ohne Login JSON
