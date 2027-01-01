@@ -48,7 +48,9 @@ Webspace oder mit XAMPP/LAMP läuft.
    `admin/admin`) an. Das Passwort muss die Passwortvorgaben erfüllen
    (Standard: mind. 12 Zeichen, Groß-/Kleinbuchstaben, Ziffer, Sonderzeichen;
    im Admin-Bereich änderbar).
-5. Danach **`install.php` löschen** und sich über `login.php` anmelden.
+5. Für den Produktiveinsatz **`install.php` löschen** oder per Webserver sperren
+   (für die Paket-Installation bleibt der Assistent Bestandteil des Pakets) und
+   sich über `login.php` anmelden.
 6. Optional: `sql/sample_data.sql` per MySQL-Client/phpMyAdmin einspielen
    (Demo-Personen mit Jahrestagen relativ zu heute). Der Installer lädt diese
    Datei absichtlich **nicht** – eine frische Installation ist leer.
@@ -73,6 +75,11 @@ Include-Dateien.
 - `test/` enthält nur Entwicklungs-/Testskripte und Testdaten und gehört nicht
   in den Live-Webroot; im Git-Repo schützt `test/.htaccess` vor direktem
   Web-Zugriff.
+- **HTTP-Security-Header** werden zentral in `includes/functions.php` gesetzt
+  (Content-Security-Policy, X-Content-Type-Options, X-Frame-Options,
+  Referrer-Policy, Permissions-Policy; HSTS bei HTTPS). Die CSP erlaubt die
+  vorhandenen Inline-Styles/-Skripte sowie Google Fonts, blockiert aber externe
+  Skripte, Frames und Objekte.
 
 ## Gramps-XML- und GEDCOM-Import
 

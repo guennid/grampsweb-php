@@ -1299,3 +1299,45 @@ function pager_nav(int $page, int $pageCount, callable $href): string
     $out .= '</nav>';
     return $out;
 }
+
+/* ------------------------------------------------------------- Security-Header */
+
+/**
+ * Setzt die HTTP-Security-Header fuer alle Web-Antworten.
+ * Wird beim Laden dieser Datei automatisch aufgerufen (nicht bei CLI).
+ * Die CSP erlaubt die bestehenden Inline-Styles/-Skripte und Google Fonts;
+ * externe Skripte, Frames und Objekte bleiben ausgeschlossen.
+ */
+function send_security_headers(): void
+{
+    static $sent = false;
+    if ($sent || PHP_SAPI === 'cli' || headers_sent()) {
+        return;
+    }
+    $sent = true;
+
+    header('X-Content-Type-Options: nosniff');
+    header('X-Frame-Options: SAMEORIGIN');
+    header('Referrer-Policy: strict-origin-when-cross-origin');
+    header('X-XSS-Protection: 0');
+    header('Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+
+    $csp = "default-src 'self'; "
+         . "base-uri 'self'; "
+         . "form-action 'self'; "
+         . "frame-ancestors 'self'; "
+         . "object-src 'none'; "
+         . "script-src 'self' 'unsafe-inline'; "
+         . "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+         . "font-src 'self' data: https://fonts.gstatic.com; "
+         . "img-src 'self' data: blob:; "
+         . "media-src 'self' blob:; "
+         . "connect-src 'self'";
+    header('Content-Security-Policy: ' . $csp);
+
+    if (function_exists('is_https_request') && is_https_request()) {
+        header('Strict-Transport-Security: max-age=31536000');
+    }
+}
+
+send_security_headers();
