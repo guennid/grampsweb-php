@@ -709,6 +709,25 @@ CREATE TABLE IF NOT EXISTS `urls` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- ------------------------------------------------------------
+-- trash (Papierkorb: geloeschte Objekte je Benutzer)
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `trash` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `user_id` int(10) unsigned NOT NULL DEFAULT 0,
+  `user_name` varchar(100) NOT NULL DEFAULT '',
+  `object_type` varchar(50) NOT NULL,
+  `object_id` int(10) unsigned NOT NULL,
+  `gramps_id` varchar(100) NOT NULL DEFAULT '',
+  `label` varchar(255) NOT NULL DEFAULT '',
+  `payload` mediumtext NOT NULL,
+  `deleted_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_trash_user` (`user_id`,`deleted_at`),
+  KEY `idx_trash_type` (`object_type`),
+  KEY `idx_trash_deleted` (`deleted_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- ------------------------------------------------------------
 -- users
 -- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `users` (

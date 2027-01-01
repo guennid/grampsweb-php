@@ -15,6 +15,7 @@ Webspace oder mit XAMPP/LAMP läuft.
 | Listen mit Suche, Sortierung und Blättern: Personen, Familien, Ereignisse, Orte, Quellen, Zitate, Archive, Notizen, Medien | ✅ `list.php?type=…` |
 | Detailseiten für alle 9 Objekttypen inkl. Verknüpfungen, Medien, Quellen, Notizen, Attributen und Tags | ✅ `person.php`, `family.php`, `event.php`, `place.php`, `source.php`, `media.php`, `citation.php`, `repository.php`, `note.php` |
 | Bearbeiten/Anlegen/Löschen aller Objekttypen (nur Redakteure/Admins), Änderungsprotokoll | ✅ `edit.php`, `delete.php`, `includes/crud_form.php` |
+| **Papierkorb** je Benutzer; Admins sehen und verwalten alle Benutzer (Filter, Wiederherstellen, endgültig löschen) | ✅ `trash.php`, `includes/trash_lib.php` |
 | Blog (Übersicht, Eintragsseite, Anlegen/Bearbeiten/Löschen für Redakteure) | ✅ `blog.php`, `blog_post.php`, `blog_edit.php` |
 | Verlauf und Änderungsprotokoll | ✅ `verlauf.php`, `revisions.php` |
 | Lesezeichen und Aufgaben | ✅ `bookmarks.php`, `tasks.php` |
@@ -50,7 +51,7 @@ Webspace oder mit XAMPP/LAMP läuft.
    (Demo-Personen mit Jahrestagen relativ zu heute). Der Installer lädt diese
    Datei absichtlich **nicht** – eine frische Installation ist leer.
 
-**Schema:** Der Installer spielt `sql/schema.sql` (42 Tabellen) ein und
+**Schema:** Der Installer spielt `sql/schema.sql` (43 Tabellen) ein und
 ergänzt danach über `GrampsImporter::ensureSchema()` alle Laufzeit-Tabellen und
 -spalten. Eine frische Installation entspricht damit dem vollständigen
 Datenbankschema (Tabellen, Spalten und Indizes). `sql/.htaccess` und
@@ -195,7 +196,8 @@ grampsweb-php/
 ├── timeline.php            # Zeitleiste
 ├── lifespans.php           # Lebensdauern
 ├── edit.php                # Objekt anlegen (?type=…)
-├── delete.php              # Objekt löschen (POST + CSRF)
+├── delete.php              # Objekt in den Papierkorb verschieben (POST + CSRF)
+├── trash.php               # Papierkorb (je Benutzer; Admin mit Benutzerfilter)
 ├── importexport.php        # Import/Export-Hub
 ├── import.php / import_status.php / import_tick.php
 ├── import_worker.php / import_worker_cron.php
@@ -214,6 +216,7 @@ grampsweb-php/
 │   ├── detail_helpers.php  # Gemeinsame Helfer für die Detailseiten
 │   ├── crud_config.php     # Feld-Konfiguration für die Objekt-Bearbeitung
 │   ├── crud_form.php       # Gemeinsame Bearbeitungs-/Speicherlogik
+│   ├── trash_lib.php       # Papierkorb: Schnappschuss, Wiederherstellen, Leeren
 │   ├── gramps_import.php   # Gramps-XML-/GPKG-Import inkl. Medien-Dedup
 │   ├── gedcom_import.php   # GEDCOM-5.5.1/7.0-Import
 │   ├── xml_export.php      # Gramps-XML-Export
@@ -228,11 +231,11 @@ grampsweb-php/
 │   ├── users_page.php      # Benutzerverwaltung
 │   ├── fpdf.php            # PDF-Bibliothek für Berichte
 │   └── .htaccess           # Sperrt direkten Web-Zugriff auf Includes
-├── lang/de.php / lang/en.php  # Sprachdateien (825 Schlüssel je Sprache)
+├── lang/de.php / lang/en.php  # Sprachdateien (851 Schlüssel je Sprache)
 ├── assets/css/style.css    # Design (an Material Design angelehnt)
 ├── assets/media/           # Hochgeladene/entpackte Medien (+ .gitkeep)
 └── sql/
-    ├── schema.sql          # Vollständiges Datenbankschema (42 Tabellen)
+    ├── schema.sql          # Vollständiges Datenbankschema (43 Tabellen)
     ├── sample_data.sql     # Optionale Beispieldaten (nicht vom Installer geladen)
     └── .htaccess           # Sperrt direkten Web-Zugriff auf SQL-Dateien
 ```
@@ -280,6 +283,32 @@ zum **Anlegen** neuer Objekte übrig („＋ Neu“ in den Listen).
   Tabelle `changes` und erscheint damit auch auf der Startseite
   („Zuletzt geändert“) sowie unter `verlauf.php`/`revisions.php`.
 - **Hauptperson:** wird beim Setzen automatisch von anderen Personen entfernt.
+
+## Papierkorb
+
+Beim Löschen eines Objekts (`delete.php` sowie die Löschaktionen auf
+Personen- und Familienseiten) wird das Objekt nicht sofort entfernt, sondern
+als Schnappschuss in der Tabelle `trash` abgelegt:
+
+- **Pro Benutzer:** Jeder angemeldete Benutzer sieht unter **Papierkorb**
+  (`trash.php`) nur die von ihm selbst gelöschten Objekte und kann sie
+  wiederherstellen oder endgültig löschen.
+- **Für Administratoren:** Admins sehen über den Filter „Alle Benutzer“ bzw.
+  je Benutzer sämtliche Papierkorb-Einträge und können fremde Einträge
+  wiederherstellen oder endgültig löschen.
+- **Vollständige Sicherung:** Gesichert werden das Objekt selbst, kaskadierend
+  gelöschte Unterdaten (z. B. Namen, Familien-Verknüpfungen, Zitate),
+  Verknüpfungen, die durch `ON DELETE SET NULL` gelöst würden, sowie lose
+  Verknüpfungen (Attribute, URLs, Tags, Notiz-Links, Objrefs, Lesezeichen).
+- **Wiederherstellen:** Erfolgt mit der ursprünglichen internen ID und
+  Gramps-ID. Existiert bereits ein Objekt mit dieser ID oder Gramps-ID, wird
+  nicht wiederhergestellt und eine Meldung angezeigt.
+- **Medien:** Die Mediendatei bleibt erhalten, solange der Eintrag im
+  Papierkorb liegt (auch der Waisen-Cleanup schützt sie). Erst beim endgültigen
+  Löschen wird die Datei entfernt, sofern kein anderer Datensatz sie nutzt.
+- **Leeren:** „Papierkorb leeren“ löscht die eigenen Einträge; Admins können
+  den gefilterten Benutzer oder mit „Alle Benutzer“ den gesamten Papierkorb
+  endgültig leeren.
 
 ## Gramps-WebSync-API
 

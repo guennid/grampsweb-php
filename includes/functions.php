@@ -802,11 +802,34 @@ function media_referenced_names(PDO $pdo): array
             $set[$base] = true;
         }
     }
+    // Mediendateien, die im Papierkorb liegen, bleiben erhalten, bis der
+    // Papierkorb-Eintrag endgueltig geloescht wird.
+    try {
+        $st = $pdo->query("SELECT payload FROM trash WHERE object_type = 'media'");
+        foreach ($st as $r) {
+            $payload = json_decode((string)$r['payload'], true);
+            if (!is_array($payload) || empty($payload['main']) || !is_array($payload['main'])) {
+                continue;
+            }
+            $n = trim((string)($payload['main']['file_name'] ?? ''));
+            if ($n === '') {
+                continue;
+            }
+            $set[$n] = true;
+            $base = basename(str_replace('\\', '/', $n));
+            if ($base !== '') {
+                $set[$base] = true;
+            }
+        }
+    } catch (Throwable $e) {
+        // Tabelle trash existiert (noch) nicht
+    }
     return $set;
 }
 
 /**
- * Loescht eine einzelne Mediendatei, sofern kein media-Datensatz mehr darauf verweist.
+ * Loescht eine einzelne Mediendatei, sofern kein media-Datensatz und kein
+ * Papierkorb-Eintrag mehr darauf verweist.
  * Rueckgabe true, wenn die Datei geloescht wurde.
  */
 function media_delete_file_if_unreferenced(PDO $pdo, string $fileName, ?string $dir = null): bool
@@ -816,15 +839,8 @@ function media_delete_file_if_unreferenced(PDO $pdo, string $fileName, ?string $
         return false;
     }
     try {
-        $st = $pdo->prepare('SELECT 1 FROM media WHERE file_name = ? LIMIT 1');
-        $st->execute([$name]);
-        if ($st->fetchColumn() !== false) {
-            return false;
-        }
-        // Falls in der DB ein Pfad gespeichert ist, auch den Basename pruefen.
-        $st = $pdo->prepare("SELECT 1 FROM media WHERE file_name LIKE ? LIMIT 1");
-        $st->execute(['%/' . $name]);
-        if ($st->fetchColumn() !== false) {
+        $refs = media_referenced_names($pdo);
+        if (isset($refs[$name])) {
             return false;
         }
     } catch (Throwable $e) {

@@ -9,6 +9,7 @@
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/detail_helpers.php';
 require_once __DIR__ . '/includes/crud_config.php';
+require_once __DIR__ . '/includes/trash_lib.php';
 require_login();
 require_editor();
 
@@ -26,20 +27,14 @@ if (!isset($types[$type]) || $id <= 0) {
     http_response_code(400);
     exit(L('delete.invalid_input'));
 }
-$cfg = $types[$type];
 
-// Label fuer das Protokoll noch lesen (vor dem Loeschen)
-$stmt = db()->prepare("SELECT * FROM `{$cfg['table']}` WHERE id = ?");
-$stmt->execute([$id]);
-$row = $stmt->fetch();
-
-if ($row) {
-    db()->prepare("DELETE FROM `{$cfg['table']}` WHERE id = ?")->execute([$id]);
-    // Medien: zugehoerige Datei entfernen, sofern kein anderer Datensatz sie nutzt
-    if ($type === 'media' && !empty($row['file_name'])) {
-        media_delete_file_if_unreferenced(db(), (string)$row['file_name']);
-    }
-    crud_log_change($type, $id, crud_label($type, $row), 'Geloescht');
+try {
+    // Objekt in den Papierkorb des angemeldeten Benutzers verschieben
+    // (inkl. Schnappschuss, Protokolleintrag und Schutz der Mediendatei).
+    trash_delete_object(db(), $type, $id, current_user());
+} catch (Throwable $ex) {
+    http_response_code(500);
+    exit(e(L('trash.err_delete', $ex->getMessage())));
 }
 
 header('Location: list.php?type=' . urlencode($type) . '&deleted=1');

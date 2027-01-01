@@ -1525,6 +1525,21 @@ class GrampsImporter
                 KEY idx_or_media (media_id),
                 CONSTRAINT fk_or_media FOREIGN KEY (media_id) REFERENCES media(id) ON DELETE CASCADE
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4',
+            'CREATE TABLE IF NOT EXISTS trash (
+                id          INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                user_id     INT UNSIGNED NOT NULL DEFAULT 0,
+                user_name   VARCHAR(100) NOT NULL DEFAULT \'\',
+                object_type VARCHAR(50) NOT NULL,
+                object_id   INT UNSIGNED NOT NULL,
+                gramps_id   VARCHAR(100) NOT NULL DEFAULT \'\',
+                label       VARCHAR(255) NOT NULL DEFAULT \'\',
+                payload     MEDIUMTEXT NOT NULL,
+                deleted_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (id),
+                KEY idx_trash_user (user_id, deleted_at),
+                KEY idx_trash_type (object_type),
+                KEY idx_trash_deleted (deleted_at)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4',
         ];
         foreach ($ddl2 as $sql) {
             $this->pdo->exec($sql);

@@ -317,7 +317,10 @@ function evt_delete_if_orphan(int $eventId): void
             return; // noch verknüpft: behalten
         }
     }
-    db()->prepare('DELETE FROM events WHERE id = ?')->execute([$eventId]);
+    // Verwaistes Ereignis in den Papierkorb des handelnden Benutzers verschieben
+    require_once __DIR__ . '/trash_lib.php';
+    $user = function_exists('current_user') ? current_user() : null;
+    trash_delete_object(db(), 'events', $eventId, $user);
 }
 
 /** Alle abgeleiteten Spalten neu berechnen (Import/Migration); $bump=false hält Zeitstempel */

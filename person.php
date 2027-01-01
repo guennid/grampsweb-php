@@ -13,6 +13,7 @@ require_once __DIR__ . '/includes/detail_helpers.php';
 require_login();
 require_once __DIR__ . '/includes/crud_form.php';
 require_once __DIR__ . '/includes/events_lib.php';
+require_once __DIR__ . '/includes/trash_lib.php';
 crud_edit_mode('people', $_GET['id'] ?? $_GET['gid'] ?? '', 'person.php');
 
 // ---------- Person ermitteln ----------
@@ -165,8 +166,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['rel_action'] ?? '') !== ''
             if (!$ownFamily($fid)) {
                 throw new RuntimeException(L('person.family_not_owned'));
             }
-            db()->prepare('DELETE FROM family_children WHERE family_id = ?')->execute([$fid]);
-            db()->prepare('DELETE FROM families WHERE id = ?')->execute([$fid]);
+            trash_delete_object(db(), 'families', $fid, current_user());
             $relMsg = L('family.deleted');
         } elseif ($action === 'add_child') {
             $fid     = (int)($_POST['family_id'] ?? 0);
@@ -244,17 +244,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['item_action'] ?? '') === '
     $itemType = (string)($_POST['item_type'] ?? '');
     $itemId   = (int)($_POST['item_id'] ?? 0);
     if (in_array($itemType, ['notes', 'citations', 'media'], true) && $itemId > 0) {
-        $st = db()->prepare('SELECT * FROM `' . $itemType . '` WHERE id = ?');
-        $st->execute([$itemId]);
-        $row = $st->fetch();
-        if ($row) {
-            if ($itemType === 'notes') {
-                db()->prepare('DELETE FROM note_links WHERE note_id = ?')->execute([$itemId]);
-            } elseif ($itemType === 'citations') {
-                db()->prepare('DELETE FROM person_citations WHERE citation_id = ?')->execute([$itemId]);
-            }
-            db()->prepare('DELETE FROM `' . $itemType . '` WHERE id = ?')->execute([$itemId]);
-            crud_log_change($itemType, $itemId, crud_label($itemType, $row), 'Geloescht');
+        $trashId = trash_delete_object(db(), $itemType, $itemId, current_user());
+        if ($trashId > 0) {
             db()->prepare('UPDATE people SET updated_at = NOW() WHERE id = ?')->execute([$pid]);
         }
     }
