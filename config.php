@@ -56,5 +56,12 @@ if (!defined('APP_LOG_DIR')) {
         ? rtrim((string)$appLogDirEnv, '/\\')
         : __DIR__ . '/logs');
 }
+// Geschuetzter Backup-Ordner (Datenbank-Dump, Medien, Konfiguration als ZIP)
+if (!defined('APP_BACKUP_DIR')) {
+    $appBackupDirEnv = getenv('GRAMPS_BACKUP_DIR');
+    define('APP_BACKUP_DIR', ($appBackupDirEnv !== false && trim((string)$appBackupDirEnv) !== '')
+        ? rtrim((string)$appBackupDirEnv, '/\\')
+        : APP_LOG_DIR . '/backups');
+}
 
 date_default_timezone_set('Europe/Berlin');

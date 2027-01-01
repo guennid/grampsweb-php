@@ -28,6 +28,7 @@ $GLOBALS['__t_dirs'] = [];
 $__testLogDir = rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR
     . 'grampsweb_test_logs_' . getmypid() . '_' . bin2hex(random_bytes(3));
 putenv('GRAMPS_LOG_DIR=' . $__testLogDir);
+putenv('GRAMPS_BACKUP_DIR=' . $__testLogDir . DIRECTORY_SEPARATOR . 'backups');
 $GLOBALS['__t_dirs'][] = $__testLogDir;
 
 /** Einzelne Pruefung protokollieren. */

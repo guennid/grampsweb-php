@@ -24,7 +24,7 @@ start_session();
 $pdo = test_create_temp_db($dbName);
 test_load_schema($pdo);
 $tableCount = (int)$pdo->query('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()')->fetchColumn();
-test_ok('Schema geladen (52 Tabellen)', $tableCount === 52, 'tables=' . $tableCount);
+test_ok('Schema geladen (55 Tabellen)', $tableCount === 55, 'tables=' . $tableCount);
 ws_ensure_schema($pdo);
 test_ok('Sync-Tabellen vorhanden',
     (int)$pdo->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('sync_tasks','sync_conflicts')")->fetchColumn() === 2);

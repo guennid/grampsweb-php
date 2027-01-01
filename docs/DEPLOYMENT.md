@@ -35,7 +35,7 @@ laufenden Betrieb des Gramps-Web-Nachbaus (PHP/MySQL).
 6. Anmelden über `login.php`; unter **Verwaltung → Import/Export** Daten
    importieren.
 
-Das Schema umfasst 52 Tabellen (`sql/schema.sql`); der Installer führt über
+Das Schema umfasst 55 Tabellen (`sql/schema.sql`); der Installer führt über
 `includes/install_lib.php` (`install_apply_schema()`) zusätzlich `GrampsImporter::ensureSchema()`
 und die Modul-Migrationen (`dna_ensure_schema()`, `ws_ensure_schema()`,
 `share_ensure_schema()`, `trash_ensure_schema()`, `merge_ensure_schema()`,
@@ -194,6 +194,42 @@ beim Import und beim Bearbeiten von Personen).
   `php -l lang/<code>.php` und `php test/lang_test.php` ausführen und die
   Datei in die Live-Webroot synchronisieren. Fehlende Schlüssel werden zur
   Laufzeit über Englisch/Deutsch aufgefangen; die Admin-Seite zeigt sie an.
+- **Backups und Housekeeping:** In `admin.php?section=system` (Karte
+  „Backups und Housekeeping“) erstellt der Button „Backup jetzt erstellen“
+  ein vollständiges Backup aus Datenbank-Dump (`database.sql.gz`, reiner
+  PHP-Dump ohne `exec`/`mysqldump`), `assets/media/` (ohne `.thumbs`) und
+  Konfiguration (`config.php`, `config.db.php`, `.htaccess`,
+  `includes/websync_jwt.key`, falls vorhanden) als ZIP mit `manifest.json`
+  und SHA-256-Prüfsummen. Die Dateien liegen geschützt unter
+  `logs/backups/` (`APP_BACKUP_DIR` bzw. `GRAMPS_BACKUP_DIR` änderbar; eigener
+  `.htaccess`-Schutz) und werden **nur** über den Admin-Button in der
+  Backup-Liste heruntergeladen (`backup_download.php`, POST + CSRF, nur
+  Rolle `admin`). Es gibt keinen öffentlichen Direktlink.
+- **Restore-Test:** Nach jeder Erstellung und per Button „Restore-Test“ wird
+  das Archiv geprüft: ZIP-Struktur, Manifest, vollständiges Entpacken und
+  Validieren des SQL-Dumps (Header, Tabellenliste, Abschlussmarke, SHA-256),
+  Konfigurations-/Medien-Prüfsummen und Tabellenanzahl – ohne die Datenbank
+  zu verändern. Für einen echten Restore das ZIP entpacken,
+  `database.sql.gz` mit `gunzip` entpacken und z. B. per
+  `mysql -u USER -p DBNAME < database.sql` in eine leere Datenbank
+  importieren sowie `assets/media/` und die Konfigurationsdateien
+  zurückkopieren.
+- **Rotation und Automatik:** Pro Lauf werden nur die neuesten `backup_keep`
+  Backups behalten (Standard 7, 1–60 im Admin-Bereich einstellbar). Die
+  Option „Automatisch jede Nacht (Backup + Housekeeping + Restore-Test)“ ist
+  standardmäßig deaktiviert. Aktiviert läuft sie ohne Cron einmal pro Tag
+  beim ersten Admin-Aufruf (GET), alternativ per Cron:
+  `php /pfad/zur/website/backup_cron.php` (beachtet die Option und den
+  Tagesvermerk; `--force` erzwingt einen Lauf). Der Lauf setzt
+  `set_time_limit(0)`; bei sehr großen Datenbanken genügend PHP-Laufzeit
+  und Speicherplatz im Backup-Ordner vorsehen.
+- **Housekeeping:** „Housekeeping jetzt ausführen“ (bzw. der nächtliche Lauf)
+  verschiebt alte Einträge in die Archivtabellen `login_attempts_archive`,
+  `import_jobs_archive` und `changes_archive` (Standard: 30 / 90 / 365 Tage,
+  einstellbar; Schema enthält 55 Tabellen). Bei `import_jobs` werden nur
+  status `done`/`failed` verschoben; wartende/laufende Jobs bleiben erhalten,
+  zugehörige Temp-Dateien in `import_jobs_dir()` werden entfernt. Die
+  Archivtabellen sind Teil des DB-Dumps und werden mitgesichert.
 
 ## 8. Fehlersuche WebSync
 

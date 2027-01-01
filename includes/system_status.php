@@ -33,6 +33,8 @@ $fmtTime = static function (string $dt): string {
 };
 ?>
 
+<?php include __DIR__ . '/backup_page.php'; ?>
+
 <div class="card">
     <div class="u-display-flex u-flex-wrap-wrap u-gap-8px u-align-items-center u-margin-bottom-8px">
         <h3 class="u-margin-0">&#128274; <?= e(L('sys.prod_heading')) ?></h3>

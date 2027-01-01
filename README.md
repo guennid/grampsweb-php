@@ -36,6 +36,7 @@ Webspace oder mit XAMPP/LAMP läuft.
 | **Rollen und Datenschutz:** `admin`, `editor`, `viewer` (nur lesen, alle Daten inkl. lebender Personen), `guest` (nur lesen; Daten lebender Personen und verknüpfte Objekte ausgeblendet); optional öffentliche Lese-Links mit Ablaufdatum und Widerruf | ✅ `admin.php`, `share.php`, `includes/share_page.php` |
 | Administration: Benutzerverwaltung, Standardsprache, Upload-/Importgrenzen, Registrierung, Passwortregeln | ✅ `admin.php` |
 | **Monitoring & Systemstatus:** zentrales Fehlerlog, PHP/Extensions, DB-Größe, Import-Worker/Cron-Status, Medien-Waisen prüfen/aufräumen (optional mit Backup), Health-Endpunkt | ✅ `admin.php?section=system`, `health.php`, `includes/monitoring_lib.php` |
+| **Backups & Housekeeping:** manuelles Vollbackup per Button (DB-Dump als gzip, `assets/media`, Konfiguration als geschütztes ZIP); Download nur für Admins per POST-Button (CSRF); Restore-Test (Integritätsprüfung); Rotation; optionale nächtliche Automatik (auch ohne Cron beim ersten Admin-Aufruf des Tages oder per `backup_cron.php`); Housekeeping verschiebt alte `login_attempts`/`import_jobs`/`changes` in Archivtabellen | ✅ `includes/backup_lib.php`, `includes/backup_page.php`, `backup_download.php`, `backup_cron.php` |
 | **Fehlerbehandlung & Produktionsmodus:** `display_errors` in Produktion aus, zentrales Fehlerlog (DB + rotierende Datei), saubere 403/404/500-Seiten, HTTPS-/Installer-Hinweise im Systemstatus und Installer | ✅ `error.php`, `.htaccess`, `includes/monitoring_lib.php`, `config.php` |
 | **Automatisierte Tests & CI:** `php -l` über alle Dateien, PHPStan (Level 3), isolierte Tests für Import (Gramps/GEDCOM), Medien-Dedup/Cleanup, CRUD/Papierkorb und WebSync; GitHub-Actions-Matrix PHP 7.4/8.2 mit MariaDB | ✅ `test/`, `composer.json`, `phpstan.neon`, `.github/workflows/ci.yml` |
 | **Sprachen Deutsch / Englisch / Italienisch / Französisch / Spanisch** (umschaltbar, Standardsprache im Admin-Bereich); sprachabhängige Datums- und Pluralformate | ✅ `lang/de.php`, `lang/en.php`, `lang/it.php`, `lang/fr.php`, `lang/es.php`, `includes/functions.php` |
@@ -71,7 +72,7 @@ Webspace oder mit XAMPP/LAMP läuft.
    Website und für das neu angelegte Administratorkonto gespeichert.
 
 **Schema:** Der Installer (`includes/install_lib.php`, `install_apply_schema()`) spielt
-`sql/schema.sql` (52 Tabellen) ein und ergänzt danach über
+`sql/schema.sql` (55 Tabellen) ein und ergänzt danach über
 `GrampsImporter::ensureSchema()` sowie die Modul-Migrationen (`dna_ensure_schema()`,
 `ws_ensure_schema()`, `share_ensure_schema()`, `trash_ensure_schema()`,
 `merge_ensure_schema()`, `app_errors_ensure_schema()`) alle Laufzeit-Tabellen,
@@ -386,7 +387,9 @@ grampsweb-php/
 ├── import.php / import_status.php / import_tick.php
 ├── import_worker.php / import_worker_cron.php
 ├── exportxml.php / export.php / exportcsv.php / exportmedia.php
-├── admin.php               # Administration (Einstellungen, Benutzer, Freigaben, Übersetzungen, Systemstatus)
+├── admin.php               # Administration (Einstellungen, Benutzer, Freigaben, Übersetzungen, Systemstatus inkl. Backups)
+├── backup_download.php     # Admin-Download eines Backups (nur POST + CSRF)
+├── backup_cron.php         # Optionaler Cron-Einstiegspunkt für Backup + Housekeeping (CLI)
 ├── health.php              # Health-Endpunkt (JSON, 200/503, ohne Login)
 ├── users.php               # Alte Adresse → admin.php
 ├── reports.php             # Berichte (Druck/PDF)
@@ -426,6 +429,8 @@ grampsweb-php/
 │   ├── map_lib.php         # Kartenfilter, Marker-Daten (DSGVO-gefiltert)
 │   ├── dna_lib.php         # DNA-Schema/Validierung, Match-Suche, gemeinsame Vorfahren
 │   ├── lang_page.php       # Admin-Seite Übersetzungen (Abdeckung, Platzhalter, Datums-/Pluralregeln)
+│   ├── backup_lib.php      # Backup (DB-Dump/Medien/Konfiguration), Restore-Test, Rotation, Housekeeping, Automatik
+│   ├── backup_page.php     # Admin-Karte Backups & Housekeeping (Buttons, Liste, Einstellungen)
 │   ├── system_status.php   # Admin-Seite Systemstatus/Monitoring
 │   ├── fpdf.php            # PDF-Bibliothek für Berichte
 │   └── .htaccess           # Sperrt direkten Web-Zugriff auf Includes
@@ -459,13 +464,14 @@ grampsweb-php/
 │   ├── websync_test.php    # WebSync-API End-to-End (HTTP + DB, inkl. JSONL/Queue/Konflikte)
 │   ├── websync_queue_test.php # WebSync JSONL, Konfliktprotokoll, Queue/Resume (isoliert)
 │   ├── duplicates_test.php    # name_key-Migration, Dubletten-Pagination, Merge/Undo
-│   ├── install_test.php       # Installer-Schema (52 Tabellen), Upgrade/Migration, name_key
+│   ├── install_test.php       # Installer-Schema (55 Tabellen), Upgrade/Migration, name_key
 │   ├── lang_test.php          # Sprachen/Parität, Platzhalter, Pluralformen, Datumsformate, Admin-Werkzeug
+│   ├── backup_test.php        # Backup/ZIP, Restore-Test, Rotation, Housekeeping-Archive, Automatik
 │   ├── lint.php / run_tests.php / ci_setup_db.php / server_router.php
 │   └── ingalls.gramps / periodical.gramps / ... (Fixtures)
 
 └── sql/
-    ├── schema.sql          # Vollständiges Datenbankschema (52 Tabellen)
+    ├── schema.sql          # Vollständiges Datenbankschema (55 Tabellen)
     ├── sample_data.sql     # Optionale Beispieldaten (nicht vom Installer geladen)
     └── .htaccess           # Sperrt direkten Web-Zugriff auf SQL-Dateien
 ```
@@ -851,6 +857,43 @@ entfernt, sofern sie nicht mehr referenziert ist.
   unverändert übernehmen. Neue Schlüssel für die Admin-Übersicht werden in
   allen fünf Dateien gepflegt.
 
+## Backups und Housekeeping
+
+- **Manuelles Backup:** In **Administration → Systemstatus** erstellt die
+  Schaltfläche „Backup jetzt erstellen“ ein vollständiges Archiv
+  `grampsweb-backup-JJJJMMTT-HHMMSS.zip` mit Datenbank-Dump (`database.sql.gz`),
+  allen Dateien aus `assets/media/` (ohne `.thumbs`-Cache), der Konfiguration
+  (`config.php`, `config.db.php`, `.htaccess`, `includes/websync_jwt.key`, sofern
+  vorhanden) und einem `manifest.json` mit Größen und SHA-256-Prüfsummen.
+  Die ZIP-Erzeugung läuft in reinem PHP (Store-Methode, keine zip-Extension
+  nötig); der Dump wird gestreamt und gzip-komprimiert.
+- **Geschützte Ablage & Download:** Backups liegen standardmäßig unter
+  `logs/backups/` (per `.htaccess` gesperrt, konfigurierbar über
+  `APP_BACKUP_DIR` bzw. `GRAMPS_BACKUP_DIR`). Der Download ist nur für
+  angemeldete Administratoren über den Button in der Backup-Liste möglich
+  (`backup_download.php`, POST mit CSRF-Token); jede Backup-Datei kann dort
+  auch einzeln gelöscht oder erneut geprüft werden.
+- **Restore-Test:** Jedes Backup wird nach der Erstellung automatisch geprüft
+  („Restore-Test“): ZIP-Struktur und Manifest, vollständiges Entpacken und
+  Prüfen des SQL-Dumps (Header, Tabellenliste, Abschlussmarke, SHA-256),
+  Konfigurations- und Medien-Prüfsummen sowie Tabellenanzahl. Der Test
+  verändert die Datenbank nicht und kann in der Liste jederzeit per Button
+  wiederholt werden.
+- **Rotation:** Nach jedem Backup werden nur die neuesten `backup_keep`
+  Archive behalten (Standard 7, einstellbar 1–60); ältere ZIPs und
+  Sidecar-Dateien werden entfernt.
+- **Housekeeping:** Die Schaltfläche „Housekeeping jetzt ausführen“ verschiebt
+  alte Einträge in die Archivtabellen `login_attempts_archive`,
+  `import_jobs_archive` und `changes_archive` (Standardgrenzen: 30 / 90 / 365
+  Tage, einstellbar). Bei `import_jobs` werden nur abgeschlossene oder
+  fehlgeschlagene Jobs verschoben; wartende/laufende bleiben erhalten.
+  Zugehörige temporäre Importdateien werden nach dem Verschieben entfernt.
+- **Optionale Automatik:** Die Checkbox „Automatisch jede Nacht (Backup +
+  Housekeeping + Restore-Test)“ ist standardmäßig **aus**. Ist sie aktiv,
+  läuft der Lauf einmal pro Kalendertag: ohne Cron beim ersten Admin-Aufruf
+  des Tages, mit Cron über `php backup_cron.php` (optional `--force`).
+  Backups werden nie ungefragt heruntergeladen oder veröffentlicht.
+
 ## Tests und CI
 
 Die automatisierte Testsuite liegt unter `test/` (nur im Git-Repo, nicht in der
@@ -865,7 +908,7 @@ php test/websync_test.php        # WebSync End-to-End gegen laufenden Server
 ```
 
 - **Isolierte Tests:** `import_test.php` (Gramps `.gramps`/`.gpkg`, Ersetzen/Wipe,
-  GEDCOM 5.5.1, Schema mit 52 Tabellen), `media_test.php` (Umlaute/Dateinamen,
+  GEDCOM 5.5.1, Schema mit 55 Tabellen), `media_test.php` (Umlaute/Dateinamen,
   GPKG-Deduplizierung gleicher Bytes, Cleanup mit Dry-Run/Backup/`keep`/Papierkorb-
   Schutz), `crud_test.php` (Validierung, Anlegen/Bearbeiten/Loeschen,
   Referenzaufloesung, `person_names`-Spiegelung, Protokoll, Papierkorb-Restore),
@@ -884,12 +927,15 @@ php test/websync_test.php        # WebSync End-to-End gegen laufenden Server
   (JSONL-Export, Konfliktprotokoll, Aufgabenwarteschlange mit Chunks und Wiederaufnahme),
   `duplicates_test.php` (name_key-Migration/Index, Pflege bei CRUD/Import/Merge/Undo,
   paginierte Person-/Familien-/Orts-Dubletten), `install_test.php` (frische Installation
-  mit 52 Tabellen, Upgrade älterer Stände, name_key-Backfill), `map_test.php`
+  mit 55 Tabellen, Upgrade älterer Stände, name_key-Backfill), `map_test.php`
   (Kartenfilter/-marker, DSGVO, Leaflet/CSP), `dna_test.php` (DNA-Tests und
   Matches, Validierung, Personenauflösung, gemeinsame Vorfahren, Suche/Filter/
-  Pagination, Zugriffsschutz) und `lang_test.php` (fünf Sprachen mit Parität,
+  Pagination, Zugriffsschutz), `lang_test.php` (fünf Sprachen mit Parität,
   Platzhalter-/HTML-Prüfung, Pluralformen inkl. französischer 0/1-Regel,
-  Datums-/Monatsformate, Admin-Werkzeug, Flaggen, UTF-8/CRLF).
+  Datums-/Monatsformate, Admin-Werkzeug, Flaggen, UTF-8/CRLF) und
+  `backup_test.php` (Backup-ZIP mit DB-Dump/Medien/Konfiguration, Manifest,
+  Restore-Test inkl. Erkennung manipulierter Archive, Rotation,
+  Housekeeping-Archivtabellen, optionaler nächtlicher Lauf).
   Sie legen temporaere Datenbanken und Medienordner an und raeumen sie am Ende
   vollstaendig auf; Live-Daten und `assets/media/` werden nie beruehrt.
 - **Testkonfiguration:** Fuer CI/Testlaeufe werden `GRAMPS_TEST_DB_NAME`,

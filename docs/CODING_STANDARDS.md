@@ -148,7 +148,7 @@
   Dev-Abhängigkeit `phpstan/phpstan` 1.12 für PHP 7.4/8.2).
 - **Automatisierte Tests** (`test/run_tests.php`):
   - `import_test.php`: Gramps-XML/-GPKG (ingalls/periodical), Ersetzen/Wipe,
-    GEDCOM-5.5.1-Import, Schema (52 Tabellen)
+    GEDCOM-5.5.1-Import, Schema (55 Tabellen)
   - `media_test.php`: Dateinamen/Umlaute, GPKG-Dedup (gleiche Bytes über
     Dateiname und `media.checksum`), Cleanup (Dry-Run, Backup, Löschen, keep,
     Papierkorb-Schutz), `media_delete_file_if_unreferenced`
@@ -175,7 +175,7 @@
     gemeinsame Vorfahren (Geschwister, Cousins, entfernte Grade, direkte
     Linie, Generationsgrenze), Match-Suche/Filter/Sortierung/Pagination,
     Rollen-/Datenschutzschutz und CSP-konforme Oberfläche
-  - `install_test.php`: Installer-Schema (`install_apply_schema()`) mit 52 Tabellen,
+  - `install_test.php`: Installer-Schema (`install_apply_schema()`) mit 55 Tabellen,
     DNA-/WebSync-/Freigabe-Tabellen, `people.name_key`, Upgrade älterer Stände
     (fehlende Tabellen/Spalte werden idempotent ergänzt und backfillt)
   - `duplicates_test.php`: `people.name_key`-Migration/Index/Backfill, Pflege bei
@@ -191,6 +191,18 @@
     Datums-/Monats-/Wochentagsformate, (`fmt_date`, `fmt_datetime`,
     `fmt_date_long`), `lang_audit()`, Admin-Reiter „Übersetzungen“, Flaggen und
     UTF-8/CRLF-Prüfung
+  - `backup_test.php`: Backup-ZIP (Store, reines PHP) mit DB-Dump gzip, Medien
+    und Konfiguration, Manifest/Sidecar, Restore-Test inkl. Erkennung
+    beschädigter/manipulierter Archive, Rotation, Housekeeping in die
+    Archivtabellen (`login_attempts_archive`, `import_jobs_archive`,
+    `changes_archive`), optionaler nächtlicher Lauf (deaktiviert / einmal pro Tag)
+- **Backups/Secrets:** Backups enthalten `config.db.php` und ggf.
+  `includes/websync_jwt.key` und dürfen niemals öffentlich erreichbar sein.
+  Ablage nur im geschützten Backup-Ordner (`logs/backups/`, `.htaccess`-Deny);
+  Download ausschließlich über `backup_download.php` (Rolle `admin`, POST,
+  CSRF). Backup-Erstellung und Housekeeping nie in `exec`/Shell auslagern
+  (Shared-Hosting-tauglich); Dumps streamen statt komplett in den Speicher
+  laden. Neue Backups immer mit Restore-Test (Integritätsprüfung) abschließen.
   - Die isolierten Tests legen temporäre Datenbanken und Medienordner an
     (Umgebungsvariablen `GRAMPS_TEST_DB_*` und `GRAMPS_TEST_MEDIA_DIR`) und
     löschen sie am Ende wieder; sie berühren nie den Live-Bestand.

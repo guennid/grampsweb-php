@@ -43,4 +43,4 @@ $pdo = new PDO($dsn, DB_USER, DB_PASS, [
 install_apply_schema($pdo, __DIR__ . '/../sql/schema.sql');
 $tables = (int)$pdo->query('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()')->fetchColumn();
 echo "Testdatenbank '$safe' vorbereitet ($tables Tabellen).\n";
-exit($tables === 52 ? 0 : 1);
+exit($tables === 55 ? 0 : 1);

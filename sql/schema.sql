@@ -959,4 +959,56 @@ CREATE TABLE IF NOT EXISTS `dna_matches` (
   CONSTRAINT `fk_dna_matches_person` FOREIGN KEY (`person_id`) REFERENCES `people` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+-- ------------------------------------------------------------
+-- Archivtabellen (Housekeeping: alte login_attempts/import_jobs/changes)
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `login_attempts_archive` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `ip` varchar(45) NOT NULL,
+  `username` varchar(100) NOT NULL DEFAULT '',
+  `attempted_at` datetime NOT NULL,
+  `archived_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_la_archive_attempted` (`attempted_at`),
+  KEY `idx_la_archive_archived` (`archived_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `changes_archive` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `object_type` varchar(50) NOT NULL,
+  `object_id` int(10) unsigned NOT NULL,
+  `label` varchar(255) NOT NULL DEFAULT '',
+  `changed_by` varchar(100) NOT NULL DEFAULT 'System',
+  `changed_at` datetime NOT NULL,
+  `archived_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_changes_archive_changed` (`changed_at`),
+  KEY `idx_changes_archive_archived` (`archived_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE IF NOT EXISTS `import_jobs_archive` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `user_id` int(11) NOT NULL,
+  `filename` varchar(255) NOT NULL,
+  `path` varchar(500) NOT NULL,
+  `replace_flag` tinyint(1) NOT NULL DEFAULT 0,
+  `wipe_flag` tinyint(1) NOT NULL DEFAULT 0,
+  `status` varchar(20) NOT NULL DEFAULT 'queued',
+  `phase` varchar(40) NOT NULL DEFAULT '',
+  `processed` int(11) NOT NULL DEFAULT 0,
+  `result` mediumtext,
+  `error` text,
+  `created_at` datetime NOT NULL,
+  `started_at` datetime DEFAULT NULL,
+  `finished_at` datetime DEFAULT NULL,
+  `heartbeat_at` datetime DEFAULT NULL,
+  `counts` text,
+  `current_el` varchar(40) NOT NULL DEFAULT '',
+  `resume_state` text,
+  `archived_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_import_jobs_archive_status` (`status`),
+  KEY `idx_import_jobs_archive_archived` (`archived_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 SET FOREIGN_KEY_CHECKS = 1;

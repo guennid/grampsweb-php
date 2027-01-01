@@ -127,7 +127,7 @@ if ($step === 'config' && $posted && in_array($action, ['test', 'install'], true
             $pdo->exec('CREATE DATABASE IF NOT EXISTS `' . $fName . '` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
             $messages[] = e(L('install.db_exists', $fName));
 
-            // 2) Schema einspielen: sql/schema.sql (52 Tabellen), Laufzeit-Schema
+            // 2) Schema einspielen: sql/schema.sql (55 Tabellen), Laufzeit-Schema
             //    (GrampsImporter::ensureSchema) sowie Modul-Migrationen fuer
             //    DNA, WebSync, Freigaben, Papierkorb, Merge und Fehlerlog;
             //    anschliessend prueft install_apply_schema() die zentralen

@@ -112,6 +112,84 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         }
     }
 
+    // -------- Backups und Housekeeping --------
+    if ($section === 'system' && in_array($action, ['backup_create', 'backup_verify', 'backup_delete', 'housekeeping_run', 'maintenance_settings'], true)) {
+        require_once __DIR__ . '/includes/backup_lib.php';
+        try {
+            if ($action === 'backup_create') {
+                $res = backup_create(db(), 'manual');
+                if (empty($res['ok'])) {
+                    throw new RuntimeException((string)($res['error'] ?? '?'));
+                }
+                $verifyOk = !empty($res['verify']['ok']);
+                $vLabel = $verifyOk ? L('sys.backup_verify_ok') : L('sys.backup_verify_bad');
+                $args = [
+                    (string)$res['file'],
+                    monitoring_format_bytes((int)$res['size']),
+                    (string)(int)($res['summary']['table_count'] ?? 0),
+                    (string)(int)($res['summary']['media_count'] ?? 0),
+                    $vLabel,
+                ];
+                if ((int)$res['removed'] > 0) {
+                    $args[] = (string)(int)$res['removed'];
+                    $flash = L('sys.backup_created_rotated', ...$args);
+                } else {
+                    $flash = L('sys.backup_created', ...$args);
+                }
+            } elseif ($action === 'backup_verify') {
+                $file = (string)($_POST['file'] ?? '');
+                $res = backup_verify_archive($file);
+                if (!empty($res['ok'])) {
+                    $flash = L('sys.backup_verify_flash_ok', basename($file),
+                        (string)(int)$res['tables'], (string)(int)$res['media'], (string)(int)$res['config']);
+                } else {
+                    $flashError = L('sys.backup_verify_flash_err', basename($file),
+                        implode('; ', (array)$res['errors']));
+                }
+            } elseif ($action === 'backup_delete') {
+                $res = backup_delete((string)($_POST['file'] ?? ''));
+                if (empty($res['ok'])) {
+                    throw new RuntimeException((string)($res['error'] ?? '?'));
+                }
+                $flash = L('sys.backup_deleted', (string)$res['file']);
+            } elseif ($action === 'housekeeping_run') {
+                $res = housekeeping_run(db());
+                if (empty($res['ok'])) {
+                    $errs = (array)($res['errors'] ?? []);
+                    if ($errs === []) {
+                        $errs = [(string)($res['error'] ?? '?')];
+                    }
+                    $flashError = L('sys.backup_hk_error', implode('; ', $errs));
+                } else {
+                    $flash = L('sys.backup_hk_done',
+                        (string)(int)$res['login_attempts'], (string)(int)$res['import_jobs'], (string)(int)$res['changes']);
+                }
+            } elseif ($action === 'maintenance_settings') {
+                $keep = (int)($_POST['backup_keep'] ?? 0);
+                $hkLogin = (int)($_POST['housekeeping_login_days'] ?? 0);
+                $hkJobs = (int)($_POST['housekeeping_jobs_days'] ?? 0);
+                $hkChanges = (int)($_POST['housekeeping_changes_days'] ?? 0);
+                $errs = [];
+                if ($keep < 1 || $keep > 60) { $errs[] = L('sys.backup_err_keep'); }
+                if ($hkLogin < 1 || $hkLogin > 3650) { $errs[] = L('sys.backup_err_days'); }
+                if ($hkJobs < 1 || $hkJobs > 3650) { $errs[] = L('sys.backup_err_days'); }
+                if ($hkChanges < 1 || $hkChanges > 3650) { $errs[] = L('sys.backup_err_days'); }
+                if ($errs !== []) {
+                    $flashError = L('sys.backup_settings_err', implode(' ', array_unique($errs)));
+                } else {
+                    setting_set('maintenance_auto', isset($_POST['maintenance_auto']) ? '1' : '0');
+                    setting_set('backup_keep', (string)$keep);
+                    setting_set('housekeeping_login_days', (string)$hkLogin);
+                    setting_set('housekeeping_jobs_days', (string)$hkJobs);
+                    setting_set('housekeeping_changes_days', (string)$hkChanges);
+                    $flash = L('sys.backup_settings_saved');
+                }
+            }
+        } catch (Throwable $t) {
+            $flashError = L('sys.backup_create_error', $t->getMessage());
+        }
+    }
+
     // -------- Benutzerverwaltung --------
     if ($section === 'benutzer') {
         $uid = (int)($_POST['user_id'] ?? 0);
@@ -254,6 +332,17 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 }
 
 $createdShareUrl = $createdShareUrl ?? '';
+
+// Optionaler naechtlicher Backup-/Housekeeping-Lauf (ohne Cron: einmal pro Tag
+// beim ersten Admin-Aufruf; per Cron siehe backup_cron.php).
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
+    require_once __DIR__ . '/includes/backup_lib.php';
+    try {
+        backup_schedule_maybe(db());
+    } catch (Throwable $t) {
+        // Automatik darf den Admin-Aufruf nie blockieren
+    }
+}
 
 // aktuelle Website-Standardsprache
 $curDefault = setting_get('default_lang', 'de');
