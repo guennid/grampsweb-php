@@ -46,7 +46,7 @@ function tree_card(PDO $pdo, ?array $p, bool $center, bool $chev, int $gen): str
     $photo = tree_photo($pdo, $p);
     $initial = mb_strtoupper(mb_substr(trim($p['given_name'] . ' ' . $p['surname']), 0, 1));
     $avatar = $photo !== null
-        ? '<div class="gw-avatar"><img src="assets/media/' . e($photo) . '" alt=""></div>'
+        ? '<div class="gw-avatar"><img src="' . e(media_url($photo)) . '" alt=""></div>'
         : '<div class="gw-avatar">' . e($initial !== '' ? $initial : '?') . '</div>';
 
     $b = $p['birth_date'] ?: ($p['birth_date_raw'] ?? '');
@@ -710,7 +710,7 @@ include __DIR__ . '/includes/header.php';
         <div class="gw-toolbar">
             <div class="gw-avatar gw-avatar-lg">
                 <?php if ($cPhoto !== null): ?>
-                    <img src="assets/media/<?= e($cPhoto) ?>" alt="">
+                    <img src="<?= e(media_url($cPhoto)) ?>" alt="">
                 <?php else: ?>
                     <?= e(mb_strtoupper(mb_substr(trim($person['given_name'] . ' ' . $person['surname']), 0, 1)) ?: '?') ?>
                 <?php endif; ?>

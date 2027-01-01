@@ -786,6 +786,19 @@ function media_path(string $fileName, ?string $dir = null): ?string
     return $base . DIRECTORY_SEPARATOR . trim($fileName);
 }
 
+/**
+ * URL fuer eine Mediendatei (Auslieferung nur angemeldet ueber media_file.php;
+ * assets/media ist per .htaccess gesperrt).
+ */
+function media_url(?string $fileName): string
+{
+    $name = trim((string)$fileName);
+    if ($name === '') {
+        return '';
+    }
+    return 'media_file.php?name=' . rawurlencode($name);
+}
+
 /** Liefert alle in der media-Tabelle referenzierten Dateinamen (inkl. Basename). */
 function media_referenced_names(PDO $pdo): array
 {

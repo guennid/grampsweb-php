@@ -1,0 +1,16 @@
+# Kein direkter Web-Zugriff auf Mediendateien.
+# Auslieferung nur ueber media_file.php fuer angemeldete Benutzer bzw.
+# ueber den WebSync-API-Endpunkt.
+# Apache 2.4
+<IfModule mod_authz_core.c>
+    Require all denied
+</IfModule>
+
+# Apache 2.2 (Fallback)
+<IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+</IfModule>
+
+# Kein Directory-Listing
+Options -Indexes

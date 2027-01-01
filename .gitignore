@@ -8,6 +8,7 @@ includes/websync_jwt.key
 # Python-Testlaufzeit
 __pycache__/
 
-# Medien-Dateien nicht versionieren (nur .gitkeep)
+# Medien-Dateien nicht versionieren (nur .gitkeep und .htaccess)
 assets/media/*
 !assets/media/.gitkeep
+!assets/media/.htaccess

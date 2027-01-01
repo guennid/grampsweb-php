@@ -541,7 +541,7 @@ include __DIR__ . '/includes/header.php';
 <!-- ---------- Kopf: Foto + Name + Stammdaten ---------- -->
 <div class="card profile-head">
     <?php if ($photo && is_file(__DIR__ . '/assets/media/' . $photo['file_name'])): ?>
-        <img class="profile-photo" src="assets/media/<?= e($photo['file_name']) ?>" alt="<?= e($photo['title']) ?>">
+        <img class="profile-photo" src="<?= e(media_url($photo['file_name'])) ?>" alt="<?= e($photo['title']) ?>">
     <?php else: ?>
         <div class="profile-photo placeholder"><?= e(mb_strtoupper(mb_substr($displayName !== '' ? $displayName : '?', 0, 1))) ?></div>
     <?php endif; ?>
@@ -814,7 +814,7 @@ include __DIR__ . '/includes/header.php';
                     <li>
                         <?php if ($mIsImg && $mHas): ?>
                             <a href="media.php?id=<?= (int)$m['id'] ?>">
-                                <img class="media-thumb" src="assets/media/<?= e($m['file_name']) ?>"
+                                <img class="media-thumb" src="<?= e(media_url($m['file_name'])) ?>"
                                      alt="<?= e($m['title']) ?>">
                             </a>
                         <?php endif; ?>

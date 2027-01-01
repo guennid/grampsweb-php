@@ -80,6 +80,10 @@ Include-Dateien.
   Referrer-Policy, Permissions-Policy; HSTS bei HTTPS). Die CSP erlaubt die
   vorhandenen Inline-Styles/-Skripte sowie Google Fonts, blockiert aber externe
   Skripte, Frames und Objekte.
+- **Medienzugriff:** `assets/media/` ist per `.htaccess` direkt gesperrt; die
+  Auslieferung erfolgt nur für angemeldete Benutzer über `media_file.php` mit
+  Cache-/ETag-Headern und HTTP-Range-Unterstützung (206/416). Unbekannte
+  Dateitypen werden nur als Download ausgeliefert.
 
 ## Gramps-XML- und GEDCOM-Import
 
@@ -198,6 +202,7 @@ grampsweb-php/
 ├── place.php               # Ort-Detail
 ├── source.php              # Quelle-Detail
 ├── media.php               # Medium-Detail (inkl. Datei-Upload/Ersetzen)
+├── media_file.php          # Geschützte Auslieferung von Mediendateien (Login, Range, Cache)
 ├── citation.php            # Quellenzitat-Detail
 ├── repository.php          # Archiv-/Repository-Detail
 ├── note.php                # Notiz-Detail
@@ -247,7 +252,7 @@ grampsweb-php/
 │   └── .htaccess           # Sperrt direkten Web-Zugriff auf Includes
 ├── lang/de.php / lang/en.php  # Sprachdateien (946 Schlüssel je Sprache)
 ├── assets/css/style.css    # Design (an Material Design angelehnt)
-├── assets/media/           # Hochgeladene/entpackte Medien (+ .gitkeep)
+├── assets/media/           # Hochgeladene/entpackte Medien (+ .gitkeep, .htaccess)
 ├── test/                   # Tests/Testdaten (nur im Repo; test/.htaccess sperrt Webzugriff)
 └── sql/
     ├── schema.sql          # Vollständiges Datenbankschema (44 Tabellen)

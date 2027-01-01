@@ -44,6 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['media_action'] ?? '') === 
 $filePath = __DIR__ . '/assets/media/' . (string)$media['file_name'];
 $hasFile  = $media['file_name'] && is_file($filePath);
 $isImage  = $hasFile && media_is_image($media['mime_type'] ?? null, $media['file_name'] ?? null);
+$mediaUrl = media_url($media['file_name'] ?? '');
 
 // Zugeordnete Person
 $person = null;
@@ -123,8 +124,8 @@ include __DIR__ . '/includes/header.php';
 
 <div class="card profile-head">
     <?php if ($isImage): ?>
-        <a href="assets/media/<?= e($media['file_name']) ?>" target="_blank" rel="noopener">
-            <img class="profile-photo" src="assets/media/<?= e($media['file_name']) ?>"
+        <a href="<?= e($mediaUrl) ?>" target="_blank" rel="noopener">
+            <img class="profile-photo" src="<?= e($mediaUrl) ?>"
                  alt="<?= e($media['title']) ?>" style="width:160px;height:160px">
         </a>
     <?php else: ?>
@@ -145,7 +146,7 @@ include __DIR__ . '/includes/header.php';
         <?php endif; ?>
 
         <?= dt_meta_table([
-            L('col.file')        => $hasFile ? '<a href="assets/media/' . e($media['file_name']) . '" target="_blank" rel="noopener">' . e($media['file_name']) . '</a>' : null,
+            L('col.file')        => $hasFile ? '<a href="' . e($mediaUrl) . '" target="_blank" rel="noopener">' . e($media['file_name']) . '</a>' : null,
             L('col.type')          => $media['mime_type'] ? e($media['mime_type']) : null,
             L('col.date')          => dt_event_date($media['date_val'], $media['date_raw']) ?: null,
             L('col.person')        => $person
