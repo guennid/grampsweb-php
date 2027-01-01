@@ -47,6 +47,14 @@ a:hover { text-decoration: underline; }
     display: flex;
     flex-direction: column;
     padding: 8px 0;
+    /* Beim Scrollen der Seite stehen lassen; bei wenig Platz scrollt die
+       Seitenleiste intern, damit Menue und Benutzerbereich erreichbar bleiben. */
+    position: sticky;
+    top: 0;
+    align-self: flex-start;
+    height: 100vh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
 }
 
 .sidebar .brand {
