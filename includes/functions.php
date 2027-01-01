@@ -342,7 +342,8 @@ function share_script_allowed(): bool
         'person.php', 'family.php', 'event.php', 'place.php', 'source.php',
         'citation.php', 'repository.php', 'note.php', 'media.php', 'media_file.php',
         'tree.php', 'tree_print.php', 'search.php', 'search_suggest.php',
-        'reports.php', 'timeline.php', 'lifespans.php', 'lang_switch.php',
+        'reports.php', 'timeline.php', 'lifespans.php', 'map.php', 'map_data.php',
+        'lang_switch.php',
     ], true);
 }
 
@@ -2040,7 +2041,7 @@ function send_security_headers(): void
          . "style-src 'self'; "
          . "style-src-attr 'none'; "
          . "font-src 'self' data:; "
-         . "img-src 'self' data: blob:; "
+         . "img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org; "
          . "media-src 'self' blob:; "
          . "connect-src 'self'";
     header('Content-Security-Policy: ' . $csp);

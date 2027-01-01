@@ -152,6 +152,9 @@
   - `error_handling_test.php`: Produktionsmodus (`display_errors` aus),
     DB-/Datei-Logrotation, saubere 403/404/500-Seiten, Apache-ErrorDocument,
     Produktionshinweise
+  - `map_test.php`: Kartenfilter (Zeitraum, Ereignis-/Ortstyp),
+    Koordinatenprüfung, Marker-Daten mit Orts-/Ereignis-/Personenlinks,
+    DSGVO-Filter für Gäste, Leaflet-/MarkerCluster-Assets und CSP-Freigabe
   - `websync_test.php`: WebSync-API End-to-End (HTTP + DB, räumt `TST-`Objekte
     selbst auf)
   - Die isolierten Tests legen temporäre Datenbanken und Medienordner an

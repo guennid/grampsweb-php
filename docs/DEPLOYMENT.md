@@ -49,6 +49,14 @@ ergänzt Laufzeit-Tabellen und -Spalten (u. a. `saved_searches`, `tree_views`,
   `style-src-attr 'none'`, `object-src 'none'`, `frame-ancestors 'self'`.
   Inline-Skripte, Inline-Event-Handler und Inline-Styles sind damit unzulässig;
   dynamische Styles laufen über `data-css` + `assets/js/site.js` (CSSOM).
+  Für die interaktive Landkarte erlaubt `img-src` zusätzlich ausschließlich die
+  OpenStreetMap-Kachelserver (`https://tile.openstreetmap.org` und
+  `https://*.tile.openstreetmap.org`); Leaflet und MarkerCluster liegen lokal
+  unter `assets/vendor/leaflet/` (keine CDN-Abhängigkeit). Beim Aufruf der
+  Karte lädt der Browser Kacheln direkt von OpenStreetMap. Soll das vermieden
+  werden, kann der Tile-Layer in `assets/js/map.js` auf einen eigenen
+  Tile-Server umgestellt und `img-src` in `includes/functions.php` angepasst
+  werden.
 - **HTTPS** wird dringend empfohlen (HSTS wird bei HTTPS automatisch gesetzt).
   Bei Reverse Proxy `X-Forwarded-Proto: https` durchreichen; Session-Cookies
   erhalten dann automatisch das `Secure`-Flag.
@@ -74,7 +82,8 @@ ergänzt Laufzeit-Tabellen und -Spalten (u. a. `saved_searches`, `tree_views`,
   sperren, HTTPS mit Weiterleitung von HTTP aktivieren (HSTS setzt die App
   automatisch), `APP_ENV=production` belassen und im Admin-Systemstatus unter
   „Produktionshinweise“ alle Punkte auf OK prüfen.
-- Keine externen Fonts, Skripte oder CDNs einbinden (CSP und Datenschutz).
+- Keine externen Fonts, Skripte oder CDNs einbinden (CSP und Datenschutz);
+  einzige Ausnahme sind die OpenStreetMap-Kartenkacheln der Landkarte.
 
 ## 4. Cron und Hintergrundprozesse
 

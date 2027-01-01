@@ -29,6 +29,14 @@ function nav_link(string $href, string $label, string $key, string $active, stri
 <title><?= e($page_title) ?> &middot; <?= e(SITE_NAME) ?></title>
 <link rel="stylesheet" href="assets/css/style.css?v=<?= filemtime(__DIR__ . '/../assets/css/style.css') ?>">
 <link rel="stylesheet" href="assets/css/utilities.css?v=<?= filemtime(__DIR__ . '/../assets/css/utilities.css') ?>">
+<?php if (!empty($extra_css)):
+    foreach ((array)$extra_css as $cssHref):
+        $cssHref = (string)$cssHref;
+        $cssDisk = __DIR__ . '/../' . ltrim(preg_replace('/[?#].*$/', '', $cssHref), '/');
+        $cssVer  = (strpos($cssHref, '?') === false && is_file($cssDisk)) ? '?v=' . filemtime($cssDisk) : '';
+?>
+<link rel="stylesheet" href="<?= e($cssHref . $cssVer) ?>">
+<?php endforeach; endif; ?>
 </head>
 <body>
 <a class="skip-link" href="#main-content"><?= e(L('a11y.skip_to_content')) ?></a>
@@ -52,6 +60,7 @@ function nav_link(string $href, string $label, string $key, string $active, stri
                 nav_link('blog.php',              L('nav.blog'), 'blog',       $active, '&#128221;');
             }
             nav_link('tree.php',                  L('nav.tree'), 'tree',       $active, '&#127795;');
+            nav_link('map.php',                   L('nav.map'), 'map',         $active, '&#128506;');
             nav_link('list.php?type=people&tabs=0', L('type.people'), 'people', $active, '&#128100;');
             ?>
             <?php

@@ -40,7 +40,8 @@ Webspace oder mit XAMPP/LAMP läuft.
 | **Automatisierte Tests & CI:** `php -l` über alle Dateien, PHPStan (Level 3), isolierte Tests für Import (Gramps/GEDCOM), Medien-Dedup/Cleanup, CRUD/Papierkorb und WebSync; GitHub-Actions-Matrix PHP 7.4/8.2 mit MariaDB | ✅ `test/`, `composer.json`, `phpstan.neon`, `.github/workflows/ci.yml` |
 | Sprachen Deutsch / Englisch (umschaltbar, Standardsprache im Admin-Bereich) | ✅ `lang/de.php`, `lang/en.php` |
 | **Modernes UI & Barrierefreiheit:** helles Designsystem mit Systemschriften, Sticky-Topbar, mobile Off-Canvas-Navigation, Skip-Link, Fokus-Indikatoren, Dialog-Fokusfallen, Touch-Ziele und `prefers-reduced-motion` | ✅ `assets/css/style.css`, `assets/js/ui.js`, `includes/header.php` |
-| Landkarte, DNA-Ansicht | ⏳ nicht umgesetzt |
+| **Interaktive Landkarte:** Orte und Ereignisse mit Koordinaten auf OpenStreetMap (Leaflet + MarkerCluster, lokal eingebunden), Cluster, Filter nach Zeitraum, Ereignis- und Ortstyp, Popups mit Links zu Ort, Ereignis und Personen (DSGVO-gefiltert für Gäste) | ✅ `map.php`, `map_data.php`, `includes/map_lib.php`, `assets/js/map.js` |
+| DNA-Ansicht | ⏳ nicht umgesetzt |
 
 ## Installation (z. B. mit XAMPP unter Windows)
 
@@ -111,7 +112,21 @@ Web-Zugriff auf SQL-Skripte bzw. Include-Dateien.
   Inline-Event-Handler und Inline-Styles sind entfernt. Styles laufen als
   Utility-/Semantik-Klassen oder dynamisch per CSSOM (`data-css`,
   `assets/js/site.js`), Druck-Layouts als externe CSS-Dateien. Externe
-  Skripte, Schriften, Frames und Objekte bleiben blockiert.
+  Skripte, Schriften, Frames und Objekte bleiben blockiert; für die Landkarte
+  erlaubt `img-src` ausschließlich die OpenStreetMap-Kachelserver
+  (`https://tile.openstreetmap.org`, `https://*.tile.openstreetmap.org`).
+- **Interaktive Landkarte:** `map.php` zeigt Orte und Ereignisse mit
+  Koordinaten auf OpenStreetMap über lokal eingebundene Bibliotheken
+  (`assets/vendor/leaflet/`: Leaflet 1.9.4 und Leaflet.markercluster 1.5.3,
+  keine CDN-Abhängigkeit). Die Marker werden als JSON von `map_data.php`
+  geladen (`includes/map_lib.php`), nach Zeitraum (Jahr von/bis), Ereignistyp
+  und Ortstyp gefiltert und je Ebene geclustert. Popups verlinken auf Ort,
+  Ereignis und beteiligte Personen; Gäste sehen nur Ereignisse ohne lebende
+  Personen. Orte ohne Koordinaten erscheinen nicht; Koordinaten werden in den
+  Ortsdetails gepflegt. Pro Abfrage werden höchstens 5000 Ereignisse geladen
+  (`MAP_EVENT_LIMIT`), bei mehr erscheint ein Hinweis auf die Filter. Die
+  Kacheln kommen direkt vom OpenStreetMap-Kachelserver; die übrige Anwendung
+  bleibt frei von externen Ressourcen.
 - **Produktionsmodus & Fehlerbehandlung:** `APP_ENV` ist standardmäßig
   `production` (per `GRAMPS_APP_ENV` bzw. Konstante änderbar); dann werden
   `display_errors`/`display_startup_errors` auf `Off` gesetzt und Fehler
@@ -334,6 +349,8 @@ grampsweb-php/
 ├── tree_print_css.php       # Dynamische @page-Regel für den Stammbaum-Druck
 ├── timeline.php            # Zeitleiste
 ├── lifespans.php           # Lebensdauern
+├── map.php                 # Interaktive Landkarte (Leaflet/OpenStreetMap, Filter)
+├── map_data.php            # JSON-Marker für die Landkarte
 ├── edit.php                # Objekt anlegen (?type=…)
 ├── delete.php              # Objekt in den Papierkorb verschieben (POST + CSRF)
 ├── trash.php               # Papierkorb (je Benutzer; Admin mit Benutzerfilter)
@@ -377,11 +394,12 @@ grampsweb-php/
 │   ├── share_page.php      # Verwaltung öffentlicher Lese-Links (Freigaben)
 │   ├── search_lib.php      # Suchabfragen, Filter, Typauflösung, Schema
 │   ├── reports_lib.php     # Berichtskatalog, Berichte, HTML-/Druck-/PDF-Ausgabe
+│   ├── map_lib.php         # Kartenfilter, Marker-Daten (DSGVO-gefiltert)
 │   ├── system_status.php   # Admin-Seite Systemstatus/Monitoring
 │   ├── fpdf.php            # PDF-Bibliothek für Berichte
 │   └── .htaccess           # Sperrt direkten Web-Zugriff auf Includes
 ├── logs/                   # Laufzeit-Fehlerlog (error.log + Rotation; .htaccess schützt)
-├── lang/de.php / lang/en.php  # Sprachdateien (1272 Schlüssel je Sprache)
+├── lang/de.php / lang/en.php  # Sprachdateien (1301 Schlüssel je Sprache)
 ├── assets/css/style.css    # Designsystem (Tokens, moderne Optik, Mobile, A11y)
 ├── assets/css/utilities.css # Utility-Klassen (Ersatz statischer Inline-Styles)
 ├── assets/css/tree-print.css / report-print.css (+ -landscape) # Druck-Layouts
@@ -392,6 +410,8 @@ grampsweb-php/
 ├── assets/js/search.js     # Globale Suche (Strg+K, Pfeiltasten, Debounce)
 ├── assets/js/tree.js       # Baum-Zoom/Pan, Vollbild, Mini-Karte, Position
 ├── assets/js/media.js      # Medien-Lightbox und Drag-&-Drop-Upload
+├── assets/js/map.js        # Leaflet-Karte: Cluster, Popups, Layer-Steuerung
+├── assets/vendor/leaflet/  # Leaflet 1.9.4 + MarkerCluster 1.5.3 (lokal)
 ├── assets/media/           # Hochgeladene/entpackte Medien (+ .gitkeep, .htaccess)
 ├── test/                   # Tests/Testdaten (nur im Repo; test/.htaccess sperrt Webzugriff)
 │   ├── test_lib.php        # Isolierte Temp-DB/Medienordner, Assertions, Cleanup
@@ -402,6 +422,7 @@ grampsweb-php/
 │   ├── privacy_test.php    # Rolle viewer, DSGVO-Maskierung, öffentliche Lese-Links
 │   ├── media_gallery_test.php # Thumbnails (GD/Fallback), Galerie-Markup, Dropzone
 │   ├── error_handling_test.php # Produktionsmodus, Logrotation, Fehlerseiten, Hinweise
+│   ├── map_test.php        # Kartenfilter, Marker, DSGVO, Leaflet-Assets/CSP
 │   ├── websync_test.php    # WebSync-API End-to-End (HTTP + DB, 113 Pruefungen)
 │   ├── lint.php / run_tests.php / ci_setup_db.php / server_router.php
 │   └── ingalls.gramps / periodical.gramps / ... (Fixtures)
