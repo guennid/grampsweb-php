@@ -15,6 +15,7 @@ declare(strict_types=1);
 
 error_reporting(E_ALL);
 require __DIR__ . '/../config.php';
+require_once __DIR__ . '/../includes/functions.php'; // Polyfills fuer PHP 7.4 (str_contains usw.)
 
 const BASE = 'http://localhost/grampsweb-php/api/';
 const TESTUSER = 'ws_test';
