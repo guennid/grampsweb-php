@@ -150,9 +150,10 @@ if (php_sapi_name() === 'cli') {
     fwrite($fh, "\xEF\xBB\xBF"); // BOM fuer Excel
 }
 
-fputcsv($fh, array_map(static fn($k): string => L($k), $keys), ';');
+// Escape-Parameter explizit (PHP 8.4/8.5: Standardwert ist deprecated)
+fputcsv($fh, array_map(static fn($k): string => L($k), $keys), ';', '"', '\\');
 foreach ($rows as $row) {
-    fputcsv($fh, array_map(static fn($v): string => (string)$v, $row), ';');
+    fputcsv($fh, array_map(static fn($v): string => (string)$v, $row), ';', '"', '\\');
 }
 fclose($fh);
 if (php_sapi_name() === 'cli') {

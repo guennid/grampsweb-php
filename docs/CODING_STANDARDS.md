@@ -1,0 +1,105 @@
+# Coding-Standards und PHP-8.5-Bereitschaft
+
+## 1. PHP-Version und Kompatibilität
+
+- Zielbasis ist **PHP 7.4**; entwickelt und getestet wird mit PHP 8.2. Keine
+  PHP-8-only-Syntax (`match`, Named Arguments, Union Types, `?->`, Enums,
+  Readonly Properties, Constructor Promotion) verwenden. Polyfills für
+  `str_contains`, `str_starts_with`, `str_ends_with` stehen in
+  `includes/functions.php`.
+- Typen immer explizit nullable schreiben (`?string $x = null`), nie implizit
+  nullable – PHP 8.4+ deprecated das. Geprüft per Tokenizer: keine impliziten
+  nullable Parameter.
+- Keine dynamischen Properties: Klassen deklarieren alle Eigenschaften
+  explizit (geprüft für `GrampsImporter`, `GedcomImporter` und übrige Klassen).
+- Keine entfernten/deprecated Funktionen: kein `strftime`, `each`,
+  `create_function`, `utf8_encode/decode`, `money_format`, `mysql_*`,
+  `ereg*`, `${var}`-Interpolation. `fputcsv()` wird mit explizitem
+  Escape-Parameter (`';', '"', '\\'`) aufgerufen (PHP 8.4/8.5-konform).
+- **PHP-8.5-Bereitschaft:** `php -l` über alle Dateien, Tokenizer-Scan auf
+  o. g. Muster, Laufzeittests mit `error_reporting(E_ALL)` und ohne
+  Warnungen/Deprecations. Kein `curl_close()` in der Live-App; falls künftig
+  verwendet, auf PHP-8.5-Deprecation achten.
+- Neue PHP-Funktionen nur nutzen, wenn ein Polyfill in `includes/functions.php`
+  existiert.
+
+## 2. Sicherheit
+
+- **Ausgabe:** Alle dynamischen Texte mit `e()` (HTML-escaped) ausgeben;
+  Attribute mit doppelten Anführungszeichen und `e()`.
+- **SQL:** Ausschließlich PDO-Prepared-Statements mit Platzhaltern; Tabellen-
+  und Spaltennamen nur aus festen Whitelists.
+- **Authentifizierung/Rollen:** `require_login()` auf allen Seiten,
+  `require_editor()`/`is_editor()` für Schreibaktionen, `csrf_check()` für alle
+  POST-Formulare; CSRF-Token mit `csrf_token()`.
+- **CSP ohne `unsafe-inline`:**
+  - Keine `<script>`-Blöcke, keine `style="..."`-Attribute, keine
+    `<style>`-Blöcke und keine Inline-Event-Handler (`onclick`, `onsubmit`,
+    `onchange`, `onerror` …) in Templates.
+  - Skripte als Dateien unter `assets/js/` mit `defer` einbinden; Verhalten
+    über `data-*`-Attribute steuern (`assets/js/site.js`):
+    `data-confirm`, `data-open-dialog`, `data-close-dialog`,
+    `data-action="print"`, `data-auto-print`, `data-lang-preview`,
+    `data-lang-switch`, `data-auto-submit`, `data-export-choice`,
+    `data-hide-on-error`, `data-css`.
+  - Dynamische CSS-Werte (Farben, Positionen, Größen) als JSON in `data-css`
+    ausgeben (`e(json_encode([...]))`) und per CSSOM in `site.js` setzen.
+  - Statische Styles als Utility-Klassen (`assets/css/utilities.css`) oder
+    semantische Klassen in `assets/css/style.css`; Druck-Layouts in
+    `assets/css/tree-print.css`, `assets/css/report-print.css`; dynamische
+    `@page`-Größe über `tree_print_css.php`.
+  - Keine externen Skripte, Styles, Fonts oder Frames (CSP `'self'`).
+- **Dateirechte:** `config.db.php`, `includes/websync_jwt.key` und Backups
+  schützen; `.htaccess` in `includes/`, `sql/`, `docs/`, `test/` und
+  `assets/media/` nicht entfernen.
+- **Medien:** Dateinamen mit `media_sanitize_file_name()` bereinigen;
+  Auslieferung ausschließlich über `media_file.php`.
+
+## 3. Datenbank und Schema
+
+- Jede Schemaänderung doppelt pflegen: `sql/schema.sql` **und**
+  `GrampsImporter::ensureSchema()`. DDL idempotent halten
+  (`CREATE TABLE IF NOT EXISTS`, Spaltenprüfung vor `ALTER TABLE`).
+- Laufzeit-`ensureSchema()`-Aufrufe nur außerhalb laufender Transaktionen
+  (DDL committet implizit).
+- Bezeichner: Tabellen/Spalten `snake_case`, Indizes `idx_*`, Unique-Keys
+  `uq_*`, Foreign Keys `fk_*`.
+- Keine `db()`-Aufrufe in Funktionen, die mit einer abweichenden PDO-Instanz
+  arbeiten sollen (z. B. Import/WebSync/Tests).
+
+## 4. Internationalisierung
+
+- Jeder neue UI-Text in **beiden** Sprachdateien `lang/de.php` und
+  `lang/en.php`; UTF-8 ohne BOM, CRLF-Zeilenenden, identische Schlüssel in
+  gleicher Reihenfolge.
+- Ausgabe im PHP-Code über `L('schluessel', ...)`; Platzhalter mit `%s` und
+  `vsprintf`-sicheren Argumenten.
+- Keine fest codierten deutschen Texte in neuen Templates (außer technische
+  Bezeichner/SQL).
+
+## 5. CSS und JavaScript
+
+- Design-Tokens aus `assets/css/style.css` (`--primary`, `--text-dim`,
+  `--border`, …) verwenden; Systemschriften, keine Google Fonts.
+- Wiederkehrende Styles als semantische Klassen; einmalige/statische
+  Inline-Styles sind als Utility-Klassen in `assets/css/utilities.css`
+  gebündelt (`!important`, um das frühere Inline-Verhalten zu erhalten).
+- JavaScript progressiv und ohne Inline-Code; DOM-Zugriffe über IDs/`data-*`,
+  keine `innerHTML`-Eingaben ohne Escaping.
+- Barrierefreiheit: Labels, `aria-*`, Fokusführung in Dialogen, Touch-Ziele
+  ≥ 44 px, `prefers-reduced-motion` respektieren.
+
+## 6. Tests und Qualitätssicherung
+
+- Vor jedem Commit: `php -l` über alle geänderten PHP-Dateien, `node --check`
+  über geänderte JS-Dateien, CSS-Klammern prüfen, Sprachschlüssel-Parität
+  prüfen.
+- Regressionstests:
+  - `php test/websync_test.php` (HTTP + DB, räumt `TST-`Objekte selbst auf)
+  - `python test/plugin_sim.py` (Plugin-Simulation, Testkonto `ws_pytest`)
+  - Import-Test: `php test/import_cli.php test/ingalls.gramps`
+- Browser-/CSP-Prüfung: Seiten mit strikter CSP ohne Konsolenfehler laden,
+  dynamische `data-css`-Werte und Dialoge prüfen, Testkonten/-daten danach
+  entfernen.
+- Testdaten in der Live-Datenbank nur mit Präfix `TST-` anlegen und
+  vollständig aufräumen; `test/` bleibt außerhalb der Live-Webroot.

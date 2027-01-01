@@ -1066,6 +1066,12 @@ function tp_crop_marks_svg(array $geom): string
 }
 
 /** Druckseite (Karte) als HTML: Kopf, Diagramm-SVG, Fuß, ggf. Schnittmarken */
+/** CSP-konforme dynamische CSS-Werte als data-Attribut (setzt site.js per CSSOM). */
+function tp_css_attr(array $props): string
+{
+    return ' data-css="' . e(json_encode($props)) . '"';
+}
+
 function tp_sheet_html(array $diag, array $plan, array $tile, string $title, int $idx, int $total): string
 {
     $geom = $plan['geom'];
@@ -1078,13 +1084,31 @@ function tp_sheet_html(array $diag, array $plan, array $tile, string $title, int
     $neigh  = tp_neighbor_text($plan, (int)$tile['r'], (int)$tile['c'], $idx);
     $foot2  = trim(implode('  ', array_filter([$neigh, ($poster && $total > 1) ? L('tree.print.cut_hint') : ''])));
 
-    $html  = '<section class="tp-sheet" style="width:' . tp_num($geom['pw']) . 'mm;height:' . tp_num($geom['ph']) . 'mm">';
-    $html .= '<div class="tp-head" style="left:' . tp_num($geom['m']) . 'mm;top:' . tp_num($geom['m']) . 'mm;width:' . tp_num($geom['pw'] - 2 * $geom['m']) . 'mm;height:' . tp_num(TP_BAND_TOP) . 'mm">'
+    $html  = '<section class="tp-sheet"' . tp_css_attr([
+        'width' => tp_num($geom['pw']) . 'mm',
+        'height' => tp_num($geom['ph']) . 'mm',
+    ]) . '>';
+    $html .= '<div class="tp-head"' . tp_css_attr([
+        'left' => tp_num($geom['m']) . 'mm',
+        'top' => tp_num($geom['m']) . 'mm',
+        'width' => tp_num($geom['pw'] - 2 * $geom['m']) . 'mm',
+        'height' => tp_num(TP_BAND_TOP) . 'mm',
+    ]) . '>'
            . '<span class="tp-head-title">' . e($titleTxt) . '</span>'
            . '<span class="tp-head-info">' . e($info) . '</span></div>';
-    $html .= '<div class="tp-art" style="left:' . tp_num($geom['tileX']) . 'mm;top:' . tp_num($geom['tileY']) . 'mm;width:' . tp_num($geom['tileW']) . 'mm;height:' . tp_num($geom['tileH']) . 'mm">'
+    $html .= '<div class="tp-art"' . tp_css_attr([
+        'left' => tp_num($geom['tileX']) . 'mm',
+        'top' => tp_num($geom['tileY']) . 'mm',
+        'width' => tp_num($geom['tileW']) . 'mm',
+        'height' => tp_num($geom['tileH']) . 'mm',
+    ]) . '>'
            . tp_diagram_svg($diag, $tile, $geom['tileW'], $geom['tileH']) . '</div>';
-    $html .= '<div class="tp-foot" style="left:' . tp_num($geom['m']) . 'mm;top:' . tp_num($geom['ph'] - $geom['m'] - TP_BAND_BOT) . 'mm;width:' . tp_num($geom['pw'] - 2 * $geom['m']) . 'mm;height:' . tp_num(TP_BAND_BOT) . 'mm">'
+    $html .= '<div class="tp-foot"' . tp_css_attr([
+        'left' => tp_num($geom['m']) . 'mm',
+        'top' => tp_num($geom['ph'] - $geom['m'] - TP_BAND_BOT) . 'mm',
+        'width' => tp_num($geom['pw'] - 2 * $geom['m']) . 'mm',
+        'height' => tp_num(TP_BAND_BOT) . 'mm',
+    ]) . '>'
            . '<div class="tp-foot-l1">' . e($legend) . '</div>'
            . '<div class="tp-foot-l2">' . e($foot2) . '</div></div>';
     if ($poster && $total > 1) {
@@ -1113,14 +1137,25 @@ function tp_plan_sheet_html(array $diag, array $plan, string $title, array $meta
     $tileW = $geom['tileW'];
     $tileH = $geom['tileH'];
 
-    $html  = '<section class="tp-sheet tp-plan-sheet" style="width:' . tp_num($geom['pw']) . 'mm;height:' . tp_num($geom['ph']) . 'mm">';
-    $html .= '<div class="tp-plan-head" style="left:' . tp_num($tileX) . 'mm;top:' . tp_num($tileY) . 'mm;width:' . tp_num($tileW) . 'mm">';
+    $html  = '<section class="tp-sheet tp-plan-sheet"' . tp_css_attr([
+        'width' => tp_num($geom['pw']) . 'mm',
+        'height' => tp_num($geom['ph']) . 'mm',
+    ]) . '>';
+    $html .= '<div class="tp-plan-head"' . tp_css_attr([
+        'left' => tp_num($tileX) . 'mm',
+        'top' => tp_num($tileY) . 'mm',
+        'width' => tp_num($tileW) . 'mm',
+    ]) . '>';
     $html .= '<div class="tp-plan-title">' . e(L('tree.print.glue_title')) . '</div>';
     $html .= '<div class="tp-plan-sub">' . e($title) . '</div></div>';
 
     // Metadatenblock
     $metaTop = $tileY + 17.0;
-    $html .= '<div class="tp-plan-meta" style="left:' . tp_num($tileX) . 'mm;top:' . tp_num($metaTop) . 'mm;width:' . tp_num($tileW) . 'mm">';
+    $html .= '<div class="tp-plan-meta"' . tp_css_attr([
+        'left' => tp_num($tileX) . 'mm',
+        'top' => tp_num($metaTop) . 'mm',
+        'width' => tp_num($tileW) . 'mm',
+    ]) . '>';
     foreach ($metaLines as $ln) {
         $html .= '<div>' . e($ln) . '</div>';
     }
@@ -1179,15 +1214,30 @@ function tp_plan_sheet_html(array $diag, array $plan, string $title, array $meta
     $inner .= '<rect x="' . tp_num($swUser / 2) . '" y="' . tp_num($swUser / 2) . '" width="' . tp_num($Wf - $swUser) . '" height="' . tp_num($Hf - $swUser) . '" fill="none" stroke="#90a4ae" stroke-width="' . tp_num($swUser) . '"/>';
 
     $vb = '0 0 ' . tp_num($Wf) . ' ' . tp_num($Hf);
-    $html .= '<div class="tp-plan-art" style="left:' . tp_num($svgX) . 'mm;top:' . tp_num($svgY) . 'mm;width:' . tp_num($svgW) . 'mm;height:' . tp_num($svgH) . 'mm">'
+    $html .= '<div class="tp-plan-art"' . tp_css_attr([
+        'left' => tp_num($svgX) . 'mm',
+        'top' => tp_num($svgY) . 'mm',
+        'width' => tp_num($svgW) . 'mm',
+        'height' => tp_num($svgH) . 'mm',
+    ]) . '>'
            . '<svg xmlns="http://www.w3.org/2000/svg" width="' . tp_num($svgW) . 'mm" height="' . tp_num($svgH) . 'mm" viewBox="' . $vb . '" font-family="' . TP_FAMILY . '">'
            . $inner . '</svg></div>';
 
     $hint = L('tree.print.glue_hint', (string)(int)round((float)$plan['overlap']));
-    $html .= '<div class="tp-plan-hint" style="left:' . tp_num($tileX) . 'mm;top:' . tp_num($tileY + $tileH - $hintH) . 'mm;width:' . tp_num($tileW) . 'mm;height:' . tp_num($hintH - 1) . 'mm">' . e($hint) . '</div>';
+    $html .= '<div class="tp-plan-hint"' . tp_css_attr([
+        'left' => tp_num($tileX) . 'mm',
+        'top' => tp_num($tileY + $tileH - $hintH) . 'mm',
+        'width' => tp_num($tileW) . 'mm',
+        'height' => tp_num($hintH - 1) . 'mm',
+    ]) . '>' . e($hint) . '</div>';
 
     $legend = tp_legend_text($diag['legend']);
-    $html .= '<div class="tp-foot" style="left:' . tp_num($m) . 'mm;top:' . tp_num($geom['ph'] - $m - TP_BAND_BOT) . 'mm;width:' . tp_num($geom['pw'] - 2 * $m) . 'mm;height:' . tp_num(TP_BAND_BOT) . 'mm">'
+    $html .= '<div class="tp-foot"' . tp_css_attr([
+        'left' => tp_num($m) . 'mm',
+        'top' => tp_num($geom['ph'] - $m - TP_BAND_BOT) . 'mm',
+        'width' => tp_num($geom['pw'] - 2 * $m) . 'mm',
+        'height' => tp_num(TP_BAND_BOT) . 'mm',
+    ]) . '>'
            . '<div class="tp-foot-l1">' . e($legend) . '</div>'
            . '<div class="tp-foot-l2">' . e(L('tree.print.cut_hint')) . '</div></div>';
     $html .= '</section>';

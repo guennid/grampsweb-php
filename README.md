@@ -40,7 +40,7 @@ Webspace oder mit XAMPP/LAMP läuft.
 ## Installation (z. B. mit XAMPP unter Windows)
 
 1. **Voraussetzungen:** PHP ≥ 7.4 (Polyfills für PHP 8-Funktionen sind in
-   `includes/functions.php` enthalten; entwickelt und getestet unter PHP 8.2)
+   `includes/functions.php` enthalten; entwickelt und getestet unter PHP 8.2, auf PHP 8.5 vorbereitet)
    sowie MySQL/MariaDB (z. B. XAMPP). Benötigte PHP-Erweiterungen:
    `pdo_mysql`, `zlib`; für `.gpkg`-ZIP-Pakete zusätzlich `zip`, für
    GEDCOM/XML `xmlreader`.
@@ -81,13 +81,38 @@ Include-Dateien.
   Web-Zugriff.
 - **HTTP-Security-Header** werden zentral in `includes/functions.php` gesetzt
   (Content-Security-Policy, X-Content-Type-Options, X-Frame-Options,
-  Referrer-Policy, Permissions-Policy; HSTS bei HTTPS). Die CSP erlaubt nur
-  eigene Ressourcen sowie die vorhandenen Inline-Styles/-Skripte und blockiert
-  externe Skripte, Schriften, Frames und Objekte.
+  Referrer-Policy, Permissions-Policy; HSTS bei HTTPS). Die CSP ist strikt
+  ohne `unsafe-inline`: `script-src 'self'`, `style-src 'self'`,
+  `script-src-attr 'none'`, `style-src-attr 'none'`; Inline-Skripte,
+  Inline-Event-Handler und Inline-Styles sind entfernt. Styles laufen als
+  Utility-/Semantik-Klassen oder dynamisch per CSSOM (`data-css`,
+  `assets/js/site.js`), Druck-Layouts als externe CSS-Dateien. Externe
+  Skripte, Schriften, Frames und Objekte bleiben blockiert.
+- **Dokumentation:** `docs/DEPLOYMENT.md` (Installation, HTTPS/CSP, Cron,
+  Backups, Updates, WebSync-Fehlersuche) und `docs/CODING_STANDARDS.md`
+  (PHP-7.4-Basis, PHP-8.5-Bereitschaft, Sicherheits-/CSP-Regeln, i18n,
+  Tests); `docs/.htaccess` sperrt den direkten Web-Zugriff.
 - **Medienzugriff:** `assets/media/` ist per `.htaccess` direkt gesperrt; die
   Auslieferung erfolgt nur für angemeldete Benutzer über `media_file.php` mit
   Cache-/ETag-Headern und HTTP-Range-Unterstützung (206/416). Unbekannte
   Dateitypen werden nur als Download ausgeliefert.
+
+## Betrieb, Deployment und Coding-Standards
+
+- **Betrieb/Deployment:** `docs/DEPLOYMENT.md` beschreibt Voraussetzungen,
+  Installation, HTTPS und strikte CSP, Cron/Import-Worker, Health-Endpunkt,
+  Backups/Restore-Tests, Housekeeping, Updates und die WebSync-Fehlersuche.
+- **Coding-Standards:** `docs/CODING_STANDARDS.md` dokumentiert die
+  PHP-7.4-Basis, PHP-8.5-Bereitschaft (u. a. explizite `fputcsv`-Escape-
+  Parameter, keine implizit nullable Parameter, keine dynamischen
+  Properties/entfernten Funktionen), Escaping/CSRF/PDO-Regeln, i18n-Pflicht,
+  die CSP-konforme Trennung von HTML/CSS/JS (`site.js`, `data-css`) und
+  Test-/Aufräumregeln.
+- **Code-Hygiene:** `placeholder.php` und die zugehörigen Sprachschlüssel
+  wurden entfernt; statische Inline-Styles sind in `assets/css/utilities.css`
+  gebündelt, Inline-Skripte/-Styles liegen in `assets/js/` bzw.
+  `assets/css/`, Inline-Event-Handler wurden durch `data-*`-Attribute
+  ersetzt.
 
 ## Gramps-XML- und GEDCOM-Import
 
@@ -241,6 +266,7 @@ grampsweb-php/
 ├── blog.php / blog_post.php / blog_edit.php
 ├── tree.php                # Stammbaum (5 Ansichten, 0–10 Generationen)
 ├── tree_print.php          # Druckansicht (fit/Poster, A4–A0)
+├── tree_print_css.php       # Dynamische @page-Regel für den Stammbaum-Druck
 ├── timeline.php            # Zeitleiste
 ├── lifespans.php           # Lebensdauern
 ├── edit.php                # Objekt anlegen (?type=…)
@@ -259,7 +285,7 @@ grampsweb-php/
 ├── tasks.php / bookmarks.php
 ├── verlauf.php / revisions.php
 ├── lang_switch.php         # Sprachumschaltung
-├── placeholder.php         # Platzhalter (nicht mehr verlinkt)
+├── docs/                   # Betriebs- und Coding-Doku (docs/.htaccess sperrt Webzugriff)
 ├── api/
 │   └── index.php           # WebSync-API-Router (siehe unten)
 ├── includes/
@@ -288,8 +314,13 @@ grampsweb-php/
 │   ├── system_status.php   # Admin-Seite Systemstatus/Monitoring
 │   ├── fpdf.php            # PDF-Bibliothek für Berichte
 │   └── .htaccess           # Sperrt direkten Web-Zugriff auf Includes
-├── lang/de.php / lang/en.php  # Sprachdateien (1185 Schlüssel je Sprache)
+├── lang/de.php / lang/en.php  # Sprachdateien (1180 Schlüssel je Sprache)
 ├── assets/css/style.css    # Designsystem (Tokens, moderne Optik, Mobile, A11y)
+├── assets/css/utilities.css # Utility-Klassen (Ersatz statischer Inline-Styles)
+├── assets/css/tree-print.css / report-print.css (+ -landscape) # Druck-Layouts
+├── assets/js/site.js       # CSP-konforme UI-Helfer (data-confirm/-dialog/-css …)
+├── assets/js/import-job.js # Live-Fortschritt Import-Job
+├── assets/js/tree-print.js # Steuerung Stammbaum-Druck
 ├── assets/js/ui.js         # Mobile-Navigation + Dialog-Fokusfallen
 ├── assets/js/search.js     # Globale Suche (Strg+K, Pfeiltasten, Debounce)
 ├── assets/js/tree.js       # Baum-Zoom/Pan, Vollbild, Mini-Karte, Position

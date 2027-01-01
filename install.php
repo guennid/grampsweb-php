@@ -173,12 +173,12 @@ if ($step === 'config' && $posted && in_array($action, ['test', 'install'], true
                     ['host' => $fHost, 'port' => $fPort, 'name' => $fName, 'user' => $fUser, 'pass' => $fPass]
                 )
                     ? e(L('install.config_saved'))
-                    : '<span style="color:#c62828">' . e(L('install.config_not_writable')) . '</span>';
+                    : '<span class="u-color-c62828">' . e(L('install.config_not_writable')) . '</span>';
             }
         }
     } catch (Throwable $t) {
         $hasError = true;
-        $messages[] = '<span style="color:#c62828">' . e(L('install.error', $t->getMessage())) . '</span>';
+        $messages[] = '<span class="u-color-c62828">' . e(L('install.error', $t->getMessage())) . '</span>';
     }
 }
 ?>
@@ -189,13 +189,15 @@ if ($step === 'config' && $posted && in_array($action, ['test', 'install'], true
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= e(L('install.title')) ?> &middot; <?= e(SITE_NAME) ?></title>
 <link rel="stylesheet" href="assets/css/style.css?v=<?= filemtime(__DIR__ . '/assets/css/style.css') ?>">
+<link rel="stylesheet" href="assets/css/utilities.css?v=<?= filemtime(__DIR__ . '/assets/css/utilities.css') ?>">
+<script src="assets/js/site.js?v=<?= filemtime(__DIR__ . '/assets/js/site.js') ?>" defer></script>
 </head>
 <body class="login-body">
-<div class="login-card" style="text-align:left">
-    <h1 style="text-align:center"><?= e(L('install.title')) ?></h1>
+<div class="login-card u-text-align-left">
+    <h1 class="u-text-align-center"><?= e(L('install.title')) ?></h1>
 
     <?php if ($messages): ?>
-        <ul style="line-height:1.8">
+        <ul class="u-line-height-1-8">
             <?php foreach ($messages as $m): ?><li><?= $m ?></li><?php endforeach; ?>
         </ul>
     <?php endif; ?>
@@ -214,17 +216,17 @@ if ($step === 'config' && $posted && in_array($action, ['test', 'install'], true
                 }
                 ?>
                 <label for="l"><?= e(implode(' · ', $chooseAll)) ?></label>
-                <div style="display:flex;align-items:center;gap:8px">
+                <div class="u-display-flex u-align-items-center u-gap-8px">
                     <?php $curFlag = lang_flag_file($lang); ?>
                     <?php if ($curFlag !== ''): ?>
-                        <img id="inst-flag" src="assets/img/flags/<?= e($curFlag) ?>" width="27" height="18" alt=""
-                             onerror="this.style.display='none'"
-                             style="border:1px solid rgba(0,0,0,.25);border-radius:2px">
+                        <img class="u-border-1px-solid-rgba-0-0-0-25 u-border-radius-2px" id="inst-flag" src="assets/img/flags/<?= e($curFlag) ?>" width="27" height="18" alt=""
+                             data-hide-on-error="1"
+                            >
                     <?php else: ?>
-                        <img id="inst-flag" src="" alt="" style="display:none">
+                        <img class="u-display-none" id="inst-flag" src="" alt="">
                     <?php endif; ?>
-                    <select id="l" name="l" style="flex:1;padding:8px"
-                            onchange="var i=document.getElementById('inst-flag'),f={'de':'de','en':'gb'};i.src='assets/img/flags/'+(f[this.value]||this.value)+'.svg';">
+                    <select class="u-flex-1 u-padding-8px" id="l" name="l"
+                            data-lang-preview="1" data-flag="inst-flag">
                         <?php foreach (lang_available() as $code => $name): ?>
                             <option value="<?= e($code) ?>"<?= $code === $lang ? ' selected' : '' ?>><?= e($name) ?></option>
                         <?php endforeach; ?>
@@ -261,8 +263,8 @@ if ($step === 'config' && $posted && in_array($action, ['test', 'install'], true
                 <input type="text" id="db_name" name="db_name" required value="<?= e($fName) ?>">
             </div>
 
-            <h3 style="margin:18px 0 4px"><?= e(L('install.admin_heading')) ?></h3>
-            <p class="login-hint" style="margin-top:0"><?= e(L('install.admin_hint')) ?></p>
+            <h3 class="u-margin-18px-0-4px"><?= e(L('install.admin_heading')) ?></h3>
+            <p class="login-hint u-margin-top-0"><?= e(L('install.admin_hint')) ?></p>
             <div class="field">
                 <label for="admin_username"><?= e(L('install.admin_username')) ?></label>
                 <input type="text" id="admin_username" name="admin_username" required autocomplete="username"
@@ -278,23 +280,23 @@ if ($step === 'config' && $posted && in_array($action, ['test', 'install'], true
                 <input type="password" id="admin_password2" name="admin_password2" required
                        minlength="<?= (int)$pwPolicy['min_length'] ?>" autocomplete="new-password">
             </div>
-            <p class="login-hint" style="margin-top:0">
+            <p class="login-hint u-margin-top-0">
                 <strong><?= e(L('pw.rules_heading')) ?></strong><br>
                 <?= e(implode(' · ', $pwRules)) ?>
             </p>
-            <div style="display:flex;gap:8px;margin-top:8px">
-                <button type="submit" name="action" value="test" class="btn" style="flex:1" formnovalidate>
+            <div class="u-display-flex u-gap-8px u-margin-top-8px">
+                <button type="submit" name="action" value="test" class="btn u-flex-1" formnovalidate>
                     <?= e(L('install.test_connection')) ?>
                 </button>
-                <button type="submit" name="action" value="install" class="btn" style="flex:1">
+                <button type="submit" name="action" value="install" class="btn u-flex-1">
                     <?= e(L('install.run_install')) ?>
                 </button>
             </div>
         </form>
 
         <?php if ($installed && !$hasError): ?>
-            <p style="margin-top:16px">
-                <a class="btn" href="login.php" style="display:inline-block;width:100%;text-align:center">
+            <p class="u-margin-top-16px">
+                <a class="btn u-display-inline-block u-width-100 u-text-align-center" href="login.php">
                     <?= e(L('install.continue_to_login')) ?>
                 </a>
             </p>

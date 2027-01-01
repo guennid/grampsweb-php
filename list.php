@@ -195,8 +195,8 @@ function row_cells(string $type, array $r): array
                 'sex'       => e(['M' => L('common.male'), 'F' => L('common.female'), 'U' => L('common.unknown')][$r['sex']] ?? L('common.unknown')),
                 'birth'     => fmt_date($r['birth_date']) . ($r['birth_place'] ? '<br><small>' . e($r['birth_place']) . '</small>' : ''),
                 'death'     => fmt_date($r['death_date']) . ($r['death_place'] ? '<br><small>' . e($r['death_place']) . '</small>' : ''),
-                'parents'   => $pl ? implode(', ', $pl) : '<span style="color:var(--text-dim)">–</span>',
-                'children'  => $kl ? implode(', ', $kl) : '<span style="color:var(--text-dim)">–</span>',
+                'parents'   => $pl ? implode(', ', $pl) : '<span class="u-color-text-dim">–</span>',
+                'children'  => $kl ? implode(', ', $kl) : '<span class="u-color-text-dim">–</span>',
             ];
         case 'families':
             return [
@@ -263,20 +263,20 @@ function row_cells(string $type, array $r): array
             $thumb = '';
             if (media_is_image($r['mime_type'] ?? null, $r['file_name'] ?? '')
                 && media_file_exists($r)) {
-                $thumb = '<img class="media-thumb" src="' . e(media_url($r['file_name']))
-                       . '" alt="" style="width:32px;height:32px">';
+                $thumb = '<img class="media-thumb u-width-32px u-height-32px" src="' . e(media_url($r['file_name']))
+                       . '" alt="">';
             }
             return [
                 'gramps_id' => $r['gramps_id'],
                 'title'     => '<a href="media.php?id=' . (int)$r['id'] . '">' . e($r['title']) . '</a>',
                 'desc'      => e(mb_strimwidth((string)$r['description'], 0, 80, '…')),
                 'file'      => empty($r['file_name'])
-                    ? '<span style="color:#c62828">' . e(L('list.no_file')) . '</span>'
+                    ? '<span class="u-color-c62828">' . e(L('list.no_file')) . '</span>'
                     : ($thumb . e($r['file_name'])
-                        . (media_file_exists($r) ? '' : '<br><small style="color:#c62828">' . e(L('list.file_missing')) . '</small>')),
+                        . (media_file_exists($r) ? '' : '<br><small class="u-color-c62828">' . e(L('list.file_missing')) . '</small>')),
                 'person'    => !empty($r['person_pk'])
                     ? '<a href="person.php?id=' . (int)$r['person_pk'] . '">' . e(trim((string)$r['person_name'])) . '</a>'
-                    : '<span style="color:var(--text-dim)">–</span>',
+                    : '<span class="u-color-text-dim">–</span>',
             ];
     }
     return [];
@@ -578,7 +578,7 @@ include __DIR__ . '/includes/header.php';
 ?>
 
 <?php if ($showTabs): ?>
-<div class="card" style="margin-bottom:16px">
+<div class="card u-margin-bottom-16px">
     <div class="gw-tabs">
         <?php foreach ($types as $t => $tc): ?>
             <a class="gw-tab<?= $t === $type ? ' active' : '' ?>"
@@ -588,17 +588,17 @@ include __DIR__ . '/includes/header.php';
 </div>
 <?php endif; ?>
 
-<form method="get" action="list.php" style="display:flex;gap:8px;align-items:center;margin:0 0 14px;max-width:460px">
+<form class="u-display-flex u-gap-8px u-align-items-center u-margin-0-0-14px u-max-width-460px" method="get" action="list.php">
     <input type="hidden" name="type" value="<?= e($type) ?>">
     <?php if (!$showTabs): ?>
         <input type="hidden" name="tabs" value="0">
     <?php endif; ?>
-    <input type="text" name="q" value="<?= e($q) ?>" placeholder="<?= e(L('common.search')) ?>"
-           style="flex:1;padding:9px 12px;border:1px solid var(--border);border-radius:4px;font-size:14px">
+    <input class="u-flex-1 u-padding-9px-12px u-border-1px-solid-border u-border-radius-4px u-font-size-14px" type="text" name="q" value="<?= e($q) ?>" placeholder="<?= e(L('common.search')) ?>"
+          >
     <button type="submit" class="btn"><?= e(L('common.search')) ?></button>
 </form>
 
-<p style="color:var(--text-dim);margin-top:0">
+<p class="u-color-text-dim u-margin-top-0">
     <?php if ($q !== ''): ?>
         <?= e(L('list.count_for', number_format($total, 0, ',', '.'), $q)) ?>
     <?php else: ?>
@@ -611,15 +611,15 @@ include __DIR__ . '/includes/header.php';
         <a class="btn" href="edit.php?type=<?= e($type) ?>">&#65291; <?= e(L('list.new')) ?></a>
     <?php endif; ?>
     <?php if (!empty($_GET['saved'])): ?>
-        <span style="color:var(--primary);font-size:14px">&#10003; <?= e(L('list.saved')) ?></span>
+        <span class="u-color-primary u-font-size-14px">&#10003; <?= e(L('list.saved')) ?></span>
     <?php endif; ?>
     <?php if (!empty($_GET['deleted'])): ?>
-        <span style="color:#c62828;font-size:14px">&#10003; <?= e(L('list.deleted')) ?></span>
+        <span class="u-color-c62828 u-font-size-14px">&#10003; <?= e(L('list.deleted')) ?></span>
     <?php endif; ?>
 </div>
 
 <?php if (!empty($_GET['bulk_done'])): ?>
-    <div class="success-box" style="margin-bottom:12px">
+    <div class="success-box u-margin-bottom-12px">
         <?= e(L('bulk.done', number_format((int)$_GET['bulk_done'], 0, ',', '.'))) ?>
     </div>
 <?php endif; ?>
@@ -633,23 +633,23 @@ include __DIR__ . '/includes/header.php';
         'generic'   => 'bulk.err_generic',
     ][(string)$_GET['bulk_err']] ?? 'bulk.err_invalid';
     ?>
-    <div class="error-box" style="margin-bottom:12px">
+    <div class="error-box u-margin-bottom-12px">
         <?= e($bulkErrKey === 'bulk.err_generic' && $bulkFlash ? $bulkFlash['text'] : L($bulkErrKey)) ?>
     </div>
 <?php elseif ($bulkFlash && $bulkFlash['type'] === 'error'): ?>
-    <div class="error-box" style="margin-bottom:12px"><?= e((string)$bulkFlash['text']) ?></div>
+    <div class="error-box u-margin-bottom-12px"><?= e((string)$bulkFlash['text']) ?></div>
 <?php endif; ?>
 
 <?php if ($showBulk): ?>
-<form method="post" action="list.php" id="bulk-form" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 14px"
-      onsubmit="return confirm('<?= e(L('bulk.confirm')) ?>');">
+<form class="u-display-flex u-flex-wrap-wrap u-gap-8px u-align-items-center u-margin-0-0-14px" method="post" action="list.php" id="bulk-form"
+      data-confirm="<?= e(L('bulk.confirm')) ?>">
     <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
     <input type="hidden" name="type" value="<?= e($type) ?>">
     <input type="hidden" name="action" value="bulk">
-    <label style="font-size:13px;color:var(--text-dim);display:inline-flex;align-items:center;gap:6px">
+    <label class="u-font-size-13px u-color-text-dim u-display-inline-flex u-align-items-center u-gap-6px">
         <input type="checkbox" id="bulk-all"> <?= e(L('bulk.select_all')) ?>
     </label>
-    <select name="bulk_action" id="bulk-action" style="padding:7px 9px;border:1px solid var(--border);border-radius:8px;background:#fff;font:inherit;font-size:13px">
+    <select class="u-padding-7px-9px u-border-1px-solid-border u-border-radius-8px u-background-fff u-font-inherit u-font-size-13px" name="bulk_action" id="bulk-action">
         <option value="bulk_delete"><?= e(L('bulk.action_delete')) ?></option>
         <?php if ($allTags): ?>
             <option value="bulk_tag_add"><?= e(L('bulk.action_tag_add')) ?></option>
@@ -664,33 +664,20 @@ include __DIR__ . '/includes/header.php';
         <?php endif; ?>
     </select>
     <?php if ($allTags): ?>
-        <select name="tag_id" id="bulk-tag" style="padding:7px 9px;border:1px solid var(--border);border-radius:8px;background:#fff;font:inherit;font-size:13px">
+        <select class="u-padding-7px-9px u-border-1px-solid-border u-border-radius-8px u-background-fff u-font-inherit u-font-size-13px" name="tag_id" id="bulk-tag">
             <?php foreach ($allTags as $tg): ?>
                 <option value="<?= (int)$tg['id'] ?>"><?= e((string)$tg['name']) ?></option>
             <?php endforeach; ?>
         </select>
     <?php endif; ?>
     <button type="submit" class="btn btn-sm"><?= e(L('bulk.apply')) ?></button>
-</form>
-<script>
-(function () {
-    var all = document.getElementById('bulk-all');
-    if (all) {
-        all.addEventListener('change', function () {
-            document.querySelectorAll('.bulk-checkbox').forEach(function (cb) {
-                cb.checked = all.checked;
-            });
-        });
-    }
-})();
-</script>
-<?php endif; ?>
+</form><?php endif; ?>
 
 <div class="table-wrap">
 <table class="data">
     <thead>
         <tr>
-            <?php if ($showBulk): ?><th style="width:32px"><?= e(L('bulk.col_select')) ?></th><?php endif; ?>
+            <?php if ($showBulk): ?><th class="u-width-32px"><?= e(L('bulk.col_select')) ?></th><?php endif; ?>
             <?php foreach ($cfg['columns'] as $col => $label): ?>
                 <th>
                 <?php if (isset($sortMap[$col])):
@@ -699,10 +686,10 @@ include __DIR__ . '/includes/header.php';
                     $sortHref = 'list.php?type=' . urlencode($type) . '&sort=' . urlencode($col) . '&dir=' . $nextDir
                               . ($q !== '' ? '&q=' . urlencode($q) : '') . $tabsFlag;
                 ?>
-                    <a href="<?= e($sortHref) ?>" title="<?= e(L('list.sort')) ?>"
-                       style="color:inherit;text-decoration:none;white-space:nowrap">
+                    <a class="u-color-inherit u-text-decoration-none u-white-space-nowrap" href="<?= e($sortHref) ?>" title="<?= e(L('list.sort')) ?>"
+                      >
                         <?= e($label) ?>
-                        <span style="font-size:10px;opacity:<?= $isActive ? '1' : '0.4' ?>">
+                        <span class="sort-arrow<?= $isActive ? ' is-active' : '' ?>">
                             <?= $isActive ? ($dir === 'asc' ? '&#9650;' : '&#9660;') : '&#8597;' ?>
                         </span>
                     </a>
@@ -716,7 +703,7 @@ include __DIR__ . '/includes/header.php';
     </thead>
     <tbody>
         <?php if (!$rows): ?>
-            <tr><td colspan="<?= count($cfg['columns']) + ($showActions ? 1 : 0) + ($showBulk ? 1 : 0) ?>" style="color:var(--text-dim)">
+            <tr><td class="u-color-text-dim" colspan="<?= count($cfg['columns']) + ($showActions ? 1 : 0) + ($showBulk ? 1 : 0) ?>">
                 <?= e(L('list.empty')) ?>
             </td></tr>
         <?php endif; ?>
@@ -731,11 +718,11 @@ include __DIR__ . '/includes/header.php';
                     <td><?= $cells[$col] ?? '' ?></td>
                 <?php endforeach; ?>
                 <?php if ($showActions): ?>
-                    <td style="white-space:nowrap">
+                    <td class="u-white-space-nowrap">
                         <a class="btn btn-sm" href="<?= e($crudPage) ?>?id=<?= (int)$r['id'] ?>&edit=1"
                            title="<?= e(L('common.edit')) ?>">&#9998;</a>
-                        <form method="post" action="delete.php" style="display:inline"
-                              onsubmit="return confirm('<?= e(L('list.confirm_delete', L($singleTypeKey), (string)($r['gramps_id'] ?? ''))) ?>');">
+                        <form class="u-display-inline" method="post" action="delete.php"
+                              data-confirm="<?= e(L('list.confirm_delete', L($singleTypeKey), (string)($r['gramps_id'] ?? ''))) ?>">
                             <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                             <input type="hidden" name="type" value="<?= e($type) ?>">
                             <input type="hidden" name="id" value="<?= (int)$r['id'] ?>">

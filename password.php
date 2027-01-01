@@ -67,17 +67,17 @@ include __DIR__ . '/includes/header.php';
     <h3><?= e(L('pw.change_heading')) ?></h3>
 
     <?php if ($mustChange && $error === '' && $flash === ''): ?>
-        <div class="error-box" style="margin-bottom:14px"><?= e(L('pw.must_change')) ?></div>
+        <div class="error-box u-margin-bottom-14px"><?= e(L('pw.must_change')) ?></div>
     <?php endif; ?>
     <?php if ($flash !== ''): ?>
-        <div class="success-box" style="margin-bottom:14px"><?= e($flash) ?></div>
+        <div class="success-box u-margin-bottom-14px"><?= e($flash) ?></div>
     <?php endif; ?>
     <?php if ($error !== ''): ?>
-        <div class="error-box" style="margin-bottom:14px"><?= e($error) ?></div>
+        <div class="error-box u-margin-bottom-14px"><?= e($error) ?></div>
     <?php endif; ?>
 
     <?php if ($flash !== '' && !$mustChange): ?>
-        <p style="margin:0 0 16px">
+        <p class="u-margin-0-0-16px">
             <a class="btn" href="index.php"><?= e(L('users.back_home')) ?></a>
         </p>
     <?php endif; ?>

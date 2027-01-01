@@ -38,8 +38,8 @@ include __DIR__ . '/includes/header.php';
 </div>
 
 <?php if (!empty($_GET['deleted'])): ?>
-    <div class="card" style="border-left:4px solid var(--primary);margin-bottom:16px">
-        <p style="margin:0;font-size:14px"><?= e(L('blog.deleted')) ?></p>
+    <div class="card u-border-left-4px-solid-primary u-margin-bottom-16px">
+        <p class="u-margin-0 u-font-size-14px"><?= e(L('blog.deleted')) ?></p>
     </div>
 <?php endif; ?>
 
@@ -47,7 +47,7 @@ include __DIR__ . '/includes/header.php';
     <?php if ($posts): ?>
         <?php foreach ($posts as $p): ?>
             <div class="blog-teaser">
-                <p style="margin:0;font-size:17px;font-weight:500">
+                <p class="u-margin-0 u-font-size-17px u-font-weight-500">
                     <a href="blog_post.php?id=<?= (int)$p['id'] ?>"><?= e($p['title']) ?></a>
                 </p>
                 <p class="item-meta">
@@ -57,7 +57,7 @@ include __DIR__ . '/includes/header.php';
             </div>
         <?php endforeach; ?>
     <?php else: ?>
-        <p style="color:var(--text-dim);margin:0"><?= e(L('blog.empty')) ?></p>
+        <p class="u-color-text-dim u-margin-0"><?= e(L('blog.empty')) ?></p>
     <?php endif; ?>
 </div>
 

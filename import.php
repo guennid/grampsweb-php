@@ -104,13 +104,13 @@ include __DIR__ . '/includes/header.php';
 
 <div class="card">
     <h3><?= e(L('import.heading')) ?></h3>
-    <p style="margin:0;color:var(--text-dim)">
+    <p class="u-margin-0 u-color-text-dim">
         <?= L('import.help') ?>
     </p>
 </div>
 
 <?php if ($error !== null): ?>
-    <div class="card" style="border-left:4px solid #d33">
+    <div class="card u-border-left-4px-solid-d33">
         <strong><?= e(L('import.error_label')) ?></strong> <?= e($error) ?>
     </div>
 <?php endif; ?>
@@ -124,7 +124,7 @@ include __DIR__ . '/includes/header.php';
 
 <div class="card">
     <h3><?= e(L('import.hints')) ?></h3>
-    <ul style="margin:0;padding-left:18px;color:var(--text-dim);font-size:13px">
+    <ul class="u-margin-0 u-padding-left-18px u-color-text-dim u-font-size-13px">
         <li><?= e(L('import.hint1')) ?></li>
         <li><?= e(L('import.hint2')) ?></li>
         <li><?= L('import.hint3') ?></li>

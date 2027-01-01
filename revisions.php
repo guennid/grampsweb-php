@@ -72,13 +72,13 @@ include __DIR__ . '/includes/header.php';
 ?>
 
 <div class="card">
-    <h2 style="margin:0 0 4px;font-size:18px">&#128260; <?= e(L('revisions.title')) ?></h2>
-    <p style="margin:0 0 12px;font-size:13px;color:var(--text-dim)">
+    <h2 class="u-margin-0-0-4px u-font-size-18px">&#128260; <?= e(L('revisions.title')) ?></h2>
+    <p class="u-margin-0-0-12px u-font-size-13px u-color-text-dim">
         <?= e(L('revisions.intro', number_format($total, 0, ',', '.'))) ?>
     </p>
 
     <!-- Filter nach Objekttyp -->
-    <div class="gw-tabs" style="margin-bottom:14px">
+    <div class="gw-tabs u-margin-bottom-14px">
         <a class="gw-tab<?= $typFilter === '' ? ' active' : '' ?>" href="revisions.php"><?= e(L('common.all')) ?></a>
         <?php foreach ($detailMap as $t => $href): ?>
             <a class="gw-tab<?= $typFilter === $t ? ' active' : '' ?>"
@@ -87,7 +87,7 @@ include __DIR__ . '/includes/header.php';
     </div>
 
     <?php if (!$rows): ?>
-        <p style="color:var(--text-dim);margin:0">
+        <p class="u-color-text-dim u-margin-0">
             <?php if ($typFilter !== ''): ?>
                 <?= e(L('revisions.no_results_type', $typeLabels[$typFilter] ?? $typFilter)) ?>
             <?php else: ?>
@@ -124,7 +124,7 @@ include __DIR__ . '/includes/header.php';
                 ?>
                 <li class="chg-item">
                     <span class="chg-zeit"><?= e(date('H:i', strtotime($r['changed_at']))) ?></span>
-                    <span class="chg-badge" style="background:<?= e($color) ?>"><?= e($action) ?></span>
+                    <span class="chg-badge" data-css="<?= e(json_encode(['background' => $color])) ?>"><?= e($action) ?></span>
                     <span class="chg-main">
                         <?php if (isset($detailMap[$objTyp])): ?>
                             <a class="chg-label" href="<?= e($detailMap[$objTyp]) ?>?id=<?= (int)$r['object_id'] ?>">
@@ -141,12 +141,12 @@ include __DIR__ . '/includes/header.php';
         </ul>
 
         <?php if ($lastPage > 1): ?>
-            <p style="margin:14px 0 0;text-align:center">
+            <p class="u-margin-14px-0-0 u-text-align-center">
                 <?php if ($page > 1): ?>
                     <a class="btn btn-sm btn-outline"
                        href="revisions.php?<?= e(http_build_query(['typ' => $typFilter, 'page' => $page - 1])) ?>">&laquo; <?= e(L('common.back')) ?></a>
                 <?php endif; ?>
-                <span style="margin:0 10px;color:var(--text-dim);font-size:13px">
+                <span class="u-margin-0-10px u-color-text-dim u-font-size-13px">
                     <?= e(L('revisions.page', (string)$page, (string)$lastPage)) ?>
                 </span>
                 <?php if ($page < $lastPage): ?>

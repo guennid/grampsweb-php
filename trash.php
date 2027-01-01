@@ -132,8 +132,8 @@ include __DIR__ . '/includes/header.php';
 ?>
 
 <div class="card">
-    <h2 style="margin:0 0 4px;font-size:18px">&#128465; <?= e(L('nav.trash')) ?></h2>
-    <p style="margin:0 0 14px;font-size:13px;color:var(--text-dim)">
+    <h2 class="u-margin-0-0-4px u-font-size-18px">&#128465; <?= e(L('nav.trash')) ?></h2>
+    <p class="u-margin-0-0-14px u-font-size-13px u-color-text-dim">
         <?= e(L('trash.intro')) ?>
         <?php if ($isAdmin): ?>
             <br><?= e(L('trash.intro_admin')) ?>
@@ -141,18 +141,18 @@ include __DIR__ . '/includes/header.php';
     </p>
 
     <?php if ($flash): ?>
-        <div class="<?= $flash['type'] === 'ok' ? 'success-box' : 'error-box' ?>" style="margin-bottom:12px">
+        <div class="<?= $flash['type'] === 'ok' ? 'success-box' : 'error-box' ?> u-margin-bottom-12px">
             <?= e((string)$flash['text']) ?>
         </div>
     <?php endif; ?>
 
-    <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px">
-        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+    <div class="u-display-flex u-flex-wrap-wrap u-gap-10px u-align-items-center u-justify-content-space-between u-margin-bottom-14px">
+        <div class="u-display-flex u-flex-wrap-wrap u-gap-10px u-align-items-center">
             <?php if ($isAdmin): ?>
-                <form method="get" action="trash.php" style="display:flex;gap:8px;align-items:center;margin:0">
-                    <label for="trash-user" style="font-size:13px;color:var(--text-dim)"><?= e(L('trash.filter_user')) ?></label>
-                    <select id="trash-user" name="user" onchange="this.form.submit()"
-                            style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:#fff;font:inherit;font-size:14px">
+                <form class="u-display-flex u-gap-8px u-align-items-center u-margin-0" method="get" action="trash.php">
+                    <label class="u-font-size-13px u-color-text-dim" for="trash-user"><?= e(L('trash.filter_user')) ?></label>
+                    <select class="u-padding-8px-10px u-border-1px-solid-border u-border-radius-8px u-background-fff u-font-inherit u-font-size-14px" id="trash-user" name="user" data-auto-submit="1"
+                           >
                         <option value="all"<?= $filterValue === 'all' ? ' selected' : '' ?>><?= e(L('trash.filter_all')) ?></option>
                         <?php foreach ($userOptions as $oid => $oname): ?>
                             <?php $ocnt = $userCounts[$oid] ?? 0; ?>
@@ -164,14 +164,14 @@ include __DIR__ . '/includes/header.php';
                     <noscript><button type="submit" class="btn btn-sm"><?= e(L('common.search')) ?></button></noscript>
                 </form>
             <?php endif; ?>
-            <span style="color:var(--text-dim);font-size:13px">
+            <span class="u-color-text-dim u-font-size-13px">
                 <?= e(L('trash.count', number_format($total, 0, ',', '.'))) ?>
             </span>
         </div>
 
         <?php if ($total > 0): ?>
-            <form method="post" action="trash.php" style="margin:0"
-                  onsubmit="return confirm('<?= e(L('trash.empty_confirm')) ?>');">
+            <form class="u-margin-0" method="post" action="trash.php"
+                  data-confirm="<?= e(L('trash.empty_confirm')) ?>">
                 <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                 <input type="hidden" name="action" value="empty">
                 <input type="hidden" name="filter_user" value="<?= e($filterValue) ?>">
@@ -181,7 +181,7 @@ include __DIR__ . '/includes/header.php';
     </div>
 
     <?php if (!$entries): ?>
-        <p style="color:var(--text-dim);margin:0"><?= e(L('trash.empty')) ?></p>
+        <p class="u-color-text-dim u-margin-0"><?= e(L('trash.empty')) ?></p>
     <?php else: ?>
         <div class="table-wrap">
             <table class="data">
@@ -210,21 +210,21 @@ include __DIR__ . '/includes/header.php';
                             <td>
                                 <?= e($elabel) ?>
                                 <?php if ((string)$en['gramps_id'] !== ''): ?>
-                                    <br><small style="color:var(--text-dim)"><?= e((string)$en['gramps_id']) ?></small>
+                                    <br><small class="u-color-text-dim"><?= e((string)$en['gramps_id']) ?></small>
                                 <?php endif; ?>
                             </td>
                             <td><?= e((string)$en['user_name']) ?></td>
                             <td title="<?= e($exact) ?>"><?= e(fmt_ago((string)$en['deleted_at'])) ?></td>
-                            <td style="white-space:nowrap">
-                                <form method="post" action="trash.php" style="display:inline">
+                            <td class="u-white-space-nowrap">
+                                <form class="u-display-inline" method="post" action="trash.php">
                                     <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                                     <input type="hidden" name="action" value="restore">
                                     <input type="hidden" name="id" value="<?= (int)$en['id'] ?>">
                                     <input type="hidden" name="filter_user" value="<?= e($filterValue) ?>">
                                     <button type="submit" class="btn btn-sm"><?= e(L('trash.restore')) ?></button>
                                 </form>
-                                <form method="post" action="trash.php" style="display:inline"
-                                      onsubmit="return confirm('<?= e(L('trash.delete_confirm')) ?>');">
+                                <form class="u-display-inline" method="post" action="trash.php"
+                                      data-confirm="<?= e(L('trash.delete_confirm')) ?>">
                                     <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                                     <input type="hidden" name="action" value="delete">
                                     <input type="hidden" name="id" value="<?= (int)$en['id'] ?>">

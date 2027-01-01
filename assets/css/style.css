@@ -1823,6 +1823,17 @@ dialog.crud-dialog::backdrop {
     .report-page .report-actions .btn-ghost { margin-right: 0; width: 100%; }
 }
 
+/* Berichte/Status: semantische Klassen statt Inline-Styles */
+@keyframes imp-slide { from { margin-left: 0; } to { margin-left: 70%; } }
+.sev-badge { display: inline-block; padding: 2px 9px; border-radius: 10px; font-size: 11px; font-weight: 600; color: #fff; }
+.sev-identical { background: #1a7f37; }
+.sev-likely { background: #b26a00; }
+.sev-possible { background: #607d8b; }
+.sort-arrow { font-size: 10px; opacity: .4; }
+.sort-arrow.is-active { opacity: 1; }
+.task-overdue { color: #c62828 !important; font-weight: bold !important; }
+.imp-stuck { margin: 12px 0 0; border-left: 4px solid #b60; padding: 8px 12px; font-size: 13px; }
+
 /* Reduzierte Bewegung respektieren */
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {

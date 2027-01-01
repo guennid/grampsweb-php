@@ -87,13 +87,13 @@ include __DIR__ . '/includes/header.php';
 <div class="card profile-head">
     <div class="profile-info">
         <?= crud_edit_button('event.php', (int)$event['id']) ?>
-        <h2 style="margin:0 0 4px"><?= e($event['event_type']) ?> <?= dt_priv_badge($event['priv'] ?? 0) ?></h2>
-        <p style="margin:0 0 10px;color:var(--text-dim);font-size:13px"><?= e($event['gramps_id']) ?></p>
+        <h2 class="u-margin-0-0-4px"><?= e($event['event_type']) ?> <?= dt_priv_badge($event['priv'] ?? 0) ?></h2>
+        <p class="u-margin-0-0-10px u-color-text-dim u-font-size-13px"><?= e($event['gramps_id']) ?></p>
 
         <?php if ($tags): ?>
-            <p style="margin:0 0 10px">
+            <p class="u-margin-0-0-10px">
                 <?php foreach ($tags as $t): ?>
-                    <span class="tag-chip" <?= $t['color'] ? 'style="background:' . e($t['color']) . '"' : '' ?>><?= e($t['name']) ?></span>
+                    <span class="tag-chip" <?= $t['color'] ? 'data-css="' . e(json_encode(['background' => $t['color']])) . '"' : '' ?>><?= e($t['name']) ?></span>
                 <?php endforeach; ?>
             </p>
         <?php endif; ?>
@@ -125,7 +125,7 @@ include __DIR__ . '/includes/header.php';
                     </tbody>
                 </table>
             <?php else: ?>
-                <p style="color:var(--text-dim);margin:0"><?= e(L('event.no_participants')) ?></p>
+                <p class="u-color-text-dim u-margin-0"><?= e(L('event.no_participants')) ?></p>
             <?php endif; ?>
         </div>
 
@@ -143,14 +143,14 @@ include __DIR__ . '/includes/header.php';
                                 <?= $c['date_raw'] ? ' · ' . e($c['date_raw']) : '' ?>
                             </span>
                             <?php if ($c['text']): ?>
-                                <span class="item-sub" style="display:block;margin-top:2px"><?= e(mb_strimwidth($c['text'], 0, 140, '…')) ?></span>
+                                <span class="item-sub u-display-block u-margin-top-2px"><?= e(mb_strimwidth($c['text'], 0, 140, '…')) ?></span>
                             <?php endif; ?>
                         </span>
                     </li>
                 <?php endforeach; ?>
                 </ul>
             <?php else: ?>
-                <p style="color:var(--text-dim);margin:0"><?= e(L('common.no_citations')) ?></p>
+                <p class="u-color-text-dim u-margin-0"><?= e(L('common.no_citations')) ?></p>
             <?php endif; ?>
         </div>
 
@@ -170,7 +170,7 @@ include __DIR__ . '/includes/header.php';
         <?php if ($urls): ?>
             <div class="card">
                 <h3><?= e(L('common.weblinks')) ?></h3>
-                <ul style="margin:0;padding-left:18px;font-size:13px">
+                <ul class="u-margin-0 u-padding-left-18px u-font-size-13px">
                 <?php foreach ($urls as $u): ?>
                     <li><a href="<?= e($u['href']) ?>" target="_blank" rel="noopener"><?= e($u['description'] ?: $u['href']) ?></a>
                         <?php if ($u['link_type']): ?> <small>(<?= e($u['link_type']) ?>)</small><?php endif; ?></li>
@@ -184,14 +184,14 @@ include __DIR__ . '/includes/header.php';
             <?php if ($notes): ?>
                 <?php foreach ($notes as $n): ?>
                     <div class="note-block">
-                        <p style="margin:0;white-space:pre-line"><?= e($n['text']) ?></p>
+                        <p class="u-margin-0 u-white-space-pre-line"><?= e($n['text']) ?></p>
                         <?php if ($n['note_type'] && $n['note_type'] !== 'Regular'): ?>
-                            <p style="margin:6px 0 0;font-size:12px;color:var(--text-dim)"><?= e(L('col.type')) ?>: <?= e($n['note_type']) ?></p>
+                            <p class="u-margin-6px-0-0 u-font-size-12px u-color-text-dim"><?= e(L('col.type')) ?>: <?= e($n['note_type']) ?></p>
                         <?php endif; ?>
                     </div>
                 <?php endforeach; ?>
             <?php else: ?>
-                <p style="color:var(--text-dim);margin:0"><?= e(L('common.no_notes')) ?></p>
+                <p class="u-color-text-dim u-margin-0"><?= e(L('common.no_notes')) ?></p>
             <?php endif; ?>
         </div>
     </div>

@@ -14,7 +14,7 @@ if ((current_user()['role'] ?? '') !== 'admin') {
     $active     = '';
     include __DIR__ . '/includes/header.php';
     echo '<div class="card"><h3>' . e(L('users.no_access')) . '</h3>'
-       . '<p style="margin:0;color:var(--text-dim)">' . e(L('users.no_access_hint'))
+       . '<p class="u-margin-0 u-color-text-dim">' . e(L('users.no_access_hint'))
        . ' <a href="index.php">' . e(L('users.back_home')) . '</a></p></div>';
     include __DIR__ . '/includes/footer.php';
     exit;
@@ -210,7 +210,7 @@ include __DIR__ . '/includes/header.php';
 ?>
 
 <!-- ---------- Reiter ---------- -->
-<div style="display:flex;gap:8px;margin:0 0 16px">
+<div class="u-display-flex u-gap-8px u-margin-0-0-16px">
     <a class="btn <?= $section === 'einstellungen' ? '' : 'btn-outline' ?>"
        href="admin.php?section=einstellungen"><?= e(L('admin.tab_settings')) ?></a>
     <a class="btn <?= $section === 'benutzer' ? '' : 'btn-outline' ?>"
@@ -220,31 +220,31 @@ include __DIR__ . '/includes/header.php';
 </div>
 
 <?php if ($flash !== ''): ?>
-    <div class="success-box" style="margin-bottom:12px"><?= e($flash) ?></div>
+    <div class="success-box u-margin-bottom-12px"><?= e($flash) ?></div>
 <?php endif; ?>
 <?php if ($flashError !== ''): ?>
-    <div class="error-box" style="margin-bottom:12px"><?= e($flashError) ?></div>
+    <div class="error-box u-margin-bottom-12px"><?= e($flashError) ?></div>
 <?php endif; ?>
 
 <?php if ($section === 'einstellungen'): ?>
     <!-- ---------- Website-Einstellungen ---------- -->
     <div class="card">
-        <h3 style="margin-top:0"><?= e(L('admin.settings_heading')) ?></h3>
+        <h3 class="u-margin-top-0"><?= e(L('admin.settings_heading')) ?></h3>
         <form method="post" action="admin.php?section=einstellungen">
             <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
             <input type="hidden" name="action" value="settings">
 
             <!-- Option 1: Standardsprache -->
-            <div style="margin-bottom:18px">
+            <div class="u-margin-bottom-18px">
                 <strong><?= e(L('admin.default_lang_heading')) ?></strong>
-                <p style="margin:4px 0 8px;font-size:13px;color:var(--text-dim)"><?= e(L('admin.default_lang_hint')) ?></p>
-                <div style="display:flex;align-items:center;gap:8px">
-                    <img id="admin-flag" src="<?= $curDefaultFlag !== '' ? 'assets/img/flags/' . e($curDefaultFlag) : '' ?>"
+                <p class="u-margin-4px-0-8px u-font-size-13px u-color-text-dim"><?= e(L('admin.default_lang_hint')) ?></p>
+                <div class="u-display-flex u-align-items-center u-gap-8px">
+                    <img class="u-border-1px-solid-rgba-0-0-0-25 u-border-radius-2px" id="admin-flag" src="<?= $curDefaultFlag !== '' ? 'assets/img/flags/' . e($curDefaultFlag) : '' ?>"
                          width="32" height="21" alt=""
-                         onerror="this.style.display='none'"
-                         style="border:1px solid rgba(0,0,0,.25);border-radius:2px">
-                    <select name="default_lang" style="padding:8px"
-                            onchange="var i=document.getElementById('admin-flag'),f={'de':'de','en':'gb'};i.src='assets/img/flags/'+(f[this.value]||this.value)+'.svg';i.style.display='';">
+                         data-hide-on-error="1"
+                        >
+                    <select class="u-padding-8px" name="default_lang"
+                            data-lang-preview="1" data-flag="admin-flag">
                         <?php foreach (lang_available() as $code => $name): ?>
                             <option value="<?= e($code) ?>"<?= $code === $curDefault ? ' selected' : '' ?>><?= e($name) ?></option>
                         <?php endforeach; ?>
@@ -253,68 +253,68 @@ include __DIR__ . '/includes/header.php';
             </div>
 
             <!-- Option 2: max. Dateigroesse fuer Bild-Upload -->
-            <div style="margin-bottom:18px">
+            <div class="u-margin-bottom-18px">
                 <strong><?= e(L('admin.max_image_heading')) ?></strong>
-                <p style="margin:4px 0 8px;font-size:13px;color:var(--text-dim)"><?= e(L('admin.max_image_hint')) ?></p>
-                <div style="display:flex;align-items:center;gap:8px">
-                    <input type="number" name="max_image_mb" value="<?= (int)$curImgMb ?>"
+                <p class="u-margin-4px-0-8px u-font-size-13px u-color-text-dim"><?= e(L('admin.max_image_hint')) ?></p>
+                <div class="u-display-flex u-align-items-center u-gap-8px">
+                    <input class="u-padding-8px u-width-110px" type="number" name="max_image_mb" value="<?= (int)$curImgMb ?>"
                            min="1" max="500" step="1" required
-                           style="padding:8px;width:110px">
+                          >
                     <span>MB</span>
                 </div>
             </div>
 
             <!-- Option 3: max. Dateigroesse fuer Import -->
-            <div style="margin-bottom:18px">
+            <div class="u-margin-bottom-18px">
                 <strong><?= e(L('admin.max_import_heading')) ?></strong>
-                <p style="margin:4px 0 8px;font-size:13px;color:var(--text-dim)"><?= e(L('admin.max_import_hint')) ?></p>
-                <div style="display:flex;align-items:center;gap:8px">
-                    <input type="number" name="max_import_mb" value="<?= (int)$curImpMb ?>"
+                <p class="u-margin-4px-0-8px u-font-size-13px u-color-text-dim"><?= e(L('admin.max_import_hint')) ?></p>
+                <div class="u-display-flex u-align-items-center u-gap-8px">
+                    <input class="u-padding-8px u-width-110px" type="number" name="max_import_mb" value="<?= (int)$curImpMb ?>"
                            min="1" max="500" step="1" required
-                           style="padding:8px;width:110px">
+                          >
                     <span>MB</span>
                 </div>
             </div>
 
             <!-- Option 4: Neue Registrierungen erlauben -->
-            <div style="margin-bottom:18px">
-                <label style="display:flex;align-items:center;gap:8px;font-weight:600">
+            <div class="u-margin-bottom-18px">
+                <label class="u-display-flex u-align-items-center u-gap-8px u-font-weight-600">
                     <input type="checkbox" name="allow_registration" value="1" <?= $curRegAllowed ? 'checked' : '' ?>>
                     <?= e(L('admin.allow_registration_heading')) ?>
                 </label>
-                <p style="margin:4px 0 0;font-size:13px;color:var(--text-dim)"><?= e(L('admin.allow_registration_hint')) ?></p>
+                <p class="u-margin-4px-0-0 u-font-size-13px u-color-text-dim"><?= e(L('admin.allow_registration_hint')) ?></p>
             </div>
 
             <!-- Option 5: Passwortvorgaben -->
-            <div style="margin-bottom:18px;padding-top:16px;border-top:1px solid var(--border)">
+            <div class="u-margin-bottom-18px u-padding-top-16px u-border-top-1px-solid-border">
                 <strong><?= e(L('admin.pw_heading')) ?></strong>
-                <p style="margin:4px 0 10px;font-size:13px;color:var(--text-dim)"><?= e(L('admin.pw_hint')) ?></p>
+                <p class="u-margin-4px-0-10px u-font-size-13px u-color-text-dim"><?= e(L('admin.pw_hint')) ?></p>
 
-                <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+                <div class="u-display-flex u-align-items-center u-gap-8px u-margin-bottom-10px">
                     <label for="pw_min_length"><?= e(L('admin.pw_min_length')) ?></label>
-                    <input type="number" id="pw_min_length" name="pw_min_length" value="<?= (int)$pwPolicy['min_length'] ?>"
+                    <input class="u-padding-8px u-width-110px" type="number" id="pw_min_length" name="pw_min_length" value="<?= (int)$pwPolicy['min_length'] ?>"
                            min="8" max="128" step="1" required
-                           style="padding:8px;width:110px">
+                          >
                 </div>
 
-                <div style="display:flex;flex-direction:column;gap:8px">
-                    <label style="display:flex;align-items:center;gap:8px">
+                <div class="u-display-flex u-flex-direction-column u-gap-8px">
+                    <label class="u-display-flex u-align-items-center u-gap-8px">
                         <input type="checkbox" name="pw_require_upper" value="1" <?= $pwPolicy['require_upper'] ? 'checked' : '' ?>>
                         <?= e(L('admin.pw_require_upper')) ?>
                     </label>
-                    <label style="display:flex;align-items:center;gap:8px">
+                    <label class="u-display-flex u-align-items-center u-gap-8px">
                         <input type="checkbox" name="pw_require_lower" value="1" <?= $pwPolicy['require_lower'] ? 'checked' : '' ?>>
                         <?= e(L('admin.pw_require_lower')) ?>
                     </label>
-                    <label style="display:flex;align-items:center;gap:8px">
+                    <label class="u-display-flex u-align-items-center u-gap-8px">
                         <input type="checkbox" name="pw_require_digit" value="1" <?= $pwPolicy['require_digit'] ? 'checked' : '' ?>>
                         <?= e(L('admin.pw_require_digit')) ?>
                     </label>
-                    <label style="display:flex;align-items:center;gap:8px">
+                    <label class="u-display-flex u-align-items-center u-gap-8px">
                         <input type="checkbox" name="pw_require_special" value="1" <?= $pwPolicy['require_special'] ? 'checked' : '' ?>>
                         <?= e(L('admin.pw_require_special')) ?>
                     </label>
-                    <label style="display:flex;align-items:center;gap:8px">
+                    <label class="u-display-flex u-align-items-center u-gap-8px">
                         <input type="checkbox" name="pw_forbid_username" value="1" <?= $pwPolicy['forbid_username'] ? 'checked' : '' ?>>
                         <?= e(L('admin.pw_forbid_username')) ?>
                     </label>

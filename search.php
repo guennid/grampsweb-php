@@ -114,11 +114,11 @@ include __DIR__ . '/includes/header.php';
 ?>
 
 <div class="card">
-    <h2 style="margin:0 0 4px;font-size:18px">&#128269; <?= e(L('search.title')) ?></h2>
-    <p style="margin:0 0 14px;font-size:13px;color:var(--text-dim)"><?= e(L('search.intro')) ?></p>
+    <h2 class="u-margin-0-0-4px u-font-size-18px">&#128269; <?= e(L('search.title')) ?></h2>
+    <p class="u-margin-0-0-14px u-font-size-13px u-color-text-dim"><?= e(L('search.intro')) ?></p>
 
     <?php if ($flash): ?>
-        <div class="<?= $flash['type'] === 'ok' ? 'success-box' : 'error-box' ?>" style="margin-bottom:12px">
+        <div class="<?= $flash['type'] === 'ok' ? 'success-box' : 'error-box' ?> u-margin-bottom-12px">
             <?= e((string)$flash['text']) ?>
         </div>
     <?php endif; ?>
@@ -167,31 +167,31 @@ include __DIR__ . '/includes/header.php';
             <a class="btn btn-ghost" href="search.php"><?= e(L('search.reset')) ?></a>
         </div>
     </form>
-    <p style="margin:10px 0 0;font-size:12px;color:var(--text-dim)"><?= e(L('search.filter_hint')) ?></p>
+    <p class="u-margin-10px-0-0 u-font-size-12px u-color-text-dim"><?= e(L('search.filter_hint')) ?></p>
 </div>
 
 <?php if ($hasCriteria && $result !== null): ?>
     <div class="card">
-        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:10px">
-            <h3 style="margin:0">
+        <div class="u-display-flex u-flex-wrap-wrap u-gap-8px u-align-items-center u-justify-content-space-between u-margin-bottom-10px">
+            <h3 class="u-margin-0">
                 <?= e(L('search.results_heading')) ?>
-                <span style="font-weight:normal;color:var(--text-dim)">(<?= e(number_format((int)$result['total'], 0, ',', '.')) ?>)</span>
+                <span class="u-font-weight-normal u-color-text-dim">(<?= e(number_format((int)$result['total'], 0, ',', '.')) ?>)</span>
             </h3>
             <?php if ($hasCriteria): ?>
-                <form method="post" action="search.php" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0">
+                <form class="u-display-flex u-flex-wrap-wrap u-gap-6px u-align-items-center u-margin-0" method="post" action="search.php">
                     <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                     <input type="hidden" name="action" value="save">
                     <?= search_hidden_filter_fields($filters) ?>
                     <label for="search-save-name" class="sr-only"><?= e(L('search.save_name_label')) ?></label>
-                    <input type="text" id="search-save-name" name="name" maxlength="100" required
-                           placeholder="<?= e(L('search.save_name_placeholder')) ?>" style="padding:7px 9px;border:1px solid var(--border);border-radius:8px;font:inherit;font-size:13px;width:190px">
+                    <input class="u-padding-7px-9px u-border-1px-solid-border u-border-radius-8px u-font-inherit u-font-size-13px u-width-190px" type="text" id="search-save-name" name="name" maxlength="100" required
+                           placeholder="<?= e(L('search.save_name_placeholder')) ?>">
                     <button type="submit" class="btn btn-sm"><?= e(L('search.save_button')) ?></button>
                 </form>
             <?php endif; ?>
         </div>
 
         <?php if (!$result['groups']): ?>
-            <p style="margin:0;color:var(--text-dim);font-size:13px"><?= e(L('search.no_results')) ?></p>
+            <p class="u-margin-0 u-color-text-dim u-font-size-13px"><?= e(L('search.no_results')) ?></p>
         <?php else: ?>
             <?php foreach ($result['groups'] as $g): ?>
                 <div class="search-group">
@@ -200,7 +200,7 @@ include __DIR__ . '/includes/header.php';
                         <span><?= e(L('search.group_count', number_format((int)$g['count'], 0, ',', '.'))) ?></span>
                     </h4>
                     <?php if (!$g['items']): ?>
-                        <p style="margin:0 0 8px;color:var(--text-dim);font-size:13px">
+                        <p class="u-margin-0-0-8px u-color-text-dim u-font-size-13px">
                             <?= e($g['supported'] ? L('search.no_results') : L('search.unsupported_filter')) ?>
                         </p>
                     <?php else: ?>
@@ -219,7 +219,7 @@ include __DIR__ . '/includes/header.php';
                 </div>
             <?php endforeach; ?>
             <?php if ($filters['type'] === 'all'): ?>
-                <p style="margin:8px 0 0;font-size:12px;color:var(--text-dim)"><?= e(L('search.all_types_hint')) ?></p>
+                <p class="u-margin-8px-0-0 u-font-size-12px u-color-text-dim"><?= e(L('search.all_types_hint')) ?></p>
             <?php else: ?>
                 <?= pager_nav($page, (int)$result['pageCount'], static function (int $p) use ($filters): string {
                     $q = search_filters_to_query($filters);
@@ -230,22 +230,22 @@ include __DIR__ . '/includes/header.php';
     </div>
 <?php elseif (!$hasCriteria): ?>
     <div class="card">
-        <p style="margin:0;color:var(--text-dim);font-size:13px"><?= e(L('search.empty_hint')) ?></p>
+        <p class="u-margin-0 u-color-text-dim u-font-size-13px"><?= e(L('search.empty_hint')) ?></p>
     </div>
 <?php endif; ?>
 
 <div class="card">
-    <h3 style="margin:0 0 10px"><?= e(L('search.saved_heading')) ?></h3>
+    <h3 class="u-margin-0-0-10px"><?= e(L('search.saved_heading')) ?></h3>
     <?php if (!$savedSearches): ?>
-        <p style="margin:0;color:var(--text-dim);font-size:13px"><?= e(L('search.saved_empty')) ?></p>
+        <p class="u-margin-0 u-color-text-dim u-font-size-13px"><?= e(L('search.saved_empty')) ?></p>
     <?php else: ?>
         <ul class="search-saved-list">
             <?php foreach ($savedSearches as $s): ?>
                 <li>
                     <a href="search.php?<?= e((string)$s['params']) ?>"><?= e((string)$s['name']) ?></a>
                     <span class="search-result-meta">· <?= e(date('d.m.Y H:i', strtotime((string)$s['created_at']))) ?></span>
-                    <form method="post" action="search.php" style="display:inline"
-                          onsubmit="return confirm('<?= e(L('search.delete_confirm')) ?>');">
+                    <form class="u-display-inline" method="post" action="search.php"
+                          data-confirm="<?= e(L('search.delete_confirm')) ?>">
                         <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                         <input type="hidden" name="action" value="delete">
                         <input type="hidden" name="id" value="<?= (int)$s['id'] ?>">
@@ -257,7 +257,7 @@ include __DIR__ . '/includes/header.php';
         </ul>
     <?php endif; ?>
     <?php if ($hasCriteria): ?>
-        <p style="margin:10px 0 0;font-size:12px;color:var(--text-dim)"><?= e(L('search.save_hint')) ?></p>
+        <p class="u-margin-10px-0-0 u-font-size-12px u-color-text-dim"><?= e(L('search.save_hint')) ?></p>
     <?php endif; ?>
 </div>
 

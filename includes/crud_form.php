@@ -260,16 +260,16 @@ function crud_form_html(string $type, ?array $row, array $values, array $errors,
 
     $html  = '<div class="card profile-head">';
     $html .= '    <div class="profile-info">';
-    $html .= '        <h2 style="margin:0 0 4px">' . e($title) . '</h2>';
+    $html .= '        <h2 class="u-margin-0-0-4px">' . e($title) . '</h2>';
     if (!$isNew) {
-        $html .= '        <p style="margin:0 0 6px;color:var(--text-dim);font-size:13px">'
+        $html .= '        <p class="u-margin-0-0-6px u-color-text-dim u-font-size-13px">'
               .  e(L('crud.gramps_id')) . ': ' . e($row['gramps_id'] ?? '') . '</p>';
     }
 
     if ($errors) {
-        $html .= '        <div style="border-left:4px solid #c62828;padding:6px 12px;margin:10px 0;background:#fff5f5">';
+        $html .= '        <div class="u-border-left-4px-solid-c62828 u-padding-6px-12px u-margin-10px-0 u-background-fff5f5">';
         foreach ($errors as $err) {
-            $html .= '<p style="margin:0 0 4px;color:#c62828;font-size:13px">' . e($err) . '</p>';
+            $html .= '<p class="u-margin-0-0-4px u-color-c62828 u-font-size-13px">' . e($err) . '</p>';
         }
         $html .= '        </div>';
     }
@@ -288,15 +288,15 @@ function crud_form_html(string $type, ?array $row, array $values, array $errors,
             $checked = array_key_exists($col, $values)
                 ? (bool)$values[$col]
                 : (bool)($row[$col] ?? false);
-            $input = '<label style="display:flex;align-items:center;gap:8px;font-size:14px">'
+            $input = '<label class="u-display-flex u-align-items-center u-gap-8px u-font-size-14px">'
                    . '<input type="checkbox" name="' . e($col) . '" value="1"' . ($checked ? ' checked' : '') . '>'
                    . e($def['label']) . '</label>';
         } elseif ($t === 'ref') {
             $raw   = $values[$col] ?? ($row[$col] ?? null);
             $listId = 'refdl-' . e($col);
-            $input = '<input type="text" name="' . e($col) . '" value="' . e(crud_ref_display($def['ref'], $raw)) . '"'
+            $input = '<input class="u-max-width-280px" type="text" name="' . e($col) . '" value="' . e(crud_ref_display($def['ref'], $raw)) . '"'
                    . ' list="' . $listId . '"'
-                   . ' placeholder="' . e(L('crud.ref_placeholder', crud_types()[$def['ref']]['prefix'] ?? '')) . '" style="max-width:280px">'
+                   . ' placeholder="' . e(L('crud.ref_placeholder', crud_types()[$def['ref']]['prefix'] ?? '')) . '">'
                    . crud_ref_datalist($def['ref'], 'refdl-' . $col);
             if (!empty($def['hint'])) {
                 $input .= '<span class="hint">' . e($def['hint']) . '</span>';
@@ -305,11 +305,11 @@ function crud_form_html(string $type, ?array $row, array $values, array $errors,
             $val = (string)($values[$col] ?? ($row[$col] ?? ''));
             if ($t === 'date') {
                 $val   = preg_match('/^\d{4}-\d{2}-\d{2}$/', $val) ? $val : '';
-                $input = '<input type="date" name="' . e($col) . '" value="' . e($val) . '" style="max-width:200px">';
+                $input = '<input class="u-max-width-200px" type="date" name="' . e($col) . '" value="' . e($val) . '">';
             } elseif ($t === 'textarea') {
                 $input = '<textarea name="' . e($col) . '" rows="6">' . e($val) . '</textarea>';
             } elseif ($t === 'select') {
-                $input = '<select name="' . e($col) . '" style="max-width:280px">';
+                $input = '<select class="u-max-width-280px" name="' . e($col) . '">';
                 foreach ($def['options'] as $ov => $ol) {
                     $sel = ((string)($values[$col] ?? ($row[$col] ?? '')) === (string)$ov) ? ' selected' : '';
                     $input .= '<option value="' . e($ov) . '"' . $sel . '>' . e($ol) . '</option>';
@@ -329,7 +329,7 @@ function crud_form_html(string $type, ?array $row, array $values, array $errors,
     }
     $html .= '        </table>';
 
-    $html .= '            <p style="margin:16px 0 0;display:flex;gap:8px">'
+    $html .= '            <p class="u-margin-16px-0-0 u-display-flex u-gap-8px">'
           .      '<button type="submit" class="btn">' . e($submitLabel) . '</button>'
           .      '<a class="btn btn-outline" href="' . e($cancelHref) . '">' . e(L('common.cancel')) . '</a>'
           .      '</p>';
@@ -415,7 +415,7 @@ function crud_edit_mode(string $type, $idOrGid, string $script): void
         $detailHref
     );
     if (!empty($_GET['saved'])) {
-        echo '<p style="color:var(--primary);font-size:14px">&#10003; ' . e(L('crud.saved')) . '</p>';
+        echo '<p class="u-color-primary u-font-size-14px">&#10003; ' . e(L('crud.saved')) . '</p>';
     }
 
     include __DIR__ . '/footer.php';
@@ -436,6 +436,6 @@ function crud_edit_button(string $script, int $id): string
 function crud_saved_note(): string
 {
     return isset($_GET['saved'])
-        ? '<p style="margin:0 0 12px;color:var(--primary);font-size:14px">&#10003; ' . e(L('crud.saved_changes')) . '</p>'
+        ? '<p class="u-margin-0-0-12px u-color-primary u-font-size-14px">&#10003; ' . e(L('crud.saved_changes')) . '</p>'
         : '';
 }

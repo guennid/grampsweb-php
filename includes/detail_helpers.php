@@ -33,7 +33,7 @@ function dt_not_found(string $label, string $back_href, string $back_label): voi
     $active     = '';
     include __DIR__ . '/header.php';
     echo '<div class="card"><h3>' . e(L('detail.not_found', $label)) . '</h3>'
-       . '<p style="margin:0;color:var(--text-dim)">' . e(L('person.not_found_hint'))
+       . '<p class="u-margin-0 u-color-text-dim">' . e(L('person.not_found_hint'))
        . ' <a href="' . e($back_href) . '">' . e($back_label) . '</a></p></div>';
     include __DIR__ . '/footer.php';
     exit;
@@ -75,7 +75,7 @@ function dt_meta_table(array $rows): string
  */
 function dt_back_link(string $href, string $label): string
 {
-    return '<p style="margin-top:0"><a href="' . e($href) . '">&larr; ' . e($label) . '</a></p>';
+    return '<p class="u-margin-top-0"><a href="' . e($href) . '">&larr; ' . e($label) . '</a></p>';
 }
 
 /**

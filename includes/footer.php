@@ -21,9 +21,11 @@
     </div>
 </dialog>
 
+<script src="assets/js/site.js?v=<?= @filemtime(__DIR__ . '/../assets/js/site.js') ?>" defer></script>
 <script src="assets/js/people-picker.js?v=<?= @filemtime(__DIR__ . '/../assets/js/people-picker.js') ?>" defer></script>
 <script src="assets/js/ui.js?v=<?= @filemtime(__DIR__ . '/../assets/js/ui.js') ?>" defer></script>
 <script src="assets/js/search.js?v=<?= @filemtime(__DIR__ . '/../assets/js/search.js') ?>" defer></script>
 <script src="assets/js/tree.js?v=<?= @filemtime(__DIR__ . '/../assets/js/tree.js') ?>" defer></script>
+<script src="assets/js/import-job.js?v=<?= @filemtime(__DIR__ . '/../assets/js/import-job.js') ?>" defer></script>
 </body>
 </html>

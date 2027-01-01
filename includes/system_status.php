@@ -24,8 +24,8 @@ $fmtTime = static function (string $dt): string {
 ?>
 
 <div class="card">
-    <h3 style="margin-top:0"><?= e(L('sys.php_heading')) ?></h3>
-    <p style="margin:0 0 12px;color:var(--text-dim);font-size:13px">
+    <h3 class="u-margin-top-0"><?= e(L('sys.php_heading')) ?></h3>
+    <p class="u-margin-0-0-12px u-color-text-dim u-font-size-13px">
         PHP <strong><?= e($phpInfo['version']) ?></strong>
         &middot; SAPI: <?= e($phpInfo['sapi']) ?>
         &middot; memory_limit: <?= e($phpInfo['memory_limit']) ?>
@@ -56,8 +56,8 @@ $fmtTime = static function (string $dt): string {
 </div>
 
 <div class="card">
-    <h3 style="margin-top:0"><?= e(L('sys.db_heading')) ?></h3>
-    <p style="margin:0 0 12px;font-size:13px">
+    <h3 class="u-margin-top-0"><?= e(L('sys.db_heading')) ?></h3>
+    <p class="u-margin-0-0-12px u-font-size-13px">
         <?= e(L('sys.db_name')) ?>: <strong><?= e((string)$dbInfo['name']) ?></strong>
         &middot; <?= e(L('sys.db_total')) ?>: <strong><?= e(monitoring_format_bytes((int)$dbInfo['total'])) ?></strong>
         &middot; <?= e(L('sys.db_data')) ?>: <?= e(monitoring_format_bytes((int)$dbInfo['data'])) ?>
@@ -67,7 +67,7 @@ $fmtTime = static function (string $dt): string {
     <?php if (!empty($dbInfo['error'])): ?>
         <div class="error-box"><?= e((string)$dbInfo['error']) ?></div>
     <?php else: ?>
-        <div class="stat-grid" style="margin-bottom:14px">
+        <div class="stat-grid u-margin-bottom-14px">
             <?php foreach ($dbInfo['counts'] as $t => $c): ?>
                 <div class="stat-tile">
                     <div class="stat-tile-label"><?= e($typeLabels[$t] ?? $t) ?></div>
@@ -75,7 +75,7 @@ $fmtTime = static function (string $dt): string {
                 </div>
             <?php endforeach; ?>
         </div>
-        <h4 style="margin:10px 0 6px;font-size:13px;color:var(--text-dim)"><?= e(L('sys.db_top_tables')) ?></h4>
+        <h4 class="u-margin-10px-0-6px u-font-size-13px u-color-text-dim"><?= e(L('sys.db_top_tables')) ?></h4>
         <div class="table-wrap">
             <table class="data">
                 <thead><tr><th><?= e(L('sys.col_table')) ?></th><th><?= e(L('sys.col_rows')) ?></th><th><?= e(L('sys.col_size')) ?></th></tr></thead>
@@ -94,30 +94,30 @@ $fmtTime = static function (string $dt): string {
 </div>
 
 <div class="card">
-    <h3 style="margin-top:0"><?= e(L('sys.jobs_heading')) ?></h3>
-    <p style="margin:0 0 10px;font-size:13px">
+    <h3 class="u-margin-top-0"><?= e(L('sys.jobs_heading')) ?></h3>
+    <p class="u-margin-0-0-10px u-font-size-13px">
         <?= e(L('sys.jobs_last_run')) ?>:
         <strong><?= $jobsInfo['last_run'] !== '' ? e($fmtTime($jobsInfo['last_run'])) : e(L('sys.jobs_never')) ?></strong>
         <?php if ($jobsInfo['last_run'] !== '' && $jobsInfo['last_mode'] !== ''): ?>
             &middot; <?= e(L('sys.jobs_mode')) ?>: <?= e($jobsInfo['last_mode']) ?>
         <?php endif; ?>
     </p>
-    <p style="margin:0 0 12px;font-size:13px;color:var(--text-dim)">
+    <p class="u-margin-0-0-12px u-font-size-13px u-color-text-dim">
         <?= e(L('sys.jobs_queued')) ?>: <span class="stat-pill <?= $jobsInfo['counts']['queued'] > 0 ? 'stat-warn' : 'stat-ok' ?>"><?= (int)$jobsInfo['counts']['queued'] ?></span>
         <?= e(L('sys.jobs_running')) ?>: <span class="stat-pill <?= $jobsInfo['counts']['running'] > 0 ? 'stat-warn' : 'stat-ok' ?>"><?= (int)$jobsInfo['counts']['running'] ?></span>
         <?= e(L('sys.jobs_done')) ?>: <span class="stat-pill stat-ok"><?= (int)$jobsInfo['counts']['done'] ?></span>
         <?= e(L('sys.jobs_failed')) ?>: <span class="stat-pill <?= $jobsInfo['counts']['failed'] > 0 ? 'stat-bad' : 'stat-ok' ?>"><?= (int)$jobsInfo['counts']['failed'] ?></span>
     </p>
     <?php if ($jobsInfo['stale'] > 0): ?>
-        <div class="error-box" style="margin-bottom:12px"><?= e(L('sys.jobs_stale', (string)$jobsInfo['stale'])) ?></div>
+        <div class="error-box u-margin-bottom-12px"><?= e(L('sys.jobs_stale', (string)$jobsInfo['stale'])) ?></div>
     <?php endif; ?>
-    <p style="margin:0 0 12px;font-size:12px;color:var(--text-dim)"><?= e(L('sys.cron_hint')) ?></p>
+    <p class="u-margin-0-0-12px u-font-size-12px u-color-text-dim"><?= e(L('sys.cron_hint')) ?></p>
     <?php if (!empty($jobsInfo['error'])): ?>
         <div class="error-box"><?= e((string)$jobsInfo['error']) ?></div>
     <?php elseif (!$jobsInfo['recent']): ?>
-        <p style="margin:0;color:var(--text-dim);font-size:13px"><?= e(L('sys.jobs_none')) ?></p>
+        <p class="u-margin-0 u-color-text-dim u-font-size-13px"><?= e(L('sys.jobs_none')) ?></p>
     <?php else: ?>
-        <h4 style="margin:10px 0 6px;font-size:13px;color:var(--text-dim)"><?= e(L('sys.jobs_recent')) ?></h4>
+        <h4 class="u-margin-10px-0-6px u-font-size-13px u-color-text-dim"><?= e(L('sys.jobs_recent')) ?></h4>
         <div class="table-wrap">
             <table class="data">
                 <thead><tr>
@@ -135,7 +135,7 @@ $fmtTime = static function (string $dt): string {
                         <td><?= e((string)$j['filename']) ?></td>
                         <td><span class="stat-pill <?= in_array((string)$j['status'], ['failed'], true) ? 'stat-bad' : ((string)$j['status'] === 'done' ? 'stat-ok' : 'stat-warn') ?>"><?= e((string)$j['status']) ?></span></td>
                         <td><?= e((string)$j['phase']) ?> (<?= (int)$j['processed'] ?>)<?= $j['current_el'] !== '' ? ' · ' . e((string)$j['current_el']) : '' ?></td>
-                        <td style="white-space:nowrap"><?= e($fmtTime((string)($j['finished_at'] ?: ($j['started_at'] ?: $j['created_at'])))) ?></td>
+                        <td class="u-white-space-nowrap"><?= e($fmtTime((string)($j['finished_at'] ?: ($j['started_at'] ?: $j['created_at'])))) ?></td>
                         <td><?= e(mb_strimwidth((string)($j['error'] ?? ''), 0, 100, '…')) ?></td>
                     </tr>
                 <?php endforeach; ?>
@@ -146,16 +146,16 @@ $fmtTime = static function (string $dt): string {
 </div>
 
 <div class="card">
-    <h3 style="margin-top:0"><?= e(L('sys.orphans_heading')) ?></h3>
+    <h3 class="u-margin-top-0"><?= e(L('sys.orphans_heading')) ?></h3>
     <?php if (!empty($orphans['errors'])): ?>
         <div class="error-box"><?= e(L('sys.orphans_errors')) ?>: <?= e(implode('; ', $orphans['errors'])) ?></div>
     <?php else: ?>
-        <p style="margin:0 0 10px">
+        <p class="u-margin-0-0-10px">
             <?= e(L('sys.orphans_count', number_format(count($orphans['files']), 0, ',', '.'), monitoring_format_bytes((int)$orphans['bytes']))) ?>
             <span class="stat-pill <?= count($orphans['files']) === 0 ? 'stat-ok' : 'stat-warn' ?>"><?= e(L('sys.orphans_note')) ?></span>
         </p>
         <?php if (!$orphans['files']): ?>
-            <p style="margin:0;color:var(--text-dim);font-size:13px"><?= e(L('sys.orphans_none')) ?></p>
+            <p class="u-margin-0 u-color-text-dim u-font-size-13px"><?= e(L('sys.orphans_none')) ?></p>
         <?php else: ?>
             <div class="table-wrap">
                 <table class="data">
@@ -171,18 +171,18 @@ $fmtTime = static function (string $dt): string {
                 </table>
             </div>
             <?php if (count($orphans['files']) > 50): ?>
-                <p style="margin:8px 0 0;font-size:12px;color:var(--text-dim)">… <?= count($orphans['files']) - 50 ?></p>
+                <p class="u-margin-8px-0-0 u-font-size-12px u-color-text-dim">… <?= count($orphans['files']) - 50 ?></p>
             <?php endif; ?>
         <?php endif; ?>
     <?php endif; ?>
 </div>
 
 <div class="card">
-    <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px">
-        <h3 style="margin:0"><?= e(L('sys.log_heading')) ?> <span style="font-weight:normal;color:var(--text-dim)">(<?= e(L('sys.log_total', number_format((int)$logInfo['total'], 0, ',', '.'))) ?>)</span></h3>
+    <div class="u-display-flex u-flex-wrap-wrap u-gap-10px u-align-items-center u-justify-content-space-between u-margin-bottom-10px">
+        <h3 class="u-margin-0"><?= e(L('sys.log_heading')) ?> <span class="u-font-weight-normal u-color-text-dim">(<?= e(L('sys.log_total', number_format((int)$logInfo['total'], 0, ',', '.'))) ?>)</span></h3>
         <?php if ($logInfo['total'] > 0): ?>
-            <form method="post" action="admin.php?section=system" style="margin:0"
-                  onsubmit="return confirm('<?= e(L('sys.log_confirm_clear')) ?>');">
+            <form class="u-margin-0" method="post" action="admin.php?section=system"
+                  data-confirm="<?= e(L('sys.log_confirm_clear')) ?>">
                 <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                 <input type="hidden" name="action" value="clear_errors">
                 <button type="submit" class="btn btn-sm btn-danger"><?= e(L('sys.log_clear')) ?></button>
@@ -190,7 +190,7 @@ $fmtTime = static function (string $dt): string {
         <?php endif; ?>
     </div>
     <?php if (!$logInfo['rows']): ?>
-        <p style="margin:0;color:var(--text-dim);font-size:13px"><?= e(L('sys.log_empty')) ?></p>
+        <p class="u-margin-0 u-color-text-dim u-font-size-13px"><?= e(L('sys.log_empty')) ?></p>
     <?php else: ?>
         <div class="table-wrap">
             <table class="data">
@@ -203,7 +203,7 @@ $fmtTime = static function (string $dt): string {
                 <tbody>
                 <?php foreach ($logInfo['rows'] as $er): ?>
                     <tr>
-                        <td style="white-space:nowrap"><?= e($fmtTime((string)$er['created_at'])) ?></td>
+                        <td class="u-white-space-nowrap"><?= e($fmtTime((string)$er['created_at'])) ?></td>
                         <td><span class="stat-pill <?= in_array((string)$er['level'], ['critical', 'error'], true) ? 'stat-bad' : 'stat-warn' ?>"><?= e((string)$er['level']) ?></span></td>
                         <td><?= e((string)$er['source']) ?></td>
                         <td>
@@ -224,7 +224,7 @@ $fmtTime = static function (string $dt): string {
                             }
                             ?>
                             <?php if ($meta): ?>
-                                <br><small style="color:var(--text-dim)"><?= e(implode(' · ', $meta)) ?></small>
+                                <br><small class="u-color-text-dim"><?= e(implode(' · ', $meta)) ?></small>
                             <?php endif; ?>
                         </td>
                     </tr>

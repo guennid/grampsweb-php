@@ -163,7 +163,7 @@ function app_exception_handler(Throwable $e): void
        . '<meta name="viewport" content="width=device-width, initial-scale=1">'
        . '<title>' . e(L('error.title')) . '</title>'
        . '<link rel="stylesheet" href="assets/css/style.css"></head>'
-       . '<body class="login-body"><div class="login-card" style="text-align:center">'
+       . '<body class="login-body"><div class="login-card u-text-align-center">'
        . '<h1>' . e(L('error.title')) . '</h1>'
        . '<p>' . e(L('error.body')) . '</p>'
        . '<p><a class="btn" href="index.php">' . e(L('error.back_home')) . '</a></p>'

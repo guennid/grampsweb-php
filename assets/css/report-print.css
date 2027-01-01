@@ -1,0 +1,52 @@
+/*
+ * Druckansicht fuer Berichte (CSP-konform ausgelagert aus reports.php und
+ * includes/reports_lib.php). Gilt fuer alte und neue Berichts-Druckseiten.
+ */
+@page { size: A4 portrait; margin: 14mm; }
+* { box-sizing: border-box; }
+body {
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 11px;
+    line-height: 1.42;
+    color: #111;
+    margin: 18px;
+}
+h1 { font-size: 18px; margin: 0 0 4px; }
+h2.report-title { font-size: 19px; margin: 0 0 2px; }
+p.desc { color: #444; margin: 0 0 4px; }
+.report-subtitle { font-size: 13px; margin: 0 0 2px; color: #333; }
+.report-meta { color: #555; margin: 2px 0 6px; font-size: 10px; }
+h3.report-heading {
+    font-size: 13px;
+    margin: 14px 0 4px;
+    border-bottom: 1px solid #bbb;
+    padding-bottom: 2px;
+}
+p.report-text { margin: 4px 0; line-height: 1.4; }
+table { border-collapse: collapse; width: 100%; margin: 4px 0 8px; }
+th, td {
+    border: 1px solid #999;
+    padding: 3px 5px;
+    text-align: left;
+    vertical-align: top;
+}
+th {
+    background: #eee;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
+table.report-kv th { width: 26%; background: #f3f3f3; }
+.report-cover { text-align: center; padding: 26vh 8vw 0; }
+.report-cover-title { font-size: 42px; font-weight: 700; line-height: 1.15; }
+.report-cover-subtitle { font-size: 22px; color: #333; margin-top: 10px; }
+.report-cover-rule { width: 30%; border-top: 3px solid #0f766e; margin: 26px auto; }
+.report-cover-author { font-size: 17px; }
+.report-cover-date { font-size: 14px; color: #555; margin-top: 4px; }
+.report-cover-note { font-size: 14px; color: #333; margin-top: 30px; white-space: pre-line; }
+.no-print { margin: 16px 0; }
+.no-print button, .no-print a { font-size: 13px; padding: 6px 12px; margin-right: 6px; }
+@media print {
+    .no-print { display: none !important; }
+    body { margin: 0; }
+    a { color: #111; text-decoration: none; }
+}

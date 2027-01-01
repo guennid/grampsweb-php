@@ -1,0 +1,124 @@
+# Deployment und Betrieb
+
+Diese Anleitung beschreibt Installation, Aktualisierung, Absicherung und
+laufenden Betrieb des Gramps-Web-Nachbaus (PHP/MySQL).
+
+## 1. Voraussetzungen
+
+- **PHP 7.4 bis 8.5** (getestet mit PHP 8.2; die Codebasis ist auf PHP 7.4
+  ausgelegt, Polyfills für `str_contains`, `str_starts_with`, `str_ends_with`
+  stehen in `includes/functions.php`).
+  Benötigte Erweiterungen: `pdo_mysql`, `mbstring`, `zlib`, `fileinfo`
+  (Medien-Upload), `xmlreader` (XML/GEDCOM-Import); `zip` nur für `.gpkg`-Pakete.
+- **MySQL/MariaDB** (getestet mit MariaDB 10.4 unter XAMPP). Empfehlung für
+  Produktion: eigenes Datenbankkonto mit Rechten nur auf die App-Datenbank.
+- **Webserver** mit PHP-Unterstützung (Apache/XAMPP oder vergleichbar).
+  `.htaccess`-Dateien schützen `includes/`, `sql/`, `test/`, `docs/` und
+  `assets/media/`; bei Nginx müssen entsprechende `location`-Sperren gesetzt
+  werden.
+- Schreibrechte des Webserver-Benutzers auf `assets/media/` und (falls
+  vorhanden) `includes/` für `websync_jwt.key`; `config.db.php` nur lesbar.
+
+## 2. Installation
+
+1. Projektordner in das Webroot kopieren (z. B. `C:\xampp\htdocs\grampsweb-php`).
+2. Optional `config.db.php` anpassen (Vorlage wird vom Installer erzeugt:
+   `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS`).
+3. `install.php` im Browser aufrufen, Datenbank und Admin-Konto anlegen
+   (Passwortregeln: mind. 12 Zeichen, Groß-/Kleinbuchstaben, Ziffer,
+   Sonderzeichen; im Admin-Bereich änderbar).
+4. **Nach der Installation `install.php` löschen oder per Webserver sperren.**
+   Für die Paket-Installation bleibt der Assistent Bestandteil des Pakets.
+5. Optional `sql/sample_data.sql` einspielen (Demo-Daten, nicht vom Installer
+   geladen).
+6. Anmelden über `login.php`; unter **Verwaltung → Import/Export** Daten
+   importieren.
+
+Das Schema umfasst 47 Tabellen (`sql/schema.sql`); `GrampsImporter::ensureSchema()`
+ergänzt Laufzeit-Tabellen und -Spalten (u. a. `saved_searches`, `tree_views`,
+`app_errors`, `trash`, `merge_log`) automatisch.
+
+## 3. Webserver, HTTPS und Sicherheitsheader
+
+- Die App setzt zentrale Header in `includes/functions.php`:
+  `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`,
+  `Permissions-Policy`, `X-XSS-Protection: 0` sowie eine **strikte CSP ohne
+  `unsafe-inline`**:
+  `script-src 'self'`, `style-src 'self'`, `script-src-attr 'none'`,
+  `style-src-attr 'none'`, `object-src 'none'`, `frame-ancestors 'self'`.
+  Inline-Skripte, Inline-Event-Handler und Inline-Styles sind damit unzulässig;
+  dynamische Styles laufen über `data-css` + `assets/js/site.js` (CSSOM).
+- **HTTPS** wird dringend empfohlen (HSTS wird bei HTTPS automatisch gesetzt).
+  Bei Reverse Proxy `X-Forwarded-Proto: https` durchreichen; Session-Cookies
+  erhalten dann automatisch das `Secure`-Flag.
+- **Medien** liegen in `assets/media/` und sind per `.htaccess` gesperrt;
+  Auslieferung nur angemeldet über `media_file.php` (Cache/ETag/Range).
+- Keine externen Fonts, Skripte oder CDNs einbinden (CSP und Datenschutz).
+
+## 4. Cron und Hintergrundprozesse
+
+- **Import-Worker:** Auf Shared Hosting ohne Hintergrundprozesse minütlich per
+  Cron aufrufen:
+  ```
+  * * * * * php /pfad/zu/grampsweb-php/import_worker_cron.php
+  ```
+  Der Worker übernimmt den ältesten wartenden Import-Job; `import_worker.php`
+  kann alternativ direkt gestartet werden. Beide schreiben
+  `import_worker_last_run` und `import_worker_last_mode` in `settings`.
+- **Status prüfen:** `admin.php?section=system` zeigt wartende/laufende/
+  fehlgeschlagene Jobs, Worker-Heartbeat, PHP/Extensions, DB-Größe,
+  Medien-Waisen (Dry-Run) und das Fehlerlog (`app_errors`).
+- **Health-Endpunkt:** `GET health.php` liefert ohne Login JSON mit
+  `status: ok|error`, `checks.database`, `checks.schema`, `checks.media_dir`
+  und HTTP 200 bzw. 503 – ideal für Monitoring/Uptime-Checks.
+
+## 5. Backups und Housekeeping
+
+- **Nächtliches Backup:** `mysqldump` der Datenbank + `assets/media/` +
+  `config.db.php` (und ggf. `includes/websync_jwt.key` für bestehende
+  WebSync-Tokens). Backups versionieren/rotieren (z. B. 7 täglich, 4 wöchentlich,
+  6 monatlich) und regelmäßig einen **Restore-Test** durchführen.
+- **Housekeeping:** alte `login_attempts`, abgeschlossene `import_jobs`,
+  `changes`-Einträge und `app_errors` bei Bedarf archivieren/leeren
+  (Fehlerlog-Leeren im Admin-Systemstatus; Papierkorb endgültig leeren).
+- **Medien-Waisen:** Im Systemstatus nur als Dry-Run anzeigen; manuelles
+  Aufräumen über `media_cleanup_orphans(PDO $pdo, ?string $dir = null, array $opts = [])`
+  mit `dry_run`, `backup_dir` oder `keep` – vorher Backup.
+
+## 6. Aktualisierung (Deployment)
+
+1. Backup erstellen (siehe oben).
+2. Neue Dateien einspielen; `config.db.php` und `assets/media/` nicht
+   überschreiben.
+3. Schema-Änderungen laufen idempotent über `GrampsImporter::ensureSchema()`
+   (z. B. beim ersten Import/WebSync). Alternativ `install.php` bzw. die
+   Schema-Migration erneut ausführen.
+4. `php -l` über geänderte PHP-Dateien, `GET health.php` prüfen, unter
+   `admin.php?section=system` Fehlerlog/Medien prüfen.
+5. `test/` gehört nicht in die Live-Webroot; im Repo schützt `test/.htaccess`
+   den Zugriff. `install.php` nach der Installation entfernen/sperren.
+
+## 7. Betriebshinweise und Tuning
+
+- **PHP/DB tunen:** OPcache aktivieren, InnoDB-Bufferpool auf 25–50 % des RAM
+  setzen, Slow-Query-Log bei Bedarf einschalten.
+- **Upload-/Importgrenzen:** `upload_max_filesize`, `post_max_size`,
+  `max_execution_time` und `memory_limit` in `php.ini` passend wählen; die App
+  zeigt die Grenzen im Import-/Upload-Bereich an.
+- **Medienordner:** keine ausführbaren Skripte in `assets/media/` ablegen;
+  `.htaccess` dort nicht entfernen.
+- **Sprachen:** Deutsch/Englisch; Standardsprache im Admin-Bereich. Neue
+  UI-Texte immer in `lang/de.php` und `lang/en.php` pflegen.
+
+## 8. Fehlersuche WebSync
+
+- **Geschlecht:** Das Plugin sendet Gramps-Konstanten `0` = weiblich,
+  `1` = männlich, `2` = unbekannt; der Server speichert `F`/`M`/`U`.
+- **Medienverweise:** `media_list` wird bei Personen, Familien, Ereignissen,
+  Orten, Quellen, Zitaten und Archiven übertragen (`object_objrefs`).
+- **Logs:** Fehlgeschlagene Sync-Transaktionen landen in `app_errors` und im
+  Admin-Systemstatus. Tokens werden in `sync_tokens` verwaltet; das
+  Signiergeheimnis liegt in `includes/websync_jwt.key` (nicht weitergeben).
+- **Tests:** `php test/websync_test.php` prüft HTTP + DB-Zustand und räumt
+  seine `TST-`Objekte selbst auf; `python test/plugin_sim.py` simuliert das
+  Plugin (Testkonto `ws_pytest`).

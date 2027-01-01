@@ -119,17 +119,17 @@ include __DIR__ . '/includes/header.php';
 <div class="card profile-head">
     <div class="profile-info">
         <?= crud_edit_button('citation.php', (int)$citation['id']) ?>
-        <h2 style="margin:0 0 4px"><?= e(L('citation.page_title', $citation['gramps_id'])) ?> <?= dt_priv_badge($citation['priv'] ?? 0) ?></h2>
-        <p style="margin:0 0 10px;color:var(--text-dim);font-size:13px">
+        <h2 class="u-margin-0-0-4px"><?= e(L('citation.page_title', $citation['gramps_id'])) ?> <?= dt_priv_badge($citation['priv'] ?? 0) ?></h2>
+        <p class="u-margin-0-0-10px u-color-text-dim u-font-size-13px">
             <?= $source
                 ? L('col.source') . ': <a href="source.php?id=' . (int)$source['id'] . '">' . e($source['title'] ?: $source['gramps_id']) . '</a>'
                 : e(L('citation.no_source')) ?>
         </p>
 
         <?php if ($tags): ?>
-            <p style="margin:0 0 10px">
+            <p class="u-margin-0-0-10px">
                 <?php foreach ($tags as $t): ?>
-                    <span class="tag-chip" <?= $t['color'] ? 'style="background:' . e($t['color']) . '"' : '' ?>><?= e($t['name']) ?></span>
+                    <span class="tag-chip" <?= $t['color'] ? 'data-css="' . e(json_encode(['background' => $t['color']])) . '"' : '' ?>><?= e($t['name']) ?></span>
                 <?php endforeach; ?>
             </p>
         <?php endif; ?>
@@ -141,8 +141,8 @@ include __DIR__ . '/includes/header.php';
         ]) ?>
 
         <?php if ($citation['text']): ?>
-            <h4 style="margin:14px 0 6px;font-size:14px"><?= e(L('citation.text_heading')) ?></h4>
-            <p style="margin:0;white-space:pre-line;font-size:14px"><?= e($citation['text']) ?></p>
+            <h4 class="u-margin-14px-0-6px u-font-size-14px"><?= e(L('citation.text_heading')) ?></h4>
+            <p class="u-margin-0 u-white-space-pre-line u-font-size-14px"><?= e($citation['text']) ?></p>
         <?php endif; ?>
     </div>
 </div>
@@ -186,10 +186,10 @@ include __DIR__ . '/includes/header.php';
         <?php if ($media): ?>
             <div class="card">
                 <h3><?= e(L('type.media')) ?></h3>
-                <p style="margin:0">
+                <p class="u-margin-0">
                     <a href="media.php?id=<?= (int)$media['id'] ?>"><?= e($media['title'] ?: $media['gramps_id']) ?></a>
                     <?php if ($media['file_name']): ?>
-                        <br><small style="color:var(--text-dim)"><?= e($media['file_name']) ?></small>
+                        <br><small class="u-color-text-dim"><?= e($media['file_name']) ?></small>
                     <?php endif; ?>
                 </p>
             </div>
@@ -211,7 +211,7 @@ include __DIR__ . '/includes/header.php';
         <?php if ($urls): ?>
             <div class="card">
                 <h3><?= e(L('common.weblinks')) ?></h3>
-                <ul style="margin:0;padding-left:18px;font-size:13px">
+                <ul class="u-margin-0 u-padding-left-18px u-font-size-13px">
                 <?php foreach ($urls as $u): ?>
                     <li><a href="<?= e($u['href']) ?>" target="_blank" rel="noopener"><?= e($u['description'] ?: $u['href']) ?></a>
                         <?php if ($u['link_type']): ?> <small>(<?= e($u['link_type']) ?>)</small><?php endif; ?></li>
@@ -225,11 +225,11 @@ include __DIR__ . '/includes/header.php';
             <?php if ($notes): ?>
                 <?php foreach ($notes as $n): ?>
                     <div class="note-block">
-                        <p style="margin:0;white-space:pre-line"><?= e($n['text']) ?></p>
+                        <p class="u-margin-0 u-white-space-pre-line"><?= e($n['text']) ?></p>
                     </div>
                 <?php endforeach; ?>
             <?php else: ?>
-                <p style="color:var(--text-dim);margin:0"><?= e(L('common.no_notes')) ?></p>
+                <p class="u-color-text-dim u-margin-0"><?= e(L('common.no_notes')) ?></p>
             <?php endif; ?>
         </div>
     </div>

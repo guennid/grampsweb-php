@@ -102,8 +102,8 @@ $active     = 'tasks';
 include __DIR__ . '/includes/header.php';
 ?>
 
-<div class="page-actions" style="margin-bottom:14px">
-    <span style="color:var(--text-dim);font-size:13px">
+<div class="page-actions u-margin-bottom-14px">
+    <span class="u-color-text-dim u-font-size-13px">
         <?php
         $sumTotal = array_sum(array_map('count', $tasks));
         echo e(L('tasks.count_total', (string)$sumTotal)) . ' &middot; '
@@ -111,7 +111,7 @@ include __DIR__ . '/includes/header.php';
         ?>
     </span>
     <?php if (is_editor()): ?>
-        <button class="btn" onclick="document.getElementById('new-task').open = true">&#43; <?= e(L('tasks.new')) ?></button>
+        <button class="btn" data-open-dialog="new-task">&#43; <?= e(L('tasks.new')) ?></button>
     <?php endif; ?>
 </div>
 
@@ -124,16 +124,16 @@ include __DIR__ . '/includes/header.php';
         <h3><?= e(L('tasks.new')) ?></h3>
         <p>
             <label><?= e(L('col.title')) ?> *</label><br>
-            <input type="text" name="title" required style="width:100%">
+            <input class="u-width-100" type="text" name="title" required>
         </p>
         <p>
             <label><?= e(L('col.description')) ?></label><br>
-            <textarea name="description" rows="3" style="width:100%"></textarea>
+            <textarea class="u-width-100" name="description" rows="3"></textarea>
         </p>
         <p class="form-row">
             <span>
                 <label><?= e(L('tasks.object_type')) ?></label><br>
-                <select name="object_type" style="width:100%">
+                <select class="u-width-100" name="object_type">
                     <option value=""><?= e(L('tasks.no_object')) ?></option>
                     <?php foreach (list_types() as $t => $cfg): ?>
                         <option value="<?= e($t) ?>"><?= e($cfg['title']) ?></option>
@@ -142,15 +142,15 @@ include __DIR__ . '/includes/header.php';
             </span>
             <span>
                 <label><?= e(L('tasks.object_id')) ?></label><br>
-                <input type="number" name="object_id" min="1" style="width:100%">
+                <input class="u-width-100" type="number" name="object_id" min="1">
             </span>
         </p>
         <p>
             <label><?= e(L('tasks.due_date')) ?></label><br>
             <input type="date" name="due_date">
         </p>
-        <p style="text-align:right">
-            <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').open = false"><?= e(L('common.cancel')) ?></button>
+        <p class="u-text-align-right">
+            <button type="button" class="btn btn-ghost" data-close-dialog="1"><?= e(L('common.cancel')) ?></button>
             <button type="submit" class="btn"><?= e(L('tasks.create')) ?></button>
         </p>
     </form>
@@ -161,7 +161,7 @@ include __DIR__ . '/includes/header.php';
 <div class="task-board">
     <?php foreach ($statusKeys as $sk => $meta): ?>
         <div class="task-col">
-            <div class="task-col-head" style="border-top-color:<?= e($meta['color']) ?>">
+            <div class="task-col-head" data-css="<?= e(json_encode(['border-top-color' => $meta['color']])) ?>">
                 <strong><?= e($meta['label']) ?></strong>
                 <span class="task-count"><?= count($tasks[$sk]) ?></span>
             </div>
@@ -183,11 +183,11 @@ include __DIR__ . '/includes/header.php';
                             <?php
                             $overdue = $sk !== 'done' && $t['due_date'] < date('Y-m-d');
                             ?>
-                            <span style="color:<?= $overdue ? '#c62828;font-weight:bold' : 'var(--text-dim)' ?>">
+                            <span class="<?= $overdue ? 'task-overdue' : 'u-color-text-dim' ?>">
                                 &#128197; <?= e(fmt_date($t['due_date'])) ?><?= $overdue ? ' (' . e(L('tasks.overdue')) . ')' : '' ?>
                             </span>
                         <?php endif; ?>
-                        <span style="color:var(--text-dim)">
+                        <span class="u-color-text-dim">
                             <?= e(L('common.by')) ?> <?= e(user_display_name((int)$t['created_by'])) ?>
                         </span>
                     </div>
@@ -206,7 +206,7 @@ include __DIR__ . '/includes/header.php';
                                             class="btn btn-sm btn-ghost" title="<?= e(L('tasks.move_forward')) ?>">&raquo;</button>
                                 <?php endif; ?>
                             </form>
-                            <form method="post" action="tasks.php" onsubmit="return confirm('<?= e(L('tasks.confirm_delete')) ?>')">
+                            <form method="post" action="tasks.php" data-confirm="<?= e(L('tasks.confirm_delete')) ?>">
                                 <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                                 <input type="hidden" name="action" value="delete">
                                 <input type="hidden" name="task_id" value="<?= (int)$t['id'] ?>">

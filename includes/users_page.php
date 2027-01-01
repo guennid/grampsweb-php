@@ -5,15 +5,15 @@
  */
 ?>
 <?php if ($flash !== ''): ?>
-    <div class="success-box" style="margin-bottom:12px"><?= e($flash) ?></div>
+    <div class="success-box u-margin-bottom-12px"><?= e($flash) ?></div>
 <?php endif; ?>
 <?php if ($flashError !== ''): ?>
-    <div class="error-box" style="margin-bottom:12px"><?= e($flashError) ?></div>
+    <div class="error-box u-margin-bottom-12px"><?= e($flashError) ?></div>
 <?php endif; ?>
 
 <!-- ---------- Neuer Benutzer ---------- -->
-<div class="card" style="margin-bottom:16px">
-    <h3 style="margin-top:0"><?= e(L('users.create_heading')) ?></h3>
+<div class="card u-margin-bottom-16px">
+    <h3 class="u-margin-top-0"><?= e(L('users.create_heading')) ?></h3>
     <form method="post" action="admin.php?section=benutzer" class="user-create-form">
         <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
         <input type="hidden" name="action" value="create">
@@ -42,7 +42,7 @@
                 </select>
             </span>
         </p>
-        <p style="margin:0 0 10px;font-size:12px;color:var(--text-dim)">
+        <p class="u-margin-0-0-10px u-font-size-12px u-color-text-dim">
             <strong><?= e(L('pw.rules_heading')) ?></strong>
             <?= e(implode(' · ', password_policy_rules($pwPolicy))) ?>
         </p>
@@ -52,7 +52,7 @@
 
 <!-- ---------- Benutzerliste ---------- -->
 <div class="card">
-    <h3 style="margin-top:0"><?= e(L('users.count', (string)count($users))) ?></h3>
+    <h3 class="u-margin-top-0"><?= e(L('users.count', (string)count($users))) ?></h3>
     <table class="data">
         <thead>
             <tr>
@@ -60,7 +60,7 @@
                 <th><?= e(L('common.display_name')) ?></th>
                 <th><?= e(L('users.role')) ?></th>
                 <th><?= e(L('users.registered')) ?></th>
-                <th style="width:280px"><?= e(L('common.actions')) ?></th>
+                <th class="u-width-280px"><?= e(L('common.actions')) ?></th>
             </tr>
         </thead>
         <tbody>
@@ -69,19 +69,19 @@
                 <td>
                     <strong><?= e($u['username']) ?></strong>
                     <?php if ((int)$u['id'] === $me): ?>
-                        <span style="color:var(--text-dim);font-size:12px"><?= e(L('users.you')) ?></span>
+                        <span class="u-color-text-dim u-font-size-12px"><?= e(L('users.you')) ?></span>
                     <?php endif; ?>
                     <?php if (!empty($u['must_change_password'])): ?>
-                        <br><span style="color:#c62828;font-size:11px" title="<?= e(L('users.must_change_set')) ?>"><?= e(L('users.must_change_badge')) ?></span>
+                        <br><span class="u-color-c62828 u-font-size-11px" title="<?= e(L('users.must_change_set')) ?>"><?= e(L('users.must_change_badge')) ?></span>
                     <?php endif; ?>
                 </td>
                 <td>
                     <?php if ((int)$u['id'] === $me): ?>
-                        <form method="post" action="admin.php?section=benutzer" style="display:flex;gap:6px">
+                        <form class="u-display-flex u-gap-6px" method="post" action="admin.php?section=benutzer">
                             <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                             <input type="hidden" name="action" value="display">
                             <input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>">
-                            <input type="text" name="display_name" value="<?= e($u['display_name']) ?>" style="max-width:160px">
+                            <input class="u-max-width-160px" type="text" name="display_name" value="<?= e($u['display_name']) ?>">
                             <button type="submit" class="btn btn-sm btn-outline" title="<?= e(L('users.save_display')) ?>">&#10003;</button>
                         </form>
                     <?php else: ?>
@@ -89,7 +89,7 @@
                     <?php endif; ?>
                 </td>
                 <td>
-                    <form method="post" action="admin.php?section=benutzer" style="display:flex;gap:6px;align-items:center">
+                    <form class="u-display-flex u-gap-6px u-align-items-center" method="post" action="admin.php?section=benutzer">
                         <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                         <input type="hidden" name="action" value="role">
                         <input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>">
@@ -103,22 +103,22 @@
                         <?php endif; ?>
                     </form>
                 </td>
-                <td style="font-size:13px;color:var(--text-dim)"><?= e(date('d.m.Y', strtotime($u['created_at']))) ?></td>
+                <td class="u-font-size-13px u-color-text-dim"><?= e(date('d.m.Y', strtotime($u['created_at']))) ?></td>
                 <td>
-                    <div style="display:flex;gap:6px;align-items:center">
-                        <form method="post" action="admin.php?section=benutzer" style="display:flex;gap:6px">
+                    <div class="u-display-flex u-gap-6px u-align-items-center">
+                        <form class="u-display-flex u-gap-6px" method="post" action="admin.php?section=benutzer">
                             <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                             <input type="hidden" name="action" value="password">
                             <input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>">
-                            <input type="password" name="password" placeholder="<?= e(L('users.new_password')) ?>"
+                            <input class="u-max-width-130px" type="password" name="password" placeholder="<?= e(L('users.new_password')) ?>"
                                    required minlength="<?= (int)$pwPolicy['min_length'] ?>" autocomplete="new-password"
-                                   style="max-width:130px">
+                                  >
                             <button type="submit" class="btn btn-sm btn-outline"
                                     title="<?= e(L('users.reset_password')) ?>"
-                                    onclick="return confirm('<?= e(L('users.confirm_reset', $u['username'])) ?>')">&#128273;</button>
+                                    data-confirm="<?= e(L('users.confirm_reset', $u['username'])) ?>">&#128273;</button>
                         </form>
                         <?php if ((int)$u['id'] !== $me): ?>
-                            <form method="post" action="admin.php?section=benutzer" onsubmit="return confirm('<?= e(L('users.confirm_delete', $u['username'])) ?>')">
+                            <form method="post" action="admin.php?section=benutzer" data-confirm="<?= e(L('users.confirm_delete', $u['username'])) ?>">
                                 <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                                 <input type="hidden" name="action" value="delete">
                                 <input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>">
@@ -131,7 +131,7 @@
         <?php endforeach; ?>
         </tbody>
     </table>
-    <p style="margin:12px 0 0;font-size:12px;color:var(--text-dim)">
+    <p class="u-margin-12px-0-0 u-font-size-12px u-color-text-dim">
         <?= L('users.roles_hint') ?>
     </p>
 </div>

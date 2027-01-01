@@ -54,9 +54,9 @@ $st->execute([$type]);
 $history = $st->fetchAll();
 
 $sevClass = [
-    'identical' => 'background:#1a7f37;color:#fff',
-    'likely'    => 'background:#b26a00;color:#fff',
-    'possible'  => 'background:#607d8b;color:#fff',
+    'identical' => 'sev-identical',
+    'likely'    => 'sev-likely',
+    'possible'  => 'sev-possible',
 ];
 
 $page_title = L('nav.duplicates');
@@ -65,16 +65,16 @@ include __DIR__ . '/includes/header.php';
 ?>
 
 <div class="card">
-    <h2 style="margin:0 0 4px;font-size:18px">&#128269; <?= e(L('nav.duplicates')) ?></h2>
-    <p style="margin:0 0 14px;font-size:13px;color:var(--text-dim)"><?= e(L('duplicates.intro')) ?></p>
+    <h2 class="u-margin-0-0-4px u-font-size-18px">&#128269; <?= e(L('nav.duplicates')) ?></h2>
+    <p class="u-margin-0-0-14px u-font-size-13px u-color-text-dim"><?= e(L('duplicates.intro')) ?></p>
 
     <?php if ($flash): ?>
-        <div class="<?= $flash['type'] === 'ok' ? 'success-box' : 'error-box' ?>" style="margin-bottom:12px">
+        <div class="<?= $flash['type'] === 'ok' ? 'success-box' : 'error-box' ?> u-margin-bottom-12px">
             <?= e((string)$flash['text']) ?>
         </div>
     <?php endif; ?>
 
-    <div class="gw-tabs" style="margin-bottom:14px">
+    <div class="gw-tabs u-margin-bottom-14px">
         <?php foreach ($types as $t => $cfg): ?>
             <a class="gw-tab<?= $t === $type ? ' active' : '' ?>" href="duplicates.php?type=<?= e($t) ?>">
                 <?= e($cfg['label']) ?>
@@ -82,27 +82,27 @@ include __DIR__ . '/includes/header.php';
         <?php endforeach; ?>
     </div>
 
-    <p style="margin:0 0 12px;color:var(--text-dim);font-size:13px">
+    <p class="u-margin-0-0-12px u-color-text-dim u-font-size-13px">
         <?= e(L('duplicates.group_count', number_format($totalGroups, 0, ',', '.'))) ?>
     </p>
 
     <?php if (!$visible): ?>
-        <p style="color:var(--text-dim);margin:0"><?= e(L('duplicates.empty')) ?></p>
+        <p class="u-color-text-dim u-margin-0"><?= e(L('duplicates.empty')) ?></p>
     <?php else: ?>
         <?php foreach ($visible as $gi => $g):
             $sev = (string)$g['severity'];
             $items = $g['items'];
         ?>
-            <div class="family-block" style="padding:14px 0">
-                <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px">
-                    <span style="display:inline-block;padding:2px 9px;border-radius:10px;font-size:11px;font-weight:600;<?= $sevClass[$sev] ?? $sevClass['possible'] ?>">
+            <div class="family-block u-padding-14px-0">
+                <div class="u-display-flex u-flex-wrap-wrap u-gap-8px u-align-items-center u-margin-bottom-8px">
+                    <span class="sev-badge <?= e($sevClass[$sev] ?? $sevClass['possible']) ?>">
                         <?= e(L('merge.severity_' . $sev)) ?>
                     </span>
                     <?php if (!empty($g['reasons'])): ?>
-                        <span style="color:var(--text-dim);font-size:12px"><?= e(implode(' · ', $g['reasons'])) ?></span>
+                        <span class="u-color-text-dim u-font-size-12px"><?= e(implode(' · ', $g['reasons'])) ?></span>
                     <?php endif; ?>
                 </div>
-                <div class="table-wrap" style="margin-bottom:8px">
+                <div class="table-wrap u-margin-bottom-8px">
                     <table class="data">
                         <thead>
                             <tr>
@@ -123,19 +123,19 @@ include __DIR__ . '/includes/header.php';
                     </table>
                 </div>
                 <?php if ($canEdit && count($items) >= 2): ?>
-                    <form method="get" action="merge.php" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0">
+                    <form class="u-display-flex u-flex-wrap-wrap u-gap-8px u-align-items-center u-margin-0" method="get" action="merge.php">
                         <input type="hidden" name="type" value="<?= e($type) ?>">
-                        <label style="font-size:13px;color:var(--text-dim)">
+                        <label class="u-font-size-13px u-color-text-dim">
                             <?= e(L('merge.target')) ?>
-                            <select name="target" style="padding:6px 8px;border:1px solid var(--border);border-radius:8px;font:inherit;font-size:13px;background:#fff">
+                            <select class="u-padding-6px-8px u-border-1px-solid-border u-border-radius-8px u-font-inherit u-font-size-13px u-background-fff" name="target">
                                 <?php foreach ($items as $ii => $it): ?>
                                     <option value="<?= (int)$it['id'] ?>"><?= e($it['gramps_id'] . ' – ' . $it['label']) ?></option>
                                 <?php endforeach; ?>
                             </select>
                         </label>
-                        <label style="font-size:13px;color:var(--text-dim)">
+                        <label class="u-font-size-13px u-color-text-dim">
                             <?= e(L('merge.source')) ?>
-                            <select name="source" style="padding:6px 8px;border:1px solid var(--border);border-radius:8px;font:inherit;font-size:13px;background:#fff">
+                            <select class="u-padding-6px-8px u-border-1px-solid-border u-border-radius-8px u-font-inherit u-font-size-13px u-background-fff" name="source">
                                 <?php foreach ($items as $ii => $it): ?>
                                     <option value="<?= (int)$it['id'] ?>"<?= $ii === 1 ? ' selected' : '' ?>><?= e($it['gramps_id'] . ' – ' . $it['label']) ?></option>
                                 <?php endforeach; ?>
@@ -154,9 +154,9 @@ include __DIR__ . '/includes/header.php';
 </div>
 
 <div class="card">
-    <h3 style="margin:0 0 10px;font-size:16px"><?= e(L('duplicates.history')) ?></h3>
+    <h3 class="u-margin-0-0-10px u-font-size-16px"><?= e(L('duplicates.history')) ?></h3>
     <?php if (!$history): ?>
-        <p style="margin:0;color:var(--text-dim);font-size:13px"><?= e(L('duplicates.history_empty')) ?></p>
+        <p class="u-margin-0 u-color-text-dim u-font-size-13px"><?= e(L('duplicates.history_empty')) ?></p>
     <?php else: ?>
         <div class="table-wrap">
             <table class="data">
@@ -176,19 +176,19 @@ include __DIR__ . '/includes/header.php';
                         <tr>
                             <td><?= e(fmt_date((string)$h['created_at'])) ?></td>
                             <td><?= e((string)$h['user_name']) ?></td>
-                            <td><?= e((string)$h['target_label']) ?> <small style="color:var(--text-dim)">(<?= e((string)$h['target_gramps_id']) ?>)</small></td>
-                            <td><?= e((string)$h['source_label']) ?> <small style="color:var(--text-dim)">(<?= e((string)$h['source_gramps_id']) ?>)</small></td>
+                            <td><?= e((string)$h['target_label']) ?> <small class="u-color-text-dim">(<?= e((string)$h['target_gramps_id']) ?>)</small></td>
+                            <td><?= e((string)$h['source_label']) ?> <small class="u-color-text-dim">(<?= e((string)$h['source_gramps_id']) ?>)</small></td>
                             <td>
                                 <?php if (!empty($h['undone_at'])): ?>
-                                    <span style="color:var(--text-dim)"><?= e(L('duplicates.status_undone')) ?><?= $h['undone_by'] ? ' (' . e((string)$h['undone_by']) . ')' : '' ?></span>
+                                    <span class="u-color-text-dim"><?= e(L('duplicates.status_undone')) ?><?= $h['undone_by'] ? ' (' . e((string)$h['undone_by']) . ')' : '' ?></span>
                                 <?php else: ?>
-                                    <span style="color:var(--primary)"><?= e(L('duplicates.status_merged')) ?></span>
+                                    <span class="u-color-primary"><?= e(L('duplicates.status_merged')) ?></span>
                                 <?php endif; ?>
                             </td>
-                            <td style="white-space:nowrap">
+                            <td class="u-white-space-nowrap">
                                 <?php if ($canUndo): ?>
-                                    <form method="post" action="duplicates.php" style="display:inline"
-                                          onsubmit="return confirm('<?= e(L('merge.undo_confirm')) ?>');">
+                                    <form class="u-display-inline" method="post" action="duplicates.php"
+                                          data-confirm="<?= e(L('merge.undo_confirm')) ?>">
                                         <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                                         <input type="hidden" name="action" value="undo">
                                         <input type="hidden" name="id" value="<?= (int)$h['id'] ?>">
@@ -196,7 +196,7 @@ include __DIR__ . '/includes/header.php';
                                         <button type="submit" class="btn btn-sm"><?= e(L('merge.undo')) ?></button>
                                     </form>
                                 <?php else: ?>
-                                    <span style="color:var(--text-dim)">–</span>
+                                    <span class="u-color-text-dim">–</span>
                                 <?php endif; ?>
                             </td>
                         </tr>

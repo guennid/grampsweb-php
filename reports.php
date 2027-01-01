@@ -73,10 +73,10 @@ $reportTh = static function (string $col, string $label) use ($sortMap, $sort, $
     $nextDir  = ($isActive && $dir === 'asc') ? 'desc' : 'asc';
     $href     = 'reports.php?report=' . urlencode($report)
               . '&sort=' . urlencode($col) . '&dir=' . $nextDir;
-    return '<th><a href="' . e($href) . '" title="' . e(L('list.sort')) . '"'
-         . ' style="color:inherit;text-decoration:none;white-space:nowrap">'
+    return '<th><a class="u-color-inherit u-text-decoration-none u-white-space-nowrap" href="' . e($href) . '" title="' . e(L('list.sort')) . '"'
+         . '>'
          . e($label)
-         . ' <span style="font-size:10px;opacity:' . ($isActive ? '1' : '0.4') . '">'
+         . ' <span class="sort-arrow' . ($isActive ? ' is-active' : '') . '">'
          . ($isActive ? ($dir === 'asc' ? '&#9650;' : '&#9660;') : '&#8597;')
          . '</span></a></th>';
 };
@@ -400,22 +400,9 @@ if ($isPrint || $isPdf) {
 <head>
 <meta charset="utf-8">
 <title><?= e($repTitle) ?></title>
-<style>
-    body { font-family: Arial, sans-serif; font-size: 12px; color: #111; margin: 24px; }
-    h1 { font-size: 18px; margin: 0 0 4px; }
-    p.desc { color: #444; margin: 0 0 4px; }
-    table { border-collapse: collapse; width: 100%; margin-top: 10px; }
-    th, td { border: 1px solid #999; padding: 4px 6px; text-align: left; vertical-align: top; }
-    th { background: #eee; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    .no-print { margin: 12px 0; }
-    @media print {
-        .no-print { display: none; }
-        body { margin: 0; }
-        a { color: #111; text-decoration: none; }
-    }
-</style>
+<link rel="stylesheet" href="assets/css/report-print.css">
 </head>
-<body>
+<body data-auto-print="1">
 <h1><?= e($repTitle) ?></h1>
 <p class="desc"><?= e($repDesc) ?></p>
 <p><?= e(L('reports.result_count', (string)count($rows))) ?></p>
@@ -428,10 +415,10 @@ if ($isPrint || $isPdf) {
     </tbody>
 </table>
 <div class="no-print">
-    <button onclick="window.print()"><?= e(L('reports.print')) ?></button>
+    <button data-action="print"><?= e(L('reports.print')) ?></button>
     <a href="reports.php?report=<?= urlencode($report) ?>">&larr; <?= e(L('common.back')) ?></a>
 </div>
-<script>window.addEventListener('load', function () { window.print(); });</script>
+<script src="assets/js/site.js" defer></script>
 </body>
 </html>
     <?php
@@ -510,16 +497,16 @@ include __DIR__ . '/includes/header.php';
 
 <?php if ($report === 'no_parents'): ?>
     <div class="card">
-        <h3 style="margin-top:0"><?= e(L('reports.no_parents')) ?></h3>
-        <p style="margin:0 0 12px;color:var(--text-dim);font-size:13px"><?= e(L('reports.no_parents_desc')) ?></p>
-        <p style="margin:0 0 12px"><?= e(L('reports.result_count', number_format(count($noParents), 0, ',', '.'))) ?></p>
-        <p style="margin:0 0 12px">
+        <h3 class="u-margin-top-0"><?= e(L('reports.no_parents')) ?></h3>
+        <p class="u-margin-0-0-12px u-color-text-dim u-font-size-13px"><?= e(L('reports.no_parents_desc')) ?></p>
+        <p class="u-margin-0-0-12px"><?= e(L('reports.result_count', number_format(count($noParents), 0, ',', '.'))) ?></p>
+        <p class="u-margin-0-0-12px">
             <a class="btn" href="<?= e($exportQs . '&print=1') ?>"><?= e(L('reports.print')) ?></a>
             <a class="btn" href="<?= e($exportQs . '&pdf=1') ?>"><?= e(L('reports.pdf')) ?></a>
         </p>
 
         <?php if (!$noParents): ?>
-            <p style="color:var(--text-dim);margin:0"><?= e(L('list.empty')) ?></p>
+            <p class="u-color-text-dim u-margin-0"><?= e(L('list.empty')) ?></p>
         <?php else: ?>
         <div class="table-wrap">
         <table class="data">
@@ -549,16 +536,16 @@ include __DIR__ . '/includes/header.php';
 
 <?php if ($report === 'old_no_death'): ?>
     <div class="card">
-        <h3 style="margin-top:0"><?= e(L('reports.old_no_death')) ?></h3>
-        <p style="margin:0 0 12px;color:var(--text-dim);font-size:13px"><?= e(L('reports.old_no_death_desc')) ?></p>
-        <p style="margin:0 0 12px"><?= e(L('reports.result_count', number_format(count($oldNoDeath), 0, ',', '.'))) ?></p>
-        <p style="margin:0 0 12px">
+        <h3 class="u-margin-top-0"><?= e(L('reports.old_no_death')) ?></h3>
+        <p class="u-margin-0-0-12px u-color-text-dim u-font-size-13px"><?= e(L('reports.old_no_death_desc')) ?></p>
+        <p class="u-margin-0-0-12px"><?= e(L('reports.result_count', number_format(count($oldNoDeath), 0, ',', '.'))) ?></p>
+        <p class="u-margin-0-0-12px">
             <a class="btn" href="<?= e($exportQs . '&print=1') ?>"><?= e(L('reports.print')) ?></a>
             <a class="btn" href="<?= e($exportQs . '&pdf=1') ?>"><?= e(L('reports.pdf')) ?></a>
         </p>
 
         <?php if (!$oldNoDeath): ?>
-            <p style="color:var(--text-dim);margin:0"><?= e(L('list.empty')) ?></p>
+            <p class="u-color-text-dim u-margin-0"><?= e(L('list.empty')) ?></p>
         <?php else: ?>
         <div class="table-wrap">
         <table class="data">
@@ -588,16 +575,16 @@ include __DIR__ . '/includes/header.php';
 
 <?php if ($report === 'dup_names'): ?>
     <div class="card">
-        <h3 style="margin-top:0"><?= e(L('reports.dup_names')) ?></h3>
-        <p style="margin:0 0 12px;color:var(--text-dim);font-size:13px"><?= e(L('reports.dup_names_desc')) ?></p>
-        <p style="margin:0 0 12px"><?= e(L('reports.dup_count', (string)count($dupGroups), (string)count($dupPersons))) ?></p>
-        <p style="margin:0 0 12px">
+        <h3 class="u-margin-top-0"><?= e(L('reports.dup_names')) ?></h3>
+        <p class="u-margin-0-0-12px u-color-text-dim u-font-size-13px"><?= e(L('reports.dup_names_desc')) ?></p>
+        <p class="u-margin-0-0-12px"><?= e(L('reports.dup_count', (string)count($dupGroups), (string)count($dupPersons))) ?></p>
+        <p class="u-margin-0-0-12px">
             <a class="btn" href="<?= e($exportQs . '&print=1') ?>"><?= e(L('reports.print')) ?></a>
             <a class="btn" href="<?= e($exportQs . '&pdf=1') ?>"><?= e(L('reports.pdf')) ?></a>
         </p>
 
         <?php if (!$dupGroups): ?>
-            <p style="color:var(--text-dim);margin:0"><?= e(L('list.empty')) ?></p>
+            <p class="u-color-text-dim u-margin-0"><?= e(L('list.empty')) ?></p>
         <?php else: ?>
         <div class="table-wrap">
         <table class="data">
@@ -612,13 +599,13 @@ include __DIR__ . '/includes/header.php';
             <tbody>
             <?php foreach ($dupGroups as $g): ?>
                 <tr>
-                    <td colspan="4" style="background:var(--bg-soft, #f5f5f5);font-weight:600">
+                    <td class="u-background-var-bg-soft-f5f5f5 u-font-weight-600" colspan="4">
                         <?= e(trim($g['persons'][0]['pname'])) ?>
                         &nbsp;·&nbsp; <?= e(L('reports.dup_persons', (string)count($g['persons']))) ?>
                         <?php if ($g['likely']): ?>
-                            <span style="margin-left:8px;padding:1px 8px;border-radius:10px;background:#b60;color:#fff;font-size:11px;font-weight:600"><?= e(L('reports.dup_likely')) ?></span>
+                            <span class="u-margin-left-8px u-padding-1px-8px u-border-radius-10px u-background-b60 u-color-fff u-font-size-11px u-font-weight-600"><?= e(L('reports.dup_likely')) ?></span>
                         <?php else: ?>
-                            <span style="margin-left:8px;padding:1px 8px;border-radius:10px;background:#888;color:#fff;font-size:11px;font-weight:600"><?= e(L('reports.dup_possible')) ?></span>
+                            <span class="u-margin-left-8px u-padding-1px-8px u-border-radius-10px u-background-888 u-color-fff u-font-size-11px u-font-weight-600"><?= e(L('reports.dup_possible')) ?></span>
                         <?php endif; ?>
                     </td>
                 </tr>
@@ -640,16 +627,16 @@ include __DIR__ . '/includes/header.php';
 
 <?php if ($report === 'dup_exact'): ?>
     <div class="card">
-        <h3 style="margin-top:0"><?= e(L('reports.dup_exact')) ?></h3>
-        <p style="margin:0 0 12px;color:var(--text-dim);font-size:13px"><?= e(L('reports.dup_exact_desc')) ?></p>
-        <p style="margin:0 0 12px"><?= e(L('reports.dup_exact_count', (string)count($dupExactGroups), (string)$dupExactDupCount)) ?></p>
-        <p style="margin:0 0 12px">
+        <h3 class="u-margin-top-0"><?= e(L('reports.dup_exact')) ?></h3>
+        <p class="u-margin-0-0-12px u-color-text-dim u-font-size-13px"><?= e(L('reports.dup_exact_desc')) ?></p>
+        <p class="u-margin-0-0-12px"><?= e(L('reports.dup_exact_count', (string)count($dupExactGroups), (string)$dupExactDupCount)) ?></p>
+        <p class="u-margin-0-0-12px">
             <a class="btn" href="<?= e($exportQs . '&print=1') ?>"><?= e(L('reports.print')) ?></a>
             <a class="btn" href="<?= e($exportQs . '&pdf=1') ?>"><?= e(L('reports.pdf')) ?></a>
         </p>
 
         <?php if (!$dupExactGroups): ?>
-            <p style="color:var(--text-dim);margin:0"><?= e(L('list.empty')) ?></p>
+            <p class="u-color-text-dim u-margin-0"><?= e(L('list.empty')) ?></p>
         <?php else: ?>
         <div class="table-wrap">
         <table class="data">
@@ -664,12 +651,12 @@ include __DIR__ . '/includes/header.php';
             <tbody>
             <?php foreach ($dupExactGroups as $g): ?>
                 <tr>
-                    <td colspan="4" style="background:var(--bg-soft, #f5f5f5);font-weight:600">
+                    <td class="u-background-var-bg-soft-f5f5f5 u-font-weight-600" colspan="4">
                         <?= e(trim($g['persons'][0]['pname'])) ?>
                         &nbsp;·&nbsp; <?= e(L('reports.dup_persons', (string)count($g['persons']))) ?>
-                        <span style="margin-left:8px;padding:1px 8px;border-radius:10px;background:#1a7f37;color:#fff;font-size:11px;font-weight:600"><?= e(L('reports.dup_exact_badge')) ?></span>
+                        <span class="u-margin-left-8px u-padding-1px-8px u-border-radius-10px u-background-1a7f37 u-color-fff u-font-size-11px u-font-weight-600"><?= e(L('reports.dup_exact_badge')) ?></span>
                         <?php if ($g['famText'] !== ''): ?>
-                            <br><small style="font-weight:400;color:var(--text-dim)"><?= e($g['famText']) ?></small>
+                            <br><small class="u-font-weight-400 u-color-text-dim"><?= e($g['famText']) ?></small>
                         <?php endif; ?>
                     </td>
                 </tr>

@@ -254,7 +254,7 @@ function tree_hour(PDO $pdo, ?array $person, int $maxGen): string
 function tree_rel(PDO $pdo, ?array $person, int $gen): string
 {
     if (!$person) {
-        return '<div style="text-align:center;padding:30px">' . tree_card($pdo, null, false, false, $gen) . '</div>';
+        return '<div class="u-text-align-center u-padding-30px">' . tree_card($pdo, null, false, false, $gen) . '</div>';
     }
     $cid = (int)$person['id'];
 
@@ -430,12 +430,15 @@ function tree_rel(PDO $pdo, ?array $person, int $gen): string
 
     $nodesHtml = '';
     foreach ($pos as $id => [$x, $y]) {
-        $nodesHtml .= '<div class="gw-relnode" style="left:' . $x . 'px;top:' . $y . 'px">'
+        $nodesHtml .= '<div class="gw-relnode" data-css="'
+                    . e(json_encode(['left' => $x . 'px', 'top' => $y . 'px'])) . '">'
                     . tree_card($pdo, tree_person($pdo, $id), $id === $cid, false, $gen)
                     . '</div>';
     }
 
-    return '<div class="gw-rel" style="width:' . $W . 'px;height:' . $H . 'px">' . $svg . $nodesHtml . '</div>';
+    return '<div class="gw-rel" data-css="'
+         . e(json_encode(['width' => $W . 'px', 'height' => $H . 'px'])) . '">'
+         . $svg . $nodesHtml . '</div>';
 }
 
 /** FÃ¤cherdiagramm (Ahnenfan): zentrale Person in der Mitte, Vorfahren als
@@ -445,7 +448,7 @@ function tree_rel(PDO $pdo, ?array $person, int $gen): string
 function tree_fan(PDO $pdo, ?array $person, int $gen): string
 {
     if (!$person) {
-        return '<div style="text-align:center;padding:30px">' . tree_card($pdo, null, false, false, $gen) . '</div>';
+        return '<div class="u-text-align-center u-padding-30px">' . tree_card($pdo, null, false, false, $gen) . '</div>';
     }
     $cid = (int)$person['id'];
     if ($gen === 0) {
@@ -706,15 +709,15 @@ include __DIR__ . '/includes/header.php';
 
 <!-- Auswahlleiste -->
 <div class="card">
-    <form method="get" action="tree.php" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
-        <div class="field" style="flex:1;min-width:220px;margin:0">
-            <label for="q" style="display:block;font-size:13px;color:var(--text-dim);margin-bottom:4px"><?= e(L('tree.search_person')) ?></label>
-            <input type="text" id="q" name="q" value="<?= e($_GET['q'] ?? '') ?>" placeholder="<?= e(L('tree.enter_name')) ?>"
-                   style="width:100%;box-sizing:border-box;padding:9px 12px;border:1px solid var(--border);border-radius:4px;font-size:14px">
+    <form class="u-display-flex u-gap-10px u-flex-wrap-wrap u-align-items-flex-end" method="get" action="tree.php">
+        <div class="field u-flex-1 u-min-width-220px u-margin-0">
+            <label class="u-display-block u-font-size-13px u-color-text-dim u-margin-bottom-4px" for="q"><?= e(L('tree.search_person')) ?></label>
+            <input class="u-width-100 u-box-sizing-border-box u-padding-9px-12px u-border-1px-solid-border u-border-radius-4px u-font-size-14px" type="text" id="q" name="q" value="<?= e($_GET['q'] ?? '') ?>" placeholder="<?= e(L('tree.enter_name')) ?>"
+                  >
         </div>
-        <div class="field" style="margin:0">
-            <label for="gen" style="display:block;font-size:13px;color:var(--text-dim);margin-bottom:4px"><?= e(L('tree.generations')) ?></label>
-            <select id="gen" name="gen" style="padding:9px 12px;border:1px solid var(--border);border-radius:4px;font-size:14px">
+        <div class="field u-margin-0">
+            <label class="u-display-block u-font-size-13px u-color-text-dim u-margin-bottom-4px" for="gen"><?= e(L('tree.generations')) ?></label>
+            <select class="u-padding-9px-12px u-border-1px-solid-border u-border-radius-4px u-font-size-14px" id="gen" name="gen">
                 <?php for ($g = 1; $g <= 10; $g++): ?>
                     <option value="<?= $g ?>" <?= $g === $gen ? 'selected' : '' ?>><?= $g ?></option>
                 <?php endfor; ?>
@@ -722,15 +725,15 @@ include __DIR__ . '/includes/header.php';
             </select>
         </div>
         <?php if (in_array($treeView, ['anc', 'desc'], true)): ?>
-            <div class="field" style="margin:0">
-                <label for="dir" style="display:block;font-size:13px;color:var(--text-dim);margin-bottom:4px"><?= e(L('tree.direction')) ?></label>
-                <select id="dir" name="dir" style="padding:9px 12px;border:1px solid var(--border);border-radius:4px;font-size:14px">
+            <div class="field u-margin-0">
+                <label class="u-display-block u-font-size-13px u-color-text-dim u-margin-bottom-4px" for="dir"><?= e(L('tree.direction')) ?></label>
+                <select class="u-padding-9px-12px u-border-1px-solid-border u-border-radius-4px u-font-size-14px" id="dir" name="dir">
                     <option value="h" <?= $treeDir === 'h' ? 'selected' : '' ?>><?= e(L('tree.dir_lr')) ?></option>
                     <option value="v" <?= $treeDir === 'v' ? 'selected' : '' ?>><?= e($treeView === 'anc' ? L('tree.dir_ub') : L('tree.dir_ot')) ?></option>
                 </select>
             </div>
         <?php endif; ?>
-        <div style="margin:0">
+        <div class="u-margin-0">
             <?php if ($person): ?>
                 <input type="hidden" name="id" value="<?= (int)$person['id'] ?>">
             <?php endif; ?>
@@ -740,9 +743,9 @@ include __DIR__ . '/includes/header.php';
     </form>
 
     <?php if ($searchResults): ?>
-        <div style="margin-top:12px;border-top:1px solid var(--border);padding-top:10px">
-            <p style="margin:0 0 6px;font-size:13px;color:var(--text-dim)"><?= e(L('tree.hits_hint')) ?></p>
-            <ul class="item-list" style="margin:0">
+        <div class="u-margin-top-12px u-border-top-1px-solid-border u-padding-top-10px">
+            <p class="u-margin-0-0-6px u-font-size-13px u-color-text-dim"><?= e(L('tree.hits_hint')) ?></p>
+            <ul class="item-list u-margin-0">
             <?php foreach ($searchResults as $r): ?>
                 <li><span class="item-main">
                     <span class="item-title">
@@ -756,8 +759,8 @@ include __DIR__ . '/includes/header.php';
             </ul>
         </div>
     <?php elseif (!empty($_GET['q'])): ?>
-        <div style="margin-top:12px;border-top:1px solid var(--border);padding-top:10px">
-            <p style="margin:0;font-size:13px;color:var(--text-dim)"><?= e(L('tree.no_hits', (string)$_GET['q'])) ?></p>
+        <div class="u-margin-top-12px u-border-top-1px-solid-border u-padding-top-10px">
+            <p class="u-margin-0 u-font-size-13px u-color-text-dim"><?= e(L('tree.no_hits', (string)$_GET['q'])) ?></p>
         </div>
     <?php endif; ?>
 </div>
@@ -776,7 +779,7 @@ include __DIR__ . '/includes/header.php';
         ?>
 
         <?php if ($viewFlash): ?>
-            <div class="<?= $viewFlash['type'] === 'ok' ? 'success-box' : 'error-box' ?>" style="margin-bottom:12px">
+            <div class="<?= $viewFlash['type'] === 'ok' ? 'success-box' : 'error-box' ?> u-margin-bottom-12px">
                 <?= e((string)$viewFlash['text']) ?>
             </div>
         <?php endif; ?>
@@ -793,7 +796,7 @@ include __DIR__ . '/includes/header.php';
                 <div class="gw-hname"><a href="person.php?id=<?= (int)$person['id'] ?>"><?= e(tree_name($person)) ?></a></div>
                 <div class="gw-hid"><?= e($person['gramps_id']) ?></div>
             </div>
-            <a class="btn btn-sm" style="margin-left:auto" href="tree_print.php?id=<?= (int)$person['id'] ?>&view=<?= e($treeView) ?>&gen=<?= $gen ?>&dir=<?= e($treeDir) ?>">&#128424; <?= e(L('tree.print.button')) ?></a>
+            <a class="btn btn-sm u-margin-left-auto" href="tree_print.php?id=<?= (int)$person['id'] ?>&view=<?= e($treeView) ?>&gen=<?= $gen ?>&dir=<?= e($treeDir) ?>">&#128424; <?= e(L('tree.print.button')) ?></a>
         </div>
 
         <?php if ($backPerson): ?>
@@ -844,8 +847,8 @@ include __DIR__ . '/includes/header.php';
                     <span class="gw-viewchip-wrap">
                         <a class="gw-viewchip" href="tree.php?<?= e((string)$sv['params']) ?>"
                            title="<?= e(L('tree.load_view', (string)$sv['name'])) ?>"><?= e((string)$sv['name']) ?></a>
-                        <form method="post" action="tree.php" style="display:inline"
-                              onsubmit="return confirm('<?= e(L('tree.view_delete_confirm')) ?>');">
+                        <form class="u-display-inline" method="post" action="tree.php"
+                              data-confirm="<?= e(L('tree.view_delete_confirm')) ?>">
                             <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                             <input type="hidden" name="action" value="delete_view">
                             <input type="hidden" name="id" value="<?= (int)$sv['id'] ?>">
@@ -884,17 +887,17 @@ include __DIR__ . '/includes/header.php';
             <p class="gw-viewhint"><?= e(L('tree.controls_hint')) ?></p>
         </div>
 
-        <p style="margin:14px 0 0;font-size:12px;color:var(--text-dim)">
+        <p class="u-margin-14px-0-0 u-font-size-12px u-color-text-dim">
             <?= e(L('tree.legend')) ?>:
-            <span style="display:inline-block;width:12px;height:12px;background:#fff;border:1px solid var(--border);vertical-align:-1px"></span> <?= e(L('type.person')) ?>
-            &nbsp; <span style="display:inline-block;width:12px;height:12px;background:#fff;border:1px solid #c62828;vertical-align:-1px"></span> <span style="color:#c62828"><?= e(L('tree.living_person')) ?></span> (<?= e(L('tree.no_death_date')) ?>)
-            &nbsp; <span style="display:inline-block;width:12px;height:12px;background:#fafafa;border:1px dashed #bdbdbd;vertical-align:-1px"></span> <?= e(L('tree.unknown')) ?>
+            <span class="u-display-inline-block u-width-12px u-height-12px u-background-fff u-border-1px-solid-border u-vertical-align-1px-b9bf81"></span> <?= e(L('type.person')) ?>
+            &nbsp; <span class="u-display-inline-block u-width-12px u-height-12px u-background-fff u-border-1px-solid-c62828 u-vertical-align-1px-b9bf81"></span> <span class="u-color-c62828"><?= e(L('tree.living_person')) ?></span> (<?= e(L('tree.no_death_date')) ?>)
+            &nbsp; <span class="u-display-inline-block u-width-12px u-height-12px u-background-fafafa u-border-1px-dashed-bdbdbd u-vertical-align-1px-b9bf81"></span> <?= e(L('tree.unknown')) ?>
             <?php if ($treeView === 'desc'): ?>
             &nbsp; <?= e($treeDir === 'v' ? L('tree.legend_desc_v') : L('tree.legend_desc')) ?>
             <?php elseif ($treeView === 'hour'): ?>
             &nbsp; <?= e(L('tree.legend_hour')) ?>
             <?php elseif ($treeView === 'rel'): ?>
-            &nbsp; <?= e(L('tree.legend_rel')) ?> â€” <span style="color:#9e9e9e"><?= e(L('tree.legend_gray_line')) ?></span> = <?= e(L('tree.legend_parent_child')) ?>, <span style="color:#c62828"><?= e(L('tree.legend_red_line')) ?></span> = <?= e(L('tree.legend_partnership')) ?>
+            &nbsp; <?= e(L('tree.legend_rel')) ?> â€” <span class="u-color-9e9e9e"><?= e(L('tree.legend_gray_line')) ?></span> = <?= e(L('tree.legend_parent_child')) ?>, <span class="u-color-c62828"><?= e(L('tree.legend_red_line')) ?></span> = <?= e(L('tree.legend_partnership')) ?>
             <?php elseif ($treeView === 'fan'): ?>
             &nbsp; <?= e(L('tree.legend_fan')) ?>
             <?php else: ?>
@@ -918,15 +921,15 @@ include __DIR__ . '/includes/header.php';
     ?>
     <div class="card">
         <?php if ($dbEmpty): ?>
-            <h2 style="margin:0 0 8px;font-size:18px"><?= e(L('nav.tree')) ?></h2>
-            <p style="color:var(--text-dim);margin:0 0 14px"><?= e(L('tree.empty')) ?></p>
-            <p style="margin:0">
+            <h2 class="u-margin-0-0-8px u-font-size-18px"><?= e(L('nav.tree')) ?></h2>
+            <p class="u-color-text-dim u-margin-0-0-14px"><?= e(L('tree.empty')) ?></p>
+            <p class="u-margin-0">
                 <a class="btn" href="edit.php?type=people"><?= e(L('tree.empty_new')) ?></a>
                 &nbsp;
                 <a class="btn" href="import.php"><?= e(L('nav.import')) ?></a>
             </p>
         <?php else: ?>
-            <p style="color:var(--text-dim);margin:0"><?= e(L('tree.no_person_found')) ?></p>
+            <p class="u-color-text-dim u-margin-0"><?= e(L('tree.no_person_found')) ?></p>
         <?php endif; ?>
     </div>
 <?php endif; ?>

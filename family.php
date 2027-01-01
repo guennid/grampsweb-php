@@ -225,11 +225,11 @@ include __DIR__ . '/includes/header.php';
 <div class="card profile-head">
     <div class="profile-info">
         <?= crud_edit_button('family.php', (int)$family['id']) ?>
-        <h2 style="margin:0 0 4px"><?= e(L('family.title', $family['gramps_id'])) ?> <?= dt_priv_badge($family['priv'] ?? 0) ?></h2>
+        <h2 class="u-margin-0-0-4px"><?= e(L('family.title', $family['gramps_id'])) ?> <?= dt_priv_badge($family['priv'] ?? 0) ?></h2>
         <?php if ($tags): ?>
-            <p style="margin:0 0 10px">
+            <p class="u-margin-0-0-10px">
                 <?php foreach ($tags as $t): ?>
-                    <span class="tag-chip" <?= $t['color'] ? 'style="background:' . e($t['color']) . '"' : '' ?>><?= e($t['name']) ?></span>
+                    <span class="tag-chip" <?= $t['color'] ? 'data-css="' . e(json_encode(['background' => $t['color']])) . '"' : '' ?>><?= e($t['name']) ?></span>
                 <?php endforeach; ?>
             </p>
         <?php endif; ?>
@@ -250,10 +250,10 @@ include __DIR__ . '/includes/header.php';
         <div class="card">
             <h3><?= e(L('type.events')) ?> (<?= count($famEvents) ?>)</h3>
             <?php if ($fevtMsg): ?>
-                <p style="margin:0 0 10px;color:var(--primary);font-size:14px">&#10003; <?= e($fevtMsg) ?></p>
+                <p class="u-margin-0-0-10px u-color-primary u-font-size-14px">&#10003; <?= e($fevtMsg) ?></p>
             <?php endif; ?>
             <?php if ($fevtError): ?>
-                <p style="margin:0 0 10px;color:#c62828;font-size:14px"><?= e($fevtError) ?></p>
+                <p class="u-margin-0-0-10px u-color-c62828 u-font-size-14px"><?= e($fevtError) ?></p>
             <?php endif; ?>
             <?php if ($famEvents): ?>
                 <table class="data">
@@ -265,14 +265,14 @@ include __DIR__ . '/includes/header.php';
                             <td><?= e(dt_event_date($ev['date_val'], $ev['date_raw'])) ?></td>
                             <td><?= e($ev['place_name'] ?? '–') ?></td>
                             <?php if (is_editor()): ?>
-                                <td style="white-space:nowrap;text-align:right">
+                                <td class="u-white-space-nowrap u-text-align-right">
                                     <a class="btn btn-sm" href="family.php?id=<?= $fid ?>&amp;edit_event=<?= (int)$ev['id'] ?>"><?= e(L('common.edit')) ?></a>
-                                    <form method="post" style="display:inline"
-                                          onsubmit="return confirm('<?= e(L("event.confirm_delete")) ?>')">
+                                    <form class="u-display-inline" method="post"
+                                          data-confirm="<?= e(L("event.confirm_delete")) ?>">
                                         <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                                         <input type="hidden" name="fevt_action" value="delete">
                                         <input type="hidden" name="event_id" value="<?= (int)$ev['id'] ?>">
-                                        <button class="btn btn-sm" style="color:#c62828"><?= e(L('common.delete')) ?></button>
+                                        <button class="btn btn-sm u-color-c62828"><?= e(L('common.delete')) ?></button>
                                     </form>
                                 </td>
                             <?php endif; ?>
@@ -281,12 +281,12 @@ include __DIR__ . '/includes/header.php';
                     </tbody>
                 </table>
             <?php else: ?>
-                <p style="color:var(--text-dim);margin:0"><?= e(L('event.none')) ?></p>
+                <p class="u-color-text-dim u-margin-0"><?= e(L('event.none')) ?></p>
             <?php endif; ?>
 
             <?php if (is_editor()): ?>
                 <!-- Ereignis anlegen / bearbeiten -->
-                <form method="post" style="margin-top:14px;border-top:1px solid var(--border);padding-top:12px">
+                <form class="u-margin-top-14px u-border-top-1px-solid-border u-padding-top-12px" method="post">
                     <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                     <input type="hidden" name="fevt_action" value="save">
                     <input type="hidden" name="event_id" value="<?= $editEvent ? (int)$editEvent['id'] : '' ?>">
@@ -295,22 +295,22 @@ include __DIR__ . '/includes/header.php';
                             <option value="<?= e($t) ?>"></option>
                         <?php endforeach; ?>
                     </datalist>
-                    <label style="display:block;font-size:13px;font-weight:600;margin-bottom:6px">
+                    <label class="u-display-block u-font-size-13px u-font-weight-600 u-margin-bottom-6px">
                         <?= $editEvent ? e(L('event.edit_title')) : e(L('event.new_title')) ?>
                     </label>
-                    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
-                        <input type="text" name="event_type" list="evt-type-dl" required
-                               style="max-width:170px" placeholder="<?= e(L('col.type')) ?>"
+                    <div class="u-display-flex u-flex-wrap-wrap u-gap-8px u-align-items-center">
+                        <input class="u-max-width-170px" type="text" name="event_type" list="evt-type-dl" required
+                               placeholder="<?= e(L('col.type')) ?>"
                                value="<?= e($editEvent ? evt_label((string)$editEvent['event_type']) : '') ?>">
                         <input type="date" name="date_val" title="<?= e(L('col.date')) ?>"
                                value="<?= e($editEvent['date_val'] ?? '') ?>">
-                        <input type="text" name="date_raw" style="max-width:150px"
+                        <input class="u-max-width-150px" type="text" name="date_raw"
                                placeholder="<?= e(L('field.date_raw')) ?>"
                                value="<?= e($editEvent['date_raw'] ?? '') ?>">
-                        <input type="text" name="place_name" style="max-width:150px"
+                        <input class="u-max-width-150px" type="text" name="place_name"
                                placeholder="<?= e(L('col.place')) ?>"
                                value="<?= e($editEvent['place_name'] ?? '') ?>">
-                        <input type="text" name="description" style="max-width:200px"
+                        <input class="u-max-width-200px" type="text" name="description"
                                placeholder="<?= e(L('col.description')) ?>"
                                value="<?= e($editEvent['description'] ?? '') ?>">
                         <button class="btn btn-sm"><?= e(L('common.save')) ?></button>
@@ -323,10 +323,10 @@ include __DIR__ . '/includes/header.php';
         </div>
 
         <?php if ($famMsg): ?>
-            <div class="card"><p style="margin:0;color:var(--primary);font-size:14px">&#10003; <?= e($famMsg) ?></p></div>
+            <div class="card"><p class="u-margin-0 u-color-primary u-font-size-14px">&#10003; <?= e($famMsg) ?></p></div>
         <?php endif; ?>
         <?php if ($famError): ?>
-            <div class="card"><p style="margin:0;color:#c62828;font-size:14px"><?= e($famError) ?></p></div>
+            <div class="card"><p class="u-margin-0 u-color-c62828 u-font-size-14px"><?= e($famError) ?></p></div>
         <?php endif; ?>
 
         <?php if (is_editor()): ?>
@@ -341,22 +341,22 @@ include __DIR__ . '/includes/header.php';
                         $curName = $p0 ? trim($p0['prefix'] . ' ' . $p0['given_name'] . ' ' . $p0['surname']) : '?';
                     }
                 ?>
-                    <form method="post" style="margin:0 0 10px">
+                    <form class="u-margin-0-0-10px" method="post">
                         <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                         <input type="hidden" name="fam_action" value="set_partner">
                         <input type="hidden" name="slot" value="<?= $slot ?>">
-                        <label style="display:block;font-size:12px;font-weight:600;color:var(--text-dim);margin-bottom:4px">
+                        <label class="u-display-block u-font-size-12px u-font-weight-600 u-color-text-dim u-margin-bottom-4px">
                             <?= e($label) ?><?= $curId ? ' (' . e(L('family.current', $curName)) . ')' : ':' ?>
                         </label>
-                        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
-                            <input type="text" name="person_id" data-people-picker="1"
-                                   style="max-width:280px" autocomplete="off"
+                        <div class="u-display-flex u-flex-wrap-wrap u-gap-6px u-align-items-center">
+                            <input class="u-max-width-280px" type="text" name="person_id" data-people-picker="1"
+                                   autocomplete="off"
                                    placeholder="<?= e(L('common.search_name')) ?>">
                             <button class="btn btn-sm"><?= e(L('family.set_partner')) ?></button>
                             <?php if ($curId): ?>
-                                <button class="btn btn-sm" name="fam_action" value="clear_partner"
-                                        onclick="return confirm('<?= e(L("family.confirm_clear")) ?>')"
-                                        style="color:#c62828"><?= e(L('family.clear')) ?></button>
+                                <button class="btn btn-sm u-color-c62828" name="fam_action" value="clear_partner"
+                                        data-confirm="<?= e(L("family.confirm_clear")) ?>"
+                                       ><?= e(L('family.clear')) ?></button>
                             <?php endif; ?>
                         </div>
                     </form>
@@ -376,13 +376,13 @@ include __DIR__ . '/includes/header.php';
                             <td><?= e(['M' => L('common.male'), 'F' => L('common.female')][$c['sex']] ?? L('common.unknown')) ?></td>
                             <td><?= e($c['gramps_id']) ?></td>
                             <?php if (is_editor()): ?>
-                                <td style="text-align:right">
-                                    <form method="post" style="display:inline"
-                                          onsubmit="return confirm('<?= e(L("family.confirm_remove_child")) ?>')">
+                                <td class="u-text-align-right">
+                                    <form class="u-display-inline" method="post"
+                                          data-confirm="<?= e(L("family.confirm_remove_child")) ?>">
                                         <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                                         <input type="hidden" name="fam_action" value="del_child">
                                         <input type="hidden" name="child_id" value="<?= (int)$c['id'] ?>">
-                                        <button class="btn btn-sm" style="color:#c62828" title="<?= e(L('family.remove_link')) ?>">&#10005;</button>
+                                        <button class="btn btn-sm u-color-c62828" title="<?= e(L('family.remove_link')) ?>">&#10005;</button>
                                     </form>
                                 </td>
                             <?php endif; ?>
@@ -391,19 +391,19 @@ include __DIR__ . '/includes/header.php';
                     </tbody>
                 </table>
             <?php else: ?>
-                <p style="color:var(--text-dim);margin:0"><?= e(L('family.no_children')) ?></p>
+                <p class="u-color-text-dim u-margin-0"><?= e(L('family.no_children')) ?></p>
             <?php endif; ?>
 
             <?php if (is_editor()): ?>
-                <form method="post" style="margin-top:14px;border-top:1px solid var(--border);padding-top:12px">
+                <form class="u-margin-top-14px u-border-top-1px-solid-border u-padding-top-12px" method="post">
                     <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                     <input type="hidden" name="fam_action" value="add_child">
-                    <label style="display:block;font-size:13px;font-weight:600;margin-bottom:6px">
+                    <label class="u-display-block u-font-size-13px u-font-weight-600 u-margin-bottom-6px">
                         <?= e(L('family.add_child')) ?>
                     </label>
-                    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
-                        <input type="text" name="child_id" data-people-picker="1"
-                               style="max-width:280px" autocomplete="off"
+                    <div class="u-display-flex u-flex-wrap-wrap u-gap-8px u-align-items-center">
+                        <input class="u-max-width-280px" type="text" name="child_id" data-people-picker="1"
+                               autocomplete="off"
                                placeholder="<?= e(L('common.search_name')) ?>">
                         <button class="btn btn-sm"><?= e(L('family.add_child_btn')) ?></button>
                     </div>
@@ -427,7 +427,7 @@ include __DIR__ . '/includes/header.php';
         <?php if ($urls): ?>
             <div class="card">
                 <h3><?= e(L('common.weblinks')) ?></h3>
-                <ul style="margin:0;padding-left:18px;font-size:13px">
+                <ul class="u-margin-0 u-padding-left-18px u-font-size-13px">
                 <?php foreach ($urls as $u): ?>
                     <li><a href="<?= e($u['href']) ?>" target="_blank" rel="noopener"><?= e($u['description'] ?: $u['href']) ?></a>
                         <?php if ($u['link_type']): ?> <small>(<?= e($u['link_type']) ?>)</small><?php endif; ?></li>
@@ -441,14 +441,14 @@ include __DIR__ . '/includes/header.php';
             <?php if ($notes): ?>
                 <?php foreach ($notes as $n): ?>
                     <div class="note-block">
-                        <p style="margin:0;white-space:pre-line"><?= e($n['text']) ?></p>
+                        <p class="u-margin-0 u-white-space-pre-line"><?= e($n['text']) ?></p>
                         <?php if ($n['note_type'] && $n['note_type'] !== 'Regular'): ?>
-                            <p style="margin:6px 0 0;font-size:12px;color:var(--text-dim)"><?= e(L('col.type')) ?>: <?= e($n['note_type']) ?></p>
+                            <p class="u-margin-6px-0-0 u-font-size-12px u-color-text-dim"><?= e(L('col.type')) ?>: <?= e($n['note_type']) ?></p>
                         <?php endif; ?>
                     </div>
                 <?php endforeach; ?>
             <?php else: ?>
-                <p style="color:var(--text-dim);margin:0"><?= e(L('common.no_notes')) ?></p>
+                <p class="u-color-text-dim u-margin-0"><?= e(L('common.no_notes')) ?></p>
             <?php endif; ?>
         </div>
     </div>

@@ -60,7 +60,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $regAllowed) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= e(L('common.register')) ?> &middot; <?= e(SITE_NAME) ?></title>
-<link rel="stylesheet" href="assets/css/style.css?v=<?= filemtime(__DIR__ . '/../assets/css/style.css') ?>">
+<link rel="stylesheet" href="assets/css/style.css?v=<?= filemtime(__DIR__ . '/assets/css/style.css') ?>">
+<link rel="stylesheet" href="assets/css/utilities.css?v=<?= filemtime(__DIR__ . '/assets/css/utilities.css') ?>">
 </head>
 <body class="login-body">
 
@@ -103,7 +104,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $regAllowed) {
             <input type="password" id="password2" name="password2" required
                    minlength="<?= (int)$pwPolicy['min_length'] ?>" autocomplete="new-password">
         </div>
-        <p class="login-hint" style="margin-top:0">
+        <p class="login-hint u-margin-top-0">
             <strong><?= e(L('pw.rules_heading')) ?></strong><br>
             <?= e(implode(' · ', $pwRules)) ?>
         </p>

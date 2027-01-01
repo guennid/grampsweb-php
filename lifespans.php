@@ -109,15 +109,15 @@ include __DIR__ . '/includes/header.php';
 <!-- Auswahlleiste (Position wie in tree.php: Suche oberhalb der Tabs) -->
 <div class="card">
     <!-- Personensuche + Generationen wie in tree.php/timeline.php -->
-    <form method="get" action="lifespans.php" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
-        <div class="field" style="flex:1;min-width:220px;margin:0">
-            <label for="q" style="display:block;font-size:13px;color:var(--text-dim);margin-bottom:4px"><?= e(L('tree.search_person')) ?></label>
-            <input type="text" id="q" name="q" value="<?= e($lsQ) ?>" placeholder="<?= e(L('tree.enter_name')) ?>"
-                   style="width:100%;box-sizing:border-box;padding:9px 12px;border:1px solid var(--border);border-radius:4px;font-size:14px">
+    <form class="u-display-flex u-gap-10px u-flex-wrap-wrap u-align-items-flex-end" method="get" action="lifespans.php">
+        <div class="field u-flex-1 u-min-width-220px u-margin-0">
+            <label class="u-display-block u-font-size-13px u-color-text-dim u-margin-bottom-4px" for="q"><?= e(L('tree.search_person')) ?></label>
+            <input class="u-width-100 u-box-sizing-border-box u-padding-9px-12px u-border-1px-solid-border u-border-radius-4px u-font-size-14px" type="text" id="q" name="q" value="<?= e($lsQ) ?>" placeholder="<?= e(L('tree.enter_name')) ?>"
+                  >
         </div>
-        <div class="field" style="margin:0">
-            <label for="gen" style="display:block;font-size:13px;color:var(--text-dim);margin-bottom:4px"><?= e(L('tree.generations')) ?></label>
-            <select id="gen" name="gen" style="padding:9px 12px;border:1px solid var(--border);border-radius:4px;font-size:14px">
+        <div class="field u-margin-0">
+            <label class="u-display-block u-font-size-13px u-color-text-dim u-margin-bottom-4px" for="gen"><?= e(L('tree.generations')) ?></label>
+            <select class="u-padding-9px-12px u-border-1px-solid-border u-border-radius-4px u-font-size-14px" id="gen" name="gen">
                 <?php for ($g = 1; $g <= 10; $g++): ?>
                     <option value="<?= $g ?>" <?= $g === $lsGen ? 'selected' : '' ?>><?= $g ?></option>
                 <?php endfor; ?>
@@ -128,14 +128,14 @@ include __DIR__ . '/includes/header.php';
             <input type="hidden" name="id" value="<?= (int)$mainPerson['id'] ?>">
         <?php endif; ?>
         <input type="hidden" name="view" value="<?= e($lsView) ?>">
-        <div style="margin:0">
+        <div class="u-margin-0">
             <button type="submit" class="btn"><?= e(L('tree.show')) ?></button>
         </div>
     </form>
     <?php if ($lsSearch): ?>
-        <div style="margin-top:12px;border-top:1px solid var(--border);padding-top:10px">
-            <p style="margin:0 0 6px;font-size:13px;color:var(--text-dim)"><?= e(L('tree.hits_hint')) ?></p>
-            <ul class="item-list" style="margin:0">
+        <div class="u-margin-top-12px u-border-top-1px-solid-border u-padding-top-10px">
+            <p class="u-margin-0-0-6px u-font-size-13px u-color-text-dim"><?= e(L('tree.hits_hint')) ?></p>
+            <ul class="item-list u-margin-0">
             <?php foreach ($lsSearch as $r): ?>
                 <li><span class="item-main">
                     <span class="item-title">
@@ -159,7 +159,7 @@ include __DIR__ . '/includes/header.php';
     $tabActive = 'lifespans';
     include __DIR__ . '/includes/tree_tabs.php';
     ?>
-    <h2 style="margin:0 0 4px;font-size:18px"><?= e(L('lifespans.title')) ?></h2>
+    <h2 class="u-margin-0-0-4px u-font-size-18px"><?= e(L('lifespans.title')) ?></h2>
     <?php if ($mainPerson):
         $lsViewKeys = ['anc'  => 'tree.ancestor_chart', 'desc' => 'tree.descendant_chart',
                        'hour' => 'tree.hourglass',      'rel'  => 'tree.relationship_chart',
@@ -167,14 +167,14 @@ include __DIR__ . '/includes/header.php';
         $lsName = trim((string)($mainPerson['prefix'] ?? '') . ' ' . (string)($mainPerson['given_name'] ?? '')
                      . ' ' . (string)($mainPerson['surname'] ?? ''));
     ?>
-        <p style="margin:0 0 6px;font-size:13px;color:var(--text-dim)">
+        <p class="u-margin-0-0-6px u-font-size-13px u-color-text-dim">
             <?= e(L('lifespans.scope')) ?>:
             <strong><a href="person.php?id=<?= (int)$mainPerson['id'] ?>"><?= e($lsName !== '' ? $lsName : '?') ?></a></strong>
             &middot; <?= e(L($lsViewKeys[$lsView])) ?>
             &middot; <?= count($scopeIds) ?> <?= e(L('timeline.persons')) ?>
         </p>
     <?php endif; ?>
-    <p style="margin:0 0 14px;font-size:13px;color:var(--text-dim)">
+    <p class="u-margin-0-0-14px u-font-size-13px u-color-text-dim">
         <?= e(L('lifespans.intro')) ?>
         &nbsp;
         <span class="tl-chip tl-chip-dead"></span> <?= e(L('lifespans.dead')) ?>
@@ -183,7 +183,7 @@ include __DIR__ . '/includes/header.php';
     </p>
 
     <?php if (!$people): ?>
-        <p style="color:var(--text-dim);margin:0">
+        <p class="u-color-text-dim u-margin-0">
             <?php if ($lsQ !== ''): ?>
                 <?= e(L('lifespans.no_match', $lsQ)) ?>
                 &nbsp;<a href="lifespans.php"><?= e(L('lifespans.reset')) ?></a>
@@ -195,14 +195,14 @@ include __DIR__ . '/includes/header.php';
     <div class="tl-wrap">
         <div class="tl-plot">
             <?php foreach ($ticks as $t): ?>
-                <div class="tl-vline" style="left:calc(220px + (100% - 220px) * <?= $frac($t) ?>)"></div>
+                <div class="tl-vline" data-css="<?= e(json_encode(['left' => 'calc(220px + (100% - 220px) * ' . $frac($t) . ')'])) ?>"></div>
             <?php endforeach; ?>
 
             <div class="tl-axis">
                 <div class="tl-name"><strong><?= e(L('col.name')) ?></strong></div>
                 <div class="tl-track">
                     <?php foreach ($ticks as $t): ?>
-                        <span class="tl-tick" style="left:<?= round($frac($t) * 100, 2) ?>%"><?= $t ?></span>
+                        <span class="tl-tick" data-css="<?= e(json_encode(['left' => round($frac($t) * 100, 2) . '%'])) ?>"><?= $t ?></span>
                     <?php endforeach; ?>
                 </div>
             </div>
@@ -234,11 +234,11 @@ include __DIR__ . '/includes/header.php';
                     <div class="tl-track">
                         <?php if ($f2 !== null && $f2 > $f1): ?>
                             <div class="tl-bar<?= $p['living'] ? ' tl-living' : '' ?><?= $est ? ' tl-est' : '' ?>"
-                                 style="left:<?= round($f1 * 100, 2) ?>%;width:<?= max(0.4, round(($f2 - $f1) * 100, 2)) ?>%"
-                                 title="<?= e($p['name'] . ' — ' . ($p['btxt'] ?: '?') . '–' . ($p['dtxt'] ?: ($p['living'] ? L('lifespans.living') : '?'))) ?>">
+                                 data-css="<?= e(json_encode(['left' => round($f1 * 100, 2) . '%', 'width' => max(0.4, round(($f2 - $f1) * 100, 2)) . '%'])) ?>"
+                                 title="<?= e($p['name'] . ' – ' . ($p['btxt'] ?: '?') . '–' . ($p['dtxt'] ?: ($p['living'] ? L('lifespans.living') : '?'))) ?>">
                             </div>
                             <?php if (($f2 - $f1) > 0.14): ?>
-                                <span class="tl-years" style="left:<?= round($f1 * 100, 2) ?>%;width:<?= round(($f2 - $f1) * 100, 2) ?>%">
+                                <span class="tl-years" data-css="<?= e(json_encode(['left' => round($f1 * 100, 2) . '%', 'width' => round(($f2 - $f1) * 100, 2) . '%'])) ?>">
                                     <?= ($p['b'] ?? '?') . '–' . ($p['d'] ?? ($p['living'] ? e(L('lifespans.today')) : '?')) ?>
                                 </span>
                             <?php endif; ?>

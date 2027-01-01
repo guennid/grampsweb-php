@@ -34,7 +34,7 @@ if (!$person) {
     $active     = 'people';
     include __DIR__ . '/includes/header.php';
     echo '<div class="card"><h3>' . e(L('person.not_found')) . '</h3>'
-       . '<p style="margin:0;color:var(--text-dim)">' . e(L('person.not_found_hint'))
+       . '<p class="u-margin-0 u-color-text-dim">' . e(L('person.not_found_hint'))
        . ' <a href="list.php?type=people">' . e(L('person.back_to_list')) . '</a></p></div>';
     include __DIR__ . '/includes/footer.php';
     exit;
@@ -532,7 +532,7 @@ $active     = 'people';
 include __DIR__ . '/includes/header.php';
 ?>
 
-<p style="margin-top:0"><a href="list.php?type=people">&larr; <?= e(L('person.back_to_list')) ?></a>
+<p class="u-margin-top-0"><a href="list.php?type=people">&larr; <?= e(L('person.back_to_list')) ?></a>
     &nbsp;&middot;&nbsp; <a href="tree.php?id=<?= (int)$person['id'] ?>"><?= e(L('person.show_in_tree')) ?></a>
     &nbsp;&middot;&nbsp; <a href="reports.php?report=ancestor&amp;person=<?= e((string)$person['gramps_id']) ?>"><?= e(L('reports.ancestor')) ?></a>
     &nbsp;&middot;&nbsp; <a href="reports.php?report=descendant&amp;person=<?= e((string)$person['gramps_id']) ?>"><?= e(L('reports.descendant')) ?></a>
@@ -551,15 +551,15 @@ include __DIR__ . '/includes/header.php';
 
     <div class="profile-info">
         <?php if (is_editor()): ?>
-            <div style="display:flex;justify-content:flex-end;align-items:center;gap:6px;margin-bottom:6px">
+            <div class="u-display-flex u-justify-content-flex-end u-align-items-center u-gap-6px u-margin-bottom-6px">
                 <button class="btn btn-sm" type="button"
-                        onclick="document.getElementById('add-menu').open = true">
+                        data-open-dialog="add-menu">
                     &#43; <?= e(L('common.add')) ?>
                 </button>
                 <a class="btn btn-sm btn-icon" href="person.php?id=<?= (int)$person['id'] ?>&edit=1"
                    title="<?= e(L('crud.edit_entry')) ?>">&#9998;</a>
-                <form method="post" action="delete.php" style="display:inline"
-                      onsubmit="return confirm('<?= e(L('list.confirm_delete', L('type.person'), (string)$person['gramps_id'])) ?>');">
+                <form class="u-display-inline" method="post" action="delete.php"
+                      data-confirm="<?= e(L('list.confirm_delete', L('type.person'), (string)$person['gramps_id'])) ?>">
                     <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                     <input type="hidden" name="type" value="people">
                     <input type="hidden" name="id" value="<?= (int)$person['id'] ?>">
@@ -568,16 +568,16 @@ include __DIR__ . '/includes/header.php';
                 </form>
             </div>
         <?php endif; ?>
-        <h2 style="margin:0 0 4px"><?= e($displayName) ?></h2>
-        <p style="margin:0 0 10px;color:var(--text-dim);font-size:13px">
+        <h2 class="u-margin-0-0-4px"><?= e($displayName) ?></h2>
+        <p class="u-margin-0-0-10px u-color-text-dim u-font-size-13px">
             <?= e($person['gramps_id']) ?> &middot; <?= e($sexLabel) ?>
             <?php if ($person['is_main']): ?> &middot; <strong><?= e(L('person.main')) ?></strong><?php endif; ?>
         </p>
 
         <?php if ($tags): ?>
-            <p style="margin:0 0 10px">
+            <p class="u-margin-0-0-10px">
                 <?php foreach ($tags as $t): ?>
-                    <span class="tag-chip" <?= $t['color'] ? 'style="background:' . e($t['color']) . '"' : '' ?>>
+                    <span class="tag-chip" <?= $t['color'] ? 'data-css="' . e(json_encode(['background' => $t['color']])) . '"' : '' ?>>
                         <?= e($t['name']) ?>
                     </span>
                 <?php endforeach; ?>
@@ -608,18 +608,18 @@ include __DIR__ . '/includes/header.php';
 </div>
 
 <?php if (!empty($_GET['deleted'])): ?>
-    <p style="margin:0 0 10px;color:var(--primary);font-size:14px">&#10003; <?= e(L('list.deleted')) ?></p>
+    <p class="u-margin-0-0-10px u-color-primary u-font-size-14px">&#10003; <?= e(L('list.deleted')) ?></p>
 <?php endif; ?>
 <div class="grid">
     <div>
         <!-- ---------- Ereignisse ---------- -->
         <div class="card">
-            <h3 style="margin:0"><?= e(L('type.events')) ?> (<?= count($events) ?>)</h3>
+            <h3 class="u-margin-0"><?= e(L('type.events')) ?> (<?= count($events) ?>)</h3>
             <?php if ($evtMsg): ?>
-                <p style="margin:0 0 10px;color:var(--primary);font-size:14px">&#10003; <?= e($evtMsg) ?></p>
+                <p class="u-margin-0-0-10px u-color-primary u-font-size-14px">&#10003; <?= e($evtMsg) ?></p>
             <?php endif; ?>
             <?php if ($evtError): ?>
-                <p style="margin:0 0 10px;color:#c62828;font-size:14px"><?= e($evtError) ?></p>
+                <p class="u-margin-0-0-10px u-color-c62828 u-font-size-14px"><?= e($evtError) ?></p>
             <?php endif; ?>
             <?php if ($events): ?>
                 <table class="data">
@@ -631,12 +631,12 @@ include __DIR__ . '/includes/header.php';
                             <td><?= e(fmt_event_date($ev['date_val'], $ev['date_raw'])) ?></td>
                             <td><?= e($ev['place_name'] ?? '–') ?></td>
                             <?php if (is_editor()): ?>
-                                <td style="white-space:nowrap">
-                                    <div style="display:flex;gap:6px;justify-content:flex-end;align-items:center">
+                                <td class="u-white-space-nowrap">
+                                    <div class="u-display-flex u-gap-6px u-justify-content-flex-end u-align-items-center">
                                         <a class="btn btn-sm btn-icon" title="<?= e(L('crud.edit_entry')) ?>"
                                            href="person.php?id=<?= $pid ?>&amp;edit_event=<?= (int)$ev['id'] ?>">&#9998;</a>
-                                        <form method="post" style="display:inline"
-                                              onsubmit="return confirm('<?= e(L("event.confirm_delete")) ?>')">
+                                        <form class="u-display-inline" method="post"
+                                              data-confirm="<?= e(L("event.confirm_delete")) ?>">
                                             <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                                             <input type="hidden" name="event_action" value="delete">
                                             <input type="hidden" name="event_id" value="<?= (int)$ev['id'] ?>">
@@ -651,30 +651,30 @@ include __DIR__ . '/includes/header.php';
                     </tbody>
                 </table>
             <?php else: ?>
-                <p style="color:var(--text-dim);margin:0"><?= e(L('event.none')) ?></p>
+                <p class="u-color-text-dim u-margin-0"><?= e(L('event.none')) ?></p>
             <?php endif; ?>
         </div>
 
         <!-- ---------- Familien ---------- -->
         <div class="card">
-            <h3 style="margin:0"><?= e(L('type.families')) ?></h3>
+            <h3 class="u-margin-0"><?= e(L('type.families')) ?></h3>
 
             <?php if ($relMsg): ?>
-                <p style="margin:0 0 10px;color:var(--primary);font-size:14px">&#10003; <?= e($relMsg) ?></p>
+                <p class="u-margin-0-0-10px u-color-primary u-font-size-14px">&#10003; <?= e($relMsg) ?></p>
             <?php endif; ?>
             <?php if ($relError): ?>
-                <p style="margin:0 0 10px;color:#c62828;font-size:14px"><?= e($relError) ?></p>
+                <p class="u-margin-0-0-10px u-color-c62828 u-font-size-14px"><?= e($relError) ?></p>
             <?php endif; ?>
 
             <?php if ($ownFamilies): ?>
-                <h4 style="margin:8px 0 6px;font-size:14px"><?= e(L('person.own_families')) ?></h4>
+                <h4 class="u-margin-8px-0-6px u-font-size-14px"><?= e(L('person.own_families')) ?></h4>
                 <?php foreach ($ownFamilies as $f):
                     $isHusband = ((int)$f['husband_pk'] === $pid);
                     $spouseName = $isHusband ? ($f['wife_name'] ?: '–') : ($f['husband_name'] ?: '–');
                     $spouseId   = $isHusband ? $f['wife_pk'] : $f['husband_pk'];
                 ?>
                     <div class="family-block">
-                        <p style="margin:0">
+                        <p class="u-margin-0">
                             <?= $spouseId ? person_link((int)$spouseId, trim($spouseName)) : e(trim($spouseName)) ?>
                             <?php if ($f['rel_type']): ?> <small>(<?= e($f['rel_type']) ?>)</small><?php endif; ?>
                             <?php $md = fmt_event_date($f['marriage_date'], $f['marriage_date_raw'] ?? null); ?>
@@ -682,11 +682,11 @@ include __DIR__ . '/includes/header.php';
                             <?= $f['marriage_place'] ? ' ' . e(L('person.in_place')) . ' ' . e($f['marriage_place']) : '' ?>
                         </p>
                         <?php if (is_editor()): ?>
-                            <div style="margin:4px 0 0;display:flex;gap:6px;align-items:center">
+                            <div class="u-margin-4px-0-0 u-display-flex u-gap-6px u-align-items-center">
                                 <a class="btn btn-sm btn-icon" title="<?= e(L('family.edit')) ?>"
                                    href="family.php?id=<?= (int)$f['id'] ?>&amp;edit=1">&#9998;</a>
-                                <form method="post" style="display:inline"
-                                      onsubmit="return confirm('<?= e(L("family.confirm_delete")) ?>')">
+                                <form class="u-display-inline" method="post"
+                                      data-confirm="<?= e(L("family.confirm_delete")) ?>">
                                     <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                                     <input type="hidden" name="rel_action" value="del_family">
                                     <input type="hidden" name="family_id" value="<?= (int)$f['id'] ?>">
@@ -697,21 +697,21 @@ include __DIR__ . '/includes/header.php';
                         <?php endif; ?>
                         <?php $kids = $childrenByFamily[$f['id']] ?? []; ?>
                         <?php if ($kids): ?>
-                            <div style="margin:4px 0 0;font-size:13px;color:var(--text-dim)">
+                            <div class="u-margin-4px-0-0 u-font-size-13px u-color-text-dim">
                                 <?= e(L('col.children')) ?>:
                                 <?php foreach ($kids as $k): ?>
-                                    <span style="white-space:nowrap">
+                                    <span class="u-white-space-nowrap">
                                         <?= person_link((int)$k['id'], trim($k['prefix'] . ' ' . $k['given_name'] . ' ' . $k['surname'])) ?>
                                         <?= dt_priv_badge($k['priv'] ?? 0) ?>
                                         <?php if (is_editor()): ?>
-                                            <form method="post" style="display:inline"
-                                                  onsubmit="return confirm('<?= e(L("family.confirm_remove_child")) ?>')">
+                                            <form class="u-display-inline" method="post"
+                                                  data-confirm="<?= e(L("family.confirm_remove_child")) ?>">
                                                 <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                                                 <input type="hidden" name="rel_action" value="del_child">
                                                 <input type="hidden" name="family_id" value="<?= (int)$f['id'] ?>">
                                                 <input type="hidden" name="child_id" value="<?= (int)$k['id'] ?>">
-                                                <button title="<?= e(L('family.remove_link')) ?>"
-                                                        style="border:none;background:none;color:#c62828;cursor:pointer;padding:0;font-size:13px">&#10005;</button>
+                                                <button class="u-border-none u-background-none u-color-c62828 u-cursor-pointer u-padding-0 u-font-size-13px" title="<?= e(L('family.remove_link')) ?>"
+                                                       >&#10005;</button>
                                             </form>
                                         <?php endif; ?>
                                     </span>
@@ -719,12 +719,12 @@ include __DIR__ . '/includes/header.php';
                             </div>
                         <?php endif; ?>
                         <?php if (is_editor()): ?>
-                            <form method="post" style="margin:6px 0 0;display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+                            <form class="u-margin-6px-0-0 u-display-flex u-flex-wrap-wrap u-gap-6px u-align-items-center" method="post">
                                 <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                                 <input type="hidden" name="rel_action" value="add_child">
                                 <input type="hidden" name="family_id" value="<?= (int)$f['id'] ?>">
-                                <input type="text" name="child_id" data-people-picker="1"
-                                       style="max-width:280px" autocomplete="off"
+                                <input class="u-max-width-280px" type="text" name="child_id" data-people-picker="1"
+                                       autocomplete="off"
                                        placeholder="<?= e(L('person.search_child')) ?>">
                                 <button class="btn btn-sm"><?= e(L('family.add_child_btn')) ?></button>
                             </form>
@@ -734,21 +734,21 @@ include __DIR__ . '/includes/header.php';
             <?php endif; ?>
 
             <?php if ($childFamilies): ?>
-                <h4 style="margin:12px 0 6px;font-size:14px"><?= e(L('person.parent_family')) ?></h4>
+                <h4 class="u-margin-12px-0-6px u-font-size-14px"><?= e(L('person.parent_family')) ?></h4>
                 <?php foreach ($childFamilies as $f): ?>
                     <div class="family-block">
-                        <p style="margin:0;font-size:14px">
+                        <p class="u-margin-0 u-font-size-14px">
                             <?= trim($f['husband_name']) !== '' ? e(trim($f['husband_name'])) : '–' ?>
                             &amp;
                             <?= trim($f['wife_name']) !== '' ? e(trim($f['wife_name'])) : '–' ?>
                             <?php if ($f['rel_type']): ?> <small>(<?= e($f['rel_type']) ?>)</small><?php endif; ?>
                         </p>
                         <?php if (is_editor()): ?>
-                            <div style="margin:4px 0 0;display:flex;gap:6px;align-items:center">
+                            <div class="u-margin-4px-0-0 u-display-flex u-gap-6px u-align-items-center">
                                 <a class="btn btn-sm btn-icon" title="<?= e(L('family.edit')) ?>"
                                    href="family.php?id=<?= (int)$f['id'] ?>&amp;edit=1">&#9998;</a>
-                                <form method="post" style="display:inline"
-                                      onsubmit="return confirm('<?= e(L("person.confirm_leave_family")) ?>')">
+                                <form class="u-display-inline" method="post"
+                                      data-confirm="<?= e(L("person.confirm_leave_family")) ?>">
                                     <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                                     <input type="hidden" name="rel_action" value="leave_family">
                                     <input type="hidden" name="family_id" value="<?= (int)$f['id'] ?>">
@@ -761,14 +761,14 @@ include __DIR__ . '/includes/header.php';
             <?php endif; ?>
 
             <?php if (!$ownFamilies && !$childFamilies): ?>
-                <p style="color:var(--text-dim);margin:0"><?= e(L('person.no_families')) ?></p>
+                <p class="u-color-text-dim u-margin-0"><?= e(L('person.no_families')) ?></p>
             <?php endif; ?>
         </div>
 
         <!-- ---------- Verbindungen ---------- -->
         <?php if ($associations): ?>
             <div class="card">
-                <h3 style="margin:0"><?= e(L('person.associations')) ?></h3>
+                <h3 class="u-margin-0"><?= e(L('person.associations')) ?></h3>
                 <?php if ($associations): ?>
                     <ul class="item-list">
                     <?php foreach ($associations as $a): ?>
@@ -778,19 +778,19 @@ include __DIR__ . '/includes/header.php';
                                 <span class="item-sub"><?= e($a['assoc_type'] ?: L('common.relationship')) ?></span>
                             </span>
                             <?php if (is_editor()): ?>
-                                <form method="post" style="display:inline"
-                                      onsubmit="return confirm('<?= e(L("person.confirm_delete_assoc")) ?>')">
+                                <form class="u-display-inline" method="post"
+                                      data-confirm="<?= e(L("person.confirm_delete_assoc")) ?>">
                                     <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                                     <input type="hidden" name="rel_action" value="del_assoc">
                                     <input type="hidden" name="other_id" value="<?= (int)$a['id'] ?>">
-                                    <button class="btn btn-sm" style="color:#c62828"><?= e(L('common.remove')) ?></button>
+                                    <button class="btn btn-sm u-color-c62828"><?= e(L('common.remove')) ?></button>
                                 </form>
                             <?php endif; ?>
                         </li>
                     <?php endforeach; ?>
                     </ul>
                 <?php else: ?>
-                    <p style="color:var(--text-dim);margin:0"><?= e(L('person.no_associations')) ?></p>
+                    <p class="u-color-text-dim u-margin-0"><?= e(L('person.no_associations')) ?></p>
                 <?php endif; ?>
             </div>
         <?php endif; ?>
@@ -799,13 +799,13 @@ include __DIR__ . '/includes/header.php';
     <div>
         <!-- ---------- Medien ---------- -->
         <div class="card">
-            <h3 style="margin:0"><?= e(L('type.media_plural')) ?> (<?= count($media) ?>)</h3>
+            <h3 class="u-margin-0"><?= e(L('type.media_plural')) ?> (<?= count($media) ?>)</h3>
 
             <?php if ($mediaMsg): ?>
-                <p style="margin:0 0 10px;color:var(--primary);font-size:14px">&#10003; <?= e($mediaMsg) ?></p>
+                <p class="u-margin-0-0-10px u-color-primary u-font-size-14px">&#10003; <?= e($mediaMsg) ?></p>
             <?php endif; ?>
             <?php if ($mediaError): ?>
-                <p style="margin:0 0 10px;color:#c62828;font-size:14px"><?= e($mediaError) ?></p>
+                <p class="u-margin-0-0-10px u-color-c62828 u-font-size-14px"><?= e($mediaError) ?></p>
             <?php endif; ?>
 
             <?php if ($media): ?>
@@ -828,12 +828,12 @@ include __DIR__ . '/includes/header.php';
                             <?php if ($m['description']): ?>
                                 <span class="item-sub"><?= e(mb_strimwidth($m['description'], 0, 90, '…')) ?></span>
                             <?php elseif (!$mHas && !empty($m['file_name'])): ?>
-                                <span class="item-sub" style="color:#c62828"><?= e(L('person.media_file_missing')) ?></span>
+                                <span class="item-sub u-color-c62828"><?= e(L('person.media_file_missing')) ?></span>
                             <?php endif; ?>
                         </span>
                         <?php if (is_editor()): ?>
-                            <form method="post" style="margin:0"
-                                  onsubmit="return confirm('<?= e(L('list.confirm_delete', L('type.media'), (string)$m['gramps_id'])) ?>')">
+                            <form class="u-margin-0" method="post"
+                                  data-confirm="<?= e(L('list.confirm_delete', L('type.media'), (string)$m['gramps_id'])) ?>">
                                 <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                                 <input type="hidden" name="item_action" value="delete">
                                 <input type="hidden" name="item_type" value="media">
@@ -846,34 +846,34 @@ include __DIR__ . '/includes/header.php';
                 <?php endforeach; ?>
                 </ul>
             <?php else: ?>
-                <p style="color:var(--text-dim);margin:0"><?= e(L('person.no_media')) ?></p>
+                <p class="u-color-text-dim u-margin-0"><?= e(L('person.no_media')) ?></p>
             <?php endif; ?>
         </div>
 
         <!-- ---------- Notizen ---------- -->
         <div class="card">
-            <h3 style="margin:0"><?= e(L('type.notes')) ?> (<?= count($notes) ?>)</h3>
+            <h3 class="u-margin-0"><?= e(L('type.notes')) ?> (<?= count($notes) ?>)</h3>
 
             <?php if ($refMsg !== null && ($_POST['ref_action'] ?? '') === 'new_note'): ?>
-                <p style="margin:10px 0 0;color:var(--primary);font-size:14px">&#10003; <?= e($refMsg) ?></p>
+                <p class="u-margin-10px-0-0 u-color-primary u-font-size-14px">&#10003; <?= e($refMsg) ?></p>
             <?php endif; ?>
             <?php if ($refError !== null && ($_POST['ref_action'] ?? '') === 'new_note'): ?>
-                <p style="margin:10px 0 0;color:#c62828;font-size:14px"><?= e($refError) ?></p>
+                <p class="u-margin-10px-0-0 u-color-c62828 u-font-size-14px"><?= e($refError) ?></p>
             <?php endif; ?>
 
             <?php if ($notes): ?>
                 <?php foreach ($notes as $n): ?>
                     <div class="note-block">
-                        <p style="margin:0;white-space:pre-line"><?= e($n['text']) ?></p>
+                        <p class="u-margin-0 u-white-space-pre-line"><?= e($n['text']) ?></p>
                         <?php if ($n['note_type'] && $n['note_type'] !== 'Regular'): ?>
-                            <p style="margin:6px 0 0;font-size:12px;color:var(--text-dim)"><?= e(L('col.type')) ?>: <?= e($n['note_type']) ?></p>
+                            <p class="u-margin-6px-0-0 u-font-size-12px u-color-text-dim"><?= e(L('col.type')) ?>: <?= e($n['note_type']) ?></p>
                         <?php endif; ?>
                         <?php if (is_editor()): ?>
-                            <div style="margin:6px 0 0;display:flex;gap:6px;align-items:center">
+                            <div class="u-margin-6px-0-0 u-display-flex u-gap-6px u-align-items-center">
                                 <a class="btn btn-sm btn-icon" title="<?= e(L('crud.edit_entry')) ?>"
                                    href="note.php?id=<?= (int)$n['id'] ?>&amp;edit=1">&#9998;</a>
-                                <form method="post" style="display:inline"
-                                      onsubmit="return confirm('<?= e(L('list.confirm_delete', L('type.note'), (string)$n['gramps_id'])) ?>')">
+                                <form class="u-display-inline" method="post"
+                                      data-confirm="<?= e(L('list.confirm_delete', L('type.note'), (string)$n['gramps_id'])) ?>">
                                     <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                                     <input type="hidden" name="item_action" value="delete">
                                     <input type="hidden" name="item_type" value="notes">
@@ -886,19 +886,19 @@ include __DIR__ . '/includes/header.php';
                     </div>
                 <?php endforeach; ?>
             <?php else: ?>
-                <p style="color:var(--text-dim);margin:10px 0 0"><?= e(L('common.no_notes')) ?></p>
+                <p class="u-color-text-dim u-margin-10px-0-0"><?= e(L('common.no_notes')) ?></p>
             <?php endif; ?>
         </div>
 
         <!-- ---------- Quellenzitate ---------- -->
         <div class="card">
-            <h3 style="margin:0"><?= e(L('type.sources')) ?> (<?= count($citations) ?>)</h3>
+            <h3 class="u-margin-0"><?= e(L('type.sources')) ?> (<?= count($citations) ?>)</h3>
 
             <?php if ($refMsg !== null && ($_POST['ref_action'] ?? '') === 'new_citation'): ?>
-                <p style="margin:0 0 10px;color:var(--primary);font-size:14px">&#10003; <?= e($refMsg) ?></p>
+                <p class="u-margin-0-0-10px u-color-primary u-font-size-14px">&#10003; <?= e($refMsg) ?></p>
             <?php endif; ?>
             <?php if ($refError !== null && ($_POST['ref_action'] ?? '') === 'new_citation'): ?>
-                <p style="margin:0 0 10px;color:#c62828;font-size:14px"><?= e($refError) ?></p>
+                <p class="u-margin-0-0-10px u-color-c62828 u-font-size-14px"><?= e($refError) ?></p>
             <?php endif; ?>
 
             <?php if ($citations): ?>
@@ -913,15 +913,15 @@ include __DIR__ . '/includes/header.php';
                                 <?= $c['date_raw'] ? ' · ' . e($c['date_raw']) : '' ?>
                             </span>
                             <?php if ($c['text']): ?>
-                                <span class="item-sub" style="display:block;margin-top:2px"><?= e(mb_strimwidth($c['text'], 0, 120, '…')) ?></span>
+                                <span class="item-sub u-display-block u-margin-top-2px"><?= e(mb_strimwidth($c['text'], 0, 120, '…')) ?></span>
                             <?php endif; ?>
                         </span>
                         <?php if (is_editor()): ?>
-                            <span style="display:flex;gap:6px;align-items:center">
+                            <span class="u-display-flex u-gap-6px u-align-items-center">
                                 <a class="btn btn-sm btn-icon" title="<?= e(L('crud.edit_entry')) ?>"
                                    href="citation.php?id=<?= (int)$c['id'] ?>&amp;edit=1">&#9998;</a>
-                                <form method="post" style="display:inline"
-                                      onsubmit="return confirm('<?= e(L('list.confirm_delete', L('type.citation'), (string)$c['gramps_id'])) ?>')">
+                                <form class="u-display-inline" method="post"
+                                      data-confirm="<?= e(L('list.confirm_delete', L('type.citation'), (string)$c['gramps_id'])) ?>">
                                     <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                                     <input type="hidden" name="item_action" value="delete">
                                     <input type="hidden" name="item_type" value="citations">
@@ -935,7 +935,7 @@ include __DIR__ . '/includes/header.php';
                 <?php endforeach; ?>
                 </ul>
             <?php else: ?>
-                <p style="color:var(--text-dim);margin:0"><?= e(L('common.no_citations')) ?></p>
+                <p class="u-color-text-dim u-margin-0"><?= e(L('common.no_citations')) ?></p>
             <?php endif; ?>
         </div>
 
@@ -951,7 +951,7 @@ include __DIR__ . '/includes/header.php';
                     </table>
                 <?php endif; ?>
                 <?php if ($urls): ?>
-                    <ul style="margin:10px 0 0;padding-left:18px;font-size:13px">
+                    <ul class="u-margin-10px-0-0 u-padding-left-18px u-font-size-13px">
                     <?php foreach ($urls as $u): ?>
                         <li>
                             <a href="<?= e($u['href']) ?>" target="_blank" rel="noopener"><?= e($u['description'] ?: $u['href']) ?></a>
@@ -966,46 +966,20 @@ include __DIR__ . '/includes/header.php';
 </div>
 
 <?php if (is_editor()): ?>
-<script>
-// Oeffnet einen Dialog und schliesst vorher alle anderen
-function openDlg(id) {
-    document.querySelectorAll('dialog.crud-dialog[open]').forEach(function (d) { d.open = false; });
-    var el = document.getElementById(id);
-    if (!el) { return; }
-    if (id === 'new-event') {
-        // Beim Oeffnen aus dem Menue immer ein leeres Formular zeigen
-        // (auch wenn die Seite im Bearbeitungsmodus gerendert wurde oder
-        // der Browser Autofill-Werte eingefuegt hat)
-        var f = el.querySelector('form');
-        if (f) {
-            var eid = f.querySelector('input[name="event_id"]');
-            if (eid) { eid.value = ''; }
-            ['event_type', 'date_val', 'date_raw', 'place_name', 'description'].forEach(function (n) {
-                var inp = f.querySelector('[name="' + n + '"]');
-                if (inp) { inp.value = ''; }
-            });
-            var h = el.querySelector('h3');
-            if (h && h.hasAttribute('data-new-title')) { h.textContent = h.getAttribute('data-new-title'); }
-        }
-    }
-    el.open = true;
-}
-</script>
-
 <!-- ---------- Auswahldialog: Was moechten Sie hinzufuegen? ---------- -->
 <dialog id="add-menu" class="crud-dialog">
     <h3><?= e(L('person.add_what')) ?></h3>
-    <div style="display:flex;flex-direction:column;gap:8px;min-width:260px">
-        <button type="button" class="btn btn-outline" onclick="openDlg('new-event')"><?= e(L('event.new_title')) ?></button>
-        <button type="button" class="btn btn-outline" onclick="openDlg('new-family')"><?= e(L('family.new_title')) ?></button>
-        <button type="button" class="btn btn-outline" onclick="openDlg('new-parents')"><?= e(L('person.new_parents')) ?></button>
-        <button type="button" class="btn btn-outline" onclick="openDlg('new-assoc')"><?= e(L('person.new_assoc_title')) ?></button>
-        <button type="button" class="btn btn-outline" onclick="openDlg('new-note')"><?= e(L('person.new_note')) ?></button>
-        <button type="button" class="btn btn-outline" onclick="openDlg('new-citation')"><?= e(L('person.new_citation')) ?></button>
-        <button type="button" class="btn btn-outline" onclick="openDlg('new-media')"><?= e(L('person.upload_media')) ?></button>
+    <div class="u-display-flex u-flex-direction-column u-gap-8px u-min-width-260px">
+        <button type="button" class="btn btn-outline" data-open-dialog="new-event"><?= e(L('event.new_title')) ?></button>
+        <button type="button" class="btn btn-outline" data-open-dialog="new-family"><?= e(L('family.new_title')) ?></button>
+        <button type="button" class="btn btn-outline" data-open-dialog="new-parents"><?= e(L('person.new_parents')) ?></button>
+        <button type="button" class="btn btn-outline" data-open-dialog="new-assoc"><?= e(L('person.new_assoc_title')) ?></button>
+        <button type="button" class="btn btn-outline" data-open-dialog="new-note"><?= e(L('person.new_note')) ?></button>
+        <button type="button" class="btn btn-outline" data-open-dialog="new-citation"><?= e(L('person.new_citation')) ?></button>
+        <button type="button" class="btn btn-outline" data-open-dialog="new-media"><?= e(L('person.upload_media')) ?></button>
     </div>
-    <p style="text-align:right;margin-bottom:0">
-        <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').open = false"><?= e(L('common.cancel')) ?></button>
+    <p class="u-text-align-right u-margin-bottom-0">
+        <button type="button" class="btn btn-ghost" data-close-dialog="1"><?= e(L('common.cancel')) ?></button>
     </p>
 </dialog>
 
@@ -1017,11 +991,11 @@ function openDlg(id) {
         <input type="hidden" name="ref_action" value="new_note">
         <h3><?= e(L('person.new_note')) ?></h3>
         <p>
-            <textarea name="note_text" rows="5" required style="width:100%;box-sizing:border-box"
+            <textarea class="u-width-100 u-box-sizing-border-box" name="note_text" rows="5" required
                       placeholder="<?= e(L('person.note_placeholder')) ?>"></textarea>
         </p>
-        <p style="text-align:right;margin-bottom:0">
-            <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').open = false"><?= e(L('common.cancel')) ?></button>
+        <p class="u-text-align-right u-margin-bottom-0">
+            <button type="button" class="btn btn-ghost" data-close-dialog="1"><?= e(L('common.cancel')) ?></button>
             <button type="submit" class="btn"><?= e(L('common.save')) ?></button>
         </p>
     </form>
@@ -1034,21 +1008,21 @@ function openDlg(id) {
         <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
         <input type="hidden" name="ref_action" value="new_citation">
         <h3><?= e(L('person.new_citation')) ?></h3>
-        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
-            <input type="text" name="src_title" required style="flex:2;min-width:180px"
+        <div class="u-display-flex u-flex-wrap-wrap u-gap-8px u-align-items-center">
+            <input class="u-flex-2 u-min-width-180px" type="text" name="src_title" required
                    placeholder="<?= e(L('col.title')) ?> *">
-            <input type="text" name="src_author" style="flex:1;min-width:130px"
+            <input class="u-flex-1 u-min-width-130px" type="text" name="src_author"
                    placeholder="<?= e(L('col.author')) ?>">
-            <input type="text" name="src_publication" style="flex:1;min-width:130px"
+            <input class="u-flex-1 u-min-width-130px" type="text" name="src_publication"
                    placeholder="<?= e(L('col.publication')) ?>">
-            <input type="text" name="cit_page" style="max-width:90px"
+            <input class="u-max-width-90px" type="text" name="cit_page"
                    placeholder="<?= e(L('col.page')) ?>">
         </div>
-        <textarea name="cit_text" rows="2" style="width:100%;box-sizing:border-box;margin-top:8px"
+        <textarea class="u-width-100 u-box-sizing-border-box u-margin-top-8px" name="cit_text" rows="2"
                   placeholder="<?= e(L('col.text')) ?>"></textarea>
-        <p style="margin:6px 0 8px;font-size:12px;color:var(--text-dim)"><?= e(L('person.src_hint')) ?></p>
-        <p style="text-align:right;margin-bottom:0">
-            <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').open = false"><?= e(L('common.cancel')) ?></button>
+        <p class="u-margin-6px-0-8px u-font-size-12px u-color-text-dim"><?= e(L('person.src_hint')) ?></p>
+        <p class="u-text-align-right u-margin-bottom-0">
+            <button type="button" class="btn btn-ghost" data-close-dialog="1"><?= e(L('common.cancel')) ?></button>
             <button type="submit" class="btn"><?= e(L('common.save')) ?></button>
         </p>
     </form>
@@ -1067,24 +1041,24 @@ function openDlg(id) {
             <?php endforeach; ?>
         </datalist>
         <h3 data-new-title="<?= e(L('event.new_title')) ?>"><?= $editEvent ? e(L('event.edit_title')) : e(L('event.new_title')) ?></h3>
-        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
-            <input type="text" name="event_type" list="evt-type-dl" required autocomplete="off"
-                   style="max-width:170px" placeholder="<?= e(L('col.type')) ?>"
+        <div class="u-display-flex u-flex-wrap-wrap u-gap-8px u-align-items-center">
+            <input class="u-max-width-170px" type="text" name="event_type" list="evt-type-dl" required autocomplete="off"
+                   placeholder="<?= e(L('col.type')) ?>"
                    value="<?= $editEvent ? e(evt_label((string)$editEvent['event_type'])) : '' ?>">
             <input type="date" name="date_val" title="<?= e(L('col.date')) ?>"
                    value="<?= e($editEvent['date_val'] ?? '') ?>">
-            <input type="text" name="date_raw" style="max-width:150px"
+            <input class="u-max-width-150px" type="text" name="date_raw"
                    placeholder="<?= e(L('field.date_raw')) ?>"
                    value="<?= e($editEvent['date_raw'] ?? '') ?>">
-            <input type="text" name="place_name" style="max-width:150px"
+            <input class="u-max-width-150px" type="text" name="place_name"
                    placeholder="<?= e(L('col.place')) ?>"
                    value="<?= e($editEvent['place_name'] ?? '') ?>">
-            <input type="text" name="description" style="max-width:200px"
+            <input class="u-max-width-200px" type="text" name="description"
                    placeholder="<?= e(L('col.description')) ?>"
                    value="<?= e($editEvent['description'] ?? '') ?>">
         </div>
-        <p style="text-align:right;margin-bottom:0">
-            <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').open = false"><?= e(L('common.cancel')) ?></button>
+        <p class="u-text-align-right u-margin-bottom-0">
+            <button type="button" class="btn btn-ghost" data-close-dialog="1"><?= e(L('common.cancel')) ?></button>
             <button type="submit" class="btn"><?= e(L('common.save')) ?></button>
         </p>
     </form>
@@ -1097,16 +1071,16 @@ function openDlg(id) {
         <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
         <input type="hidden" name="rel_action" value="new_family">
         <h3><?= e(L('family.new_title')) ?></h3>
-        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
-            <input type="text" name="partner_id" data-people-picker="1"
-                   style="max-width:280px" autocomplete="off"
+        <div class="u-display-flex u-flex-wrap-wrap u-gap-8px u-align-items-center">
+            <input class="u-max-width-280px" type="text" name="partner_id" data-people-picker="1"
+                   autocomplete="off"
                    placeholder="<?= e(L('person.search_partner')) ?>">
-            <input type="text" name="rel_type" placeholder="<?= e(L('person.rel_type_placeholder')) ?>" style="max-width:170px">
+            <input class="u-max-width-170px" type="text" name="rel_type" placeholder="<?= e(L('person.rel_type_placeholder')) ?>">
             <input type="date" name="marriage_date" title="<?= e(L('person.marriage_date')) ?>">
-            <input type="text" name="marriage_place" placeholder="<?= e(L('person.marriage_place')) ?>" style="max-width:170px">
+            <input class="u-max-width-170px" type="text" name="marriage_place" placeholder="<?= e(L('person.marriage_place')) ?>">
         </div>
-        <p style="text-align:right;margin-bottom:0">
-            <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').open = false"><?= e(L('common.cancel')) ?></button>
+        <p class="u-text-align-right u-margin-bottom-0">
+            <button type="button" class="btn btn-ghost" data-close-dialog="1"><?= e(L('common.cancel')) ?></button>
             <button type="submit" class="btn"><?= e(L('family.create')) ?></button>
         </p>
     </form>
@@ -1119,19 +1093,19 @@ function openDlg(id) {
         <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
         <input type="hidden" name="rel_action" value="new_parents">
         <h3><?= e(L('person.new_parents')) ?></h3>
-        <div style="display:flex;flex-direction:column;gap:8px">
-            <input type="text" name="father_id" data-people-picker="1" autocomplete="off"
-                   style="max-width:280px" placeholder="<?= e(L('person.father')) ?> *">
-            <input type="text" name="mother_id" data-people-picker="1" autocomplete="off"
-                   style="max-width:280px" placeholder="<?= e(L('person.mother')) ?>">
-            <label style="font-size:13px;display:flex;gap:6px;align-items:center">
+        <div class="u-display-flex u-flex-direction-column u-gap-8px">
+            <input class="u-max-width-280px" type="text" name="father_id" data-people-picker="1" autocomplete="off"
+                   placeholder="<?= e(L('person.father')) ?> *">
+            <input class="u-max-width-280px" type="text" name="mother_id" data-people-picker="1" autocomplete="off"
+                   placeholder="<?= e(L('person.mother')) ?>">
+            <label class="u-font-size-13px u-display-flex u-gap-6px u-align-items-center">
                 <input type="checkbox" name="replace_parents" value="1">
                 <?= e(L('person.parents_replace')) ?>
             </label>
         </div>
-        <p style="margin:8px 0;font-size:12px;color:var(--text-dim)"><?= e(L('person.parents_hint')) ?></p>
-        <p style="text-align:right;margin-bottom:0">
-            <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').open = false"><?= e(L('common.cancel')) ?></button>
+        <p class="u-margin-8px-0 u-font-size-12px u-color-text-dim"><?= e(L('person.parents_hint')) ?></p>
+        <p class="u-text-align-right u-margin-bottom-0">
+            <button type="button" class="btn btn-ghost" data-close-dialog="1"><?= e(L('common.cancel')) ?></button>
             <button type="submit" class="btn"><?= e(L('common.save')) ?></button>
         </p>
     </form>
@@ -1144,14 +1118,14 @@ function openDlg(id) {
         <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
         <input type="hidden" name="rel_action" value="new_assoc">
         <h3><?= e(L('person.new_assoc_title')) ?></h3>
-        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
-            <input type="text" name="other_id" data-people-picker="1"
-                   style="max-width:280px" autocomplete="off"
+        <div class="u-display-flex u-flex-wrap-wrap u-gap-8px u-align-items-center">
+            <input class="u-max-width-280px" type="text" name="other_id" data-people-picker="1"
+                   autocomplete="off"
                    placeholder="<?= e(L('person.search_person')) ?>">
-            <input type="text" name="assoc_type" placeholder="<?= e(L('person.assoc_type_placeholder')) ?>" style="max-width:200px">
+            <input class="u-max-width-200px" type="text" name="assoc_type" placeholder="<?= e(L('person.assoc_type_placeholder')) ?>">
         </div>
-        <p style="text-align:right;margin-bottom:0">
-            <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').open = false"><?= e(L('common.cancel')) ?></button>
+        <p class="u-text-align-right u-margin-bottom-0">
+            <button type="button" class="btn btn-ghost" data-close-dialog="1"><?= e(L('common.cancel')) ?></button>
             <button type="submit" class="btn"><?= e(L('person.create_assoc')) ?></button>
         </p>
     </form>
@@ -1164,24 +1138,24 @@ function openDlg(id) {
     <form method="post" action="person.php?id=<?= $pid ?>" enctype="multipart/form-data">
         <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
         <input type="hidden" name="media_action" value="upload">
-        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
-            <input type="file" name="media_file" accept=".jpg,.jpeg,.png,.gif,.webp,.bmp,.tif,.tiff,.pdf"
-                   style="font-size:13px;flex:1;min-width:180px">
-            <input type="text" name="media_title" placeholder="<?= e(L('common.title_optional')) ?>"
-                   style="font-size:13px;padding:6px 8px;border:1px solid var(--border);border-radius:6px;flex:1;min-width:140px">
+        <div class="u-display-flex u-flex-wrap-wrap u-gap-8px u-align-items-center">
+            <input class="u-font-size-13px u-flex-1 u-min-width-180px" type="file" name="media_file" accept=".jpg,.jpeg,.png,.gif,.webp,.bmp,.tif,.tiff,.pdf"
+                  >
+            <input class="u-font-size-13px u-padding-6px-8px u-border-1px-solid-border u-border-radius-6px u-flex-1 u-min-width-140px" type="text" name="media_title" placeholder="<?= e(L('common.title_optional')) ?>"
+                  >
         </div>
-        <small style="color:var(--text-dim);font-size:12px"><?= e(L('person.upload_hint')) ?></small>
-        <p style="text-align:right;margin:10px 0 0">
+        <small class="u-color-text-dim u-font-size-12px"><?= e(L('person.upload_hint')) ?></small>
+        <p class="u-text-align-right u-margin-10px-0-0">
             <button type="submit" class="btn"><?= e(L('common.upload')) ?></button>
         </p>
     </form>
     <?php if ($freeMedia): ?>
-        <hr style="border:none;border-top:1px solid var(--border);margin:14px 0">
+        <hr class="u-border-none u-border-top-1px-solid-border u-margin-14px-0">
         <form method="post" action="person.php?id=<?= $pid ?>">
             <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
             <input type="hidden" name="media_action" value="link">
-            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-                <select name="media_id" style="font-size:13px;padding:6px 8px;border:1px solid var(--border);border-radius:6px;flex:1;min-width:180px">
+            <div class="u-display-flex u-gap-8px u-align-items-center u-flex-wrap-wrap">
+                <select class="u-font-size-13px u-padding-6px-8px u-border-1px-solid-border u-border-radius-6px u-flex-1 u-min-width-180px" name="media_id">
                     <option value=""><?= e(L('person.choose_media')) ?></option>
                     <?php foreach ($freeMedia as $fm): ?>
                         <option value="<?= (int)$fm['id'] ?>">
@@ -1190,13 +1164,13 @@ function openDlg(id) {
                     <?php endforeach; ?>
                 </select>
             </div>
-            <p style="text-align:right;margin:10px 0 0">
+            <p class="u-text-align-right u-margin-10px-0-0">
                 <button type="submit" class="btn btn-outline"><?= e(L('common.link')) ?></button>
             </p>
         </form>
     <?php endif; ?>
-    <p style="text-align:right;margin-bottom:0">
-        <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').open = false"><?= e(L('common.cancel')) ?></button>
+    <p class="u-text-align-right u-margin-bottom-0">
+        <button type="button" class="btn btn-ghost" data-close-dialog="1"><?= e(L('common.cancel')) ?></button>
     </p>
 </dialog>
 <?php endif; ?>

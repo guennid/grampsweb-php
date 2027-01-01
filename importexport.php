@@ -41,24 +41,24 @@ include __DIR__ . '/includes/header.php';
     <?php include __DIR__ . '/includes/import_job_card.php'; ?>
 <?php else: ?>
 
-<div class="card" style="margin-bottom:16px">
-    <h3 style="margin-top:0"><?= e(L('importexport.heading')) ?></h3>
-    <p style="margin:0;color:var(--text-dim)"><?= e(L('importexport.intro')) ?></p>
+<div class="card u-margin-bottom-16px">
+    <h3 class="u-margin-top-0"><?= e(L('importexport.heading')) ?></h3>
+    <p class="u-margin-0 u-color-text-dim"><?= e(L('importexport.intro')) ?></p>
 </div>
 
 <?php if ($isAdmin): ?>
-<div class="card" style="margin-bottom:16px">
-    <h3 style="margin-top:0"><?= e(L('nav.import')) ?></h3>
-    <p style="margin:0 0 12px;color:var(--text-dim);font-size:13px"><?= e(L('importexport.import_desc')) ?></p>
+<div class="card u-margin-bottom-16px">
+    <h3 class="u-margin-top-0"><?= e(L('nav.import')) ?></h3>
+    <p class="u-margin-0-0-12px u-color-text-dim u-font-size-13px"><?= e(L('importexport.import_desc')) ?></p>
     <?php include __DIR__ . '/includes/import_form.php'; ?>
 </div>
 <?php endif; ?>
 
 <div class="card">
-    <h3 style="margin-top:0"><?= e(L('nav.export')) ?></h3>
-    <p style="margin:0 0 12px;color:var(--text-dim);font-size:13px"><?= e(L('importexport.export_desc')) ?></p>
-    <p style="margin:0">
-        <select id="export-choice" style="min-width:280px;margin-right:8px" aria-label="<?= e(L('nav.export')) ?>">
+    <h3 class="u-margin-top-0"><?= e(L('nav.export')) ?></h3>
+    <p class="u-margin-0-0-12px u-color-text-dim u-font-size-13px"><?= e(L('importexport.export_desc')) ?></p>
+    <p class="u-margin-0">
+        <select class="u-min-width-280px u-margin-right-8px" id="export-choice" aria-label="<?= e(L('nav.export')) ?>">
             <option value=""><?= e(L('export.choose')) ?></option>
             <optgroup label="<?= e(L('export.group_gedcom')) ?>">
                 <option value="export.php"><?= e(L('importexport.export_gedcom')) ?></option>
@@ -79,7 +79,7 @@ include __DIR__ . '/includes/header.php';
             </optgroup>
         </select>
         <button class="btn" type="button"
-                onclick="var v=document.getElementById('export-choice').value; if(v){window.location.href=v;}">
+                data-export-choice="export-choice">
             <?= e(L('export.download')) ?>
         </button>
     </p>

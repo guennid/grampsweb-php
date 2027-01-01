@@ -65,7 +65,7 @@ include __DIR__ . '/includes/header.php';
 
 <div class="card">
     <h3><?= e(L('index.welcome')) ?></h3>
-    <p style="margin:0;color:var(--text-dim)">
+    <p class="u-margin-0 u-color-text-dim">
         <?= e(L('index.intro')) ?>
         <strong><?= e(current_user()['display_name'] ?: current_user()['username']) ?></strong>.
     </p>
@@ -77,10 +77,10 @@ include __DIR__ . '/includes/header.php';
     <div class="card">
         <h3><?= e(L('index.main_person')) ?></h3>
         <?php if ($main): ?>
-            <p style="margin:0 0 4px;font-size:17px;font-weight:500">
+            <p class="u-margin-0-0-4px u-font-size-17px u-font-weight-500">
                 <?= e(trim($main['prefix'] . ' ' . $main['given_name'] . ' ' . $main['surname'])) ?>
             </p>
-            <p style="margin:0;color:var(--text-dim);font-size:13px">
+            <p class="u-margin-0 u-color-text-dim u-font-size-13px">
                 <?php if ($main['birth_date']): ?>
                     <?= e(L('col.birth')) ?>: <?= e(fmt_date($main['birth_date'])) ?>
                     <?= $main['birth_place'] ? ' · ' . e($main['birth_place']) : '' ?><br>
@@ -90,11 +90,11 @@ include __DIR__ . '/includes/header.php';
                     <?= $main['death_place'] ? ' · ' . e($main['death_place']) : '' ?>
                 <?php endif; ?>
             </p>
-            <p style="margin:12px 0 0">
+            <p class="u-margin-12px-0-0">
                 <a class="btn btn-outline" href="list.php?type=people"><?= e(L('index.view_people')) ?></a>
             </p>
         <?php else: ?>
-            <p style="color:var(--text-dim)"><?= e(L('index.no_main')) ?></p>
+            <p class="u-color-text-dim"><?= e(L('index.no_main')) ?></p>
         <?php endif; ?>
     </div>
 
@@ -123,12 +123,12 @@ include __DIR__ . '/includes/header.php';
             <?php endforeach; ?>
             </ul>
             <?php if ($anniv_total > count($anniversaries)): ?>
-                <p class="item-sub" style="margin:8px 0 0">
+                <p class="item-sub u-margin-8px-0-0">
                     <?= e(L('index.anniversaries_more', number_format($anniv_total - count($anniversaries), 0, ',', '.'))) ?>
                 </p>
             <?php endif; ?>
         <?php else: ?>
-            <p style="color:var(--text-dim)"><?= e(L('index.no_anniversaries')) ?></p>
+            <p class="u-color-text-dim"><?= e(L('index.no_anniversaries')) ?></p>
         <?php endif; ?>
     </div>
 
@@ -148,7 +148,7 @@ include __DIR__ . '/includes/header.php';
             <?php endforeach; ?>
             </ul>
         <?php else: ?>
-            <p style="color:var(--text-dim)"><?= e(L('index.no_changes')) ?></p>
+            <p class="u-color-text-dim"><?= e(L('index.no_changes')) ?></p>
         <?php endif; ?>
     </div>
 
@@ -157,14 +157,14 @@ include __DIR__ . '/includes/header.php';
         <div class="card">
             <h3><?= e(L('index.latest_blog')) ?></h3>
             <?php if ($latest_post): ?>
-                <p style="margin:0;font-weight:500">
+                <p class="u-margin-0 u-font-weight-500">
                     <a href="blog_post.php?id=<?= (int)$latest_post['id'] ?>"><?= e($latest_post['title']) ?></a>
                 </p>
-                <p style="margin:4px 0 0;font-size:12px;color:var(--text-dim)">
+                <p class="u-margin-4px-0-0 u-font-size-12px u-color-text-dim">
                     <?= e(date(L('index.date_long'), strtotime($latest_post['published_at']))) ?>
                 </p>
             <?php else: ?>
-                <p style="color:var(--text-dim)"><?= e(L('index.no_blog')) ?></p>
+                <p class="u-color-text-dim"><?= e(L('index.no_blog')) ?></p>
             <?php endif; ?>
         </div>
 

@@ -89,29 +89,29 @@ $active     = 'duplicates';
 include __DIR__ . '/includes/header.php';
 ?>
 
-<p style="margin-top:0">
+<p class="u-margin-top-0">
     <a href="duplicates.php?type=<?= e($type) ?>">&larr; <?= e(L('merge.back_to_duplicates')) ?></a>
 </p>
 
 <div class="card">
-    <h2 style="margin:0 0 8px;font-size:18px">&#128279; <?= e(L('merge.heading')) ?></h2>
-    <p style="margin:0 0 12px;font-size:13px;color:var(--text-dim)"><?= e(L('merge.intro')) ?></p>
+    <h2 class="u-margin-0-0-8px u-font-size-18px">&#128279; <?= e(L('merge.heading')) ?></h2>
+    <p class="u-margin-0-0-12px u-font-size-13px u-color-text-dim"><?= e(L('merge.intro')) ?></p>
 
     <?php if ($error !== ''): ?>
-        <div class="error-box" style="margin-bottom:12px"><?= e($error) ?></div>
+        <div class="error-box u-margin-bottom-12px"><?= e($error) ?></div>
     <?php endif; ?>
 
     <?php if ($targetRow && $sourceRow && $targetId !== $sourceId): ?>
-        <div class="grid" style="margin-bottom:14px">
-            <div class="card" style="margin:0;box-shadow:none;border:1px solid var(--border)">
-                <h3 style="margin:0 0 4px"><?= e(L('merge.target')) ?></h3>
+        <div class="grid u-margin-bottom-14px">
+            <div class="card u-margin-0 u-box-shadow-none u-border-1px-solid-border">
+                <h3 class="u-margin-0-0-4px"><?= e(L('merge.target')) ?></h3>
                 <strong><?= e(merge_label(db(), $type, $targetRow)) ?></strong>
-                <div style="color:var(--text-dim);font-size:12px"><?= e((string)$targetRow['gramps_id']) ?></div>
+                <div class="u-color-text-dim u-font-size-12px"><?= e((string)$targetRow['gramps_id']) ?></div>
             </div>
-            <div class="card" style="margin:0;box-shadow:none;border:1px solid var(--border)">
-                <h3 style="margin:0 0 4px"><?= e(L('merge.source')) ?></h3>
+            <div class="card u-margin-0 u-box-shadow-none u-border-1px-solid-border">
+                <h3 class="u-margin-0-0-4px"><?= e(L('merge.source')) ?></h3>
                 <strong><?= e(merge_label(db(), $type, $sourceRow)) ?></strong>
-                <div style="color:var(--text-dim);font-size:12px"><?= e((string)$sourceRow['gramps_id']) ?></div>
+                <div class="u-color-text-dim u-font-size-12px"><?= e((string)$sourceRow['gramps_id']) ?></div>
             </div>
         </div>
 
@@ -143,12 +143,12 @@ include __DIR__ . '/includes/header.php';
                                     <td><strong><?= e($label) ?></strong></td>
                                     <td><?= e(merge_display_value(db(), $type, $col, $tRaw)) ?></td>
                                     <td><?= e(merge_display_value(db(), $type, $col, $sRaw)) ?></td>
-                                    <td style="white-space:nowrap">
-                                        <label style="margin-right:10px;font-size:13px">
+                                    <td class="u-white-space-nowrap">
+                                        <label class="u-margin-right-10px u-font-size-13px">
                                             <input type="radio" name="choice[<?= e($col) ?>]" value="target"<?= $sel === 'target' ? ' checked' : '' ?>>
                                             <?= e(L('merge.choice_target')) ?>
                                         </label>
-                                        <label style="font-size:13px">
+                                        <label class="u-font-size-13px">
                                             <input type="radio" name="choice[<?= e($col) ?>]" value="source"<?= $sel === 'source' ? ' checked' : '' ?>>
                                             <?= e(L('merge.choice_source')) ?>
                                         </label>
@@ -158,8 +158,8 @@ include __DIR__ . '/includes/header.php';
                         </tbody>
                     </table>
                 </div>
-                <p style="margin:10px 0 0;font-size:12px;color:var(--text-dim)"><?= e(L('merge.relations_hint')) ?></p>
-                <div class="page-actions" style="margin-top:14px">
+                <p class="u-margin-10px-0-0 u-font-size-12px u-color-text-dim"><?= e(L('merge.relations_hint')) ?></p>
+                <div class="page-actions u-margin-top-14px">
                     <button type="submit" class="btn"><?= e(L('merge.preview_button')) ?></button>
                     <a class="btn btn-ghost" href="duplicates.php?type=<?= e($type) ?>"><?= e(L('common.cancel')) ?></a>
                 </div>
@@ -170,8 +170,8 @@ include __DIR__ . '/includes/header.php';
             $counts   = $planPreview['counts'];
             $changes  = $planPreview['target_changes'];
             ?>
-            <h3 style="margin:10px 0 6px;font-size:15px"><?= e(L('merge.preview_heading')) ?></h3>
-            <p style="margin:0 0 10px">
+            <h3 class="u-margin-10px-0-6px u-font-size-15px"><?= e(L('merge.preview_heading')) ?></h3>
+            <p class="u-margin-0-0-10px">
                 <?= e(L('merge.preview_summary',
                     (string)$counts['updates'],
                     (string)$counts['deletes'],
@@ -179,7 +179,7 @@ include __DIR__ . '/includes/header.php';
             </p>
 
             <?php if ($warnings): ?>
-                <div class="error-box" style="margin-bottom:12px">
+                <div class="error-box u-margin-bottom-12px">
                     <?php foreach (array_unique($warnings) as $w): ?>
                         <div><?= e($w) ?></div>
                     <?php endforeach; ?>
@@ -187,7 +187,7 @@ include __DIR__ . '/includes/header.php';
             <?php endif; ?>
 
             <?php if ($changes): ?>
-                <div class="table-wrap" style="margin-bottom:12px">
+                <div class="table-wrap u-margin-bottom-12px">
                     <table class="data">
                         <thead>
                             <tr>
@@ -200,7 +200,7 @@ include __DIR__ . '/includes/header.php';
                             <?php foreach ($changes as $col => $newVal): ?>
                                 <tr>
                                     <td><strong><?= e($fields[$col] ?? $col) ?></strong></td>
-                                    <td style="color:var(--text-dim)"><?= e(merge_display_value(db(), $type, $col, $targetRow[$col] ?? null)) ?></td>
+                                    <td class="u-color-text-dim"><?= e(merge_display_value(db(), $type, $col, $targetRow[$col] ?? null)) ?></td>
                                     <td><?= e(merge_display_value(db(), $type, $col, $newVal)) ?></td>
                                 </tr>
                             <?php endforeach; ?>
@@ -208,10 +208,10 @@ include __DIR__ . '/includes/header.php';
                     </table>
                 </div>
             <?php else: ?>
-                <p style="color:var(--text-dim);font-size:13px"><?= e(L('merge.preview_no_changes')) ?></p>
+                <p class="u-color-text-dim u-font-size-13px"><?= e(L('merge.preview_no_changes')) ?></p>
             <?php endif; ?>
 
-            <form method="post" action="merge.php" style="display:inline">
+            <form class="u-display-inline" method="post" action="merge.php">
                 <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                 <input type="hidden" name="action" value="merge">
                 <input type="hidden" name="type" value="<?= e($type) ?>">

@@ -93,14 +93,14 @@ include __DIR__ . '/includes/header.php';
                  $existing ? L('blog.back_to_post') : L('blog.back_to_blog')) ?>
 
 <?php if (!empty($errors)): ?>
-    <div class="card" style="border-left:4px solid #c62828">
+    <div class="card u-border-left-4px-solid-c62828">
         <?php foreach ($errors as $err): ?>
-            <p style="margin:0 0 4px;color:#c62828;font-size:14px"><?= e($err) ?></p>
+            <p class="u-margin-0-0-4px u-color-c62828 u-font-size-14px"><?= e($err) ?></p>
         <?php endforeach; ?>
     </div>
 <?php endif; ?>
 
-<div class="card form-card" style="max-width:720px">
+<div class="card form-card u-max-width-720px">
     <h3><?= $existing ? e(L('blog.form_edit')) : e(L('blog.form_new')) ?></h3>
 
     <form method="post" action="blog_edit.php">
@@ -133,7 +133,7 @@ include __DIR__ . '/includes/header.php';
             <textarea id="body" name="body"><?= e($existing['body'] ?? '') ?></textarea>
         </div>
 
-        <div class="page-actions" style="margin:0">
+        <div class="page-actions u-margin-0">
             <button type="submit" class="btn"><?= $existing ? e(L('common.save')) : e(L('blog.create')) ?></button>
             <a class="btn btn-outline" href="<?= $existing ? 'blog_post.php?id=' . (int)$existing['id'] : 'blog.php' ?>"><?= e(L('common.cancel')) ?></a>
         </div>

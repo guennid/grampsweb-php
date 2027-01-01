@@ -65,30 +65,30 @@ include __DIR__ . '/includes/header.php';
 ?>
 
 <div class="card">
-    <h2 style="margin:0 0 4px;font-size:18px">&#9733; <?= e(L('nav.bookmarks')) ?></h2>
-    <p style="margin:0 0 14px;font-size:13px;color:var(--text-dim)">
+    <h2 class="u-margin-0-0-4px u-font-size-18px">&#9733; <?= e(L('nav.bookmarks')) ?></h2>
+    <p class="u-margin-0-0-14px u-font-size-13px u-color-text-dim">
         <?= e(L('bookmarks.intro')) ?>
     </p>
 
     <?php $total = array_sum(array_map('count', $groups)); ?>
     <?php if ($total === 0): ?>
-        <p style="color:var(--text-dim);margin:0">
+        <p class="u-color-text-dim u-margin-0">
             <?= e(L('bookmarks.empty')) ?>
         </p>
     <?php else: ?>
         <?php foreach ($types as $t => $cfg): ?>
             <?php if (empty($groups[$t])) { continue; } ?>
-            <h3 style="margin:18px 0 6px;font-size:15px"><?= e($cfg['title']) ?>
-                <span style="color:var(--text-dim);font-weight:normal">(<?= count($groups[$t]) ?>)</span></h3>
+            <h3 class="u-margin-18px-0-6px u-font-size-15px"><?= e($cfg['title']) ?>
+                <span class="u-color-text-dim u-font-weight-normal">(<?= count($groups[$t]) ?>)</span></h3>
             <ul class="bm-list">
                 <?php foreach ($groups[$t] as $b): ?>
                     <li>
                         <?= bm_button($t, $b['obj_id'], '') ?>
                         <a href="<?= e($b['href']) ?>"><?= e($b['title']) ?></a>
                         <?php if ($b['sub'] !== ''): ?>
-                            <span style="color:var(--text-dim);font-size:13px">&mdash; <?= e($b['sub']) ?></span>
+                            <span class="u-color-text-dim u-font-size-13px">&mdash; <?= e($b['sub']) ?></span>
                         <?php endif; ?>
-                        <span style="float:right;color:var(--text-dim);font-size:12px">
+                        <span class="u-float-right u-color-text-dim u-font-size-12px">
                             <?= e(L('bookmarks.saved')) ?> <?= e(fmt_ago($b['created'])) ?>
                         </span>
                     </li>

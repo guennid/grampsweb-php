@@ -1142,7 +1142,7 @@ function bm_button(string $type, int $id, string $label = ''): string
     $icon = $on ? '&#9733;' : '&#9734;';   // ★ / ☆
     $back = preg_replace('/[^A-Za-z0-9_\-\.\/?=&%]/', '', (string)($_SERVER['REQUEST_URI'] ?? ''));
     $tip  = $on ? L('bm.remove') : L('bm.add');
-    return '<form method="post" action="bookmarks.php" style="display:inline">'
+    return '<form class="u-display-inline" method="post" action="bookmarks.php">'
          . '<input type="hidden" name="csrf_token" value="' . e(csrf_token()) . '">'
          . '<input type="hidden" name="action" value="toggle">'
          . '<input type="hidden" name="obj_type" value="' . e($type) . '">'
@@ -1150,7 +1150,7 @@ function bm_button(string $type, int $id, string $label = ''): string
          . '<input type="hidden" name="back" value="' . e($back) . '">'
          . '<button type="submit" class="btn btn-sm bm-star' . ($on ? ' bm-on' : '') . '"'
          . ' title="' . e($tip) . '" aria-label="' . e($tip) . '">' . $icon
-         . ($label !== '' ? ' <span style="font-size:13px;vertical-align:1px">' . e($label) . '</span>' : '')
+         . ($label !== '' ? ' <span class="u-font-size-13px u-vertical-align-1px">' . e($label) . '</span>' : '')
          . '</button></form>';
 }
 
@@ -1352,8 +1352,10 @@ function pager_nav(int $page, int $pageCount, callable $href): string
 /**
  * Setzt die HTTP-Security-Header fuer alle Web-Antworten.
  * Wird beim Laden dieser Datei automatisch aufgerufen (nicht bei CLI).
- * Die CSP erlaubt die bestehenden Inline-Styles/-Skripte und Google Fonts;
- * externe Skripte, Frames und Objekte bleiben ausgeschlossen.
+ * Strikte CSP ohne 'unsafe-inline': Skripte/Styles nur von eigenen Dateien
+ * ('self'); Inline-Skripte, Inline-Event-Handler und Inline-Styles sind
+ * unzulaessig. Dynamische Styles werden per CSSOM in assets/js/site.js
+ * gesetzt, externe Fonts/Frames/Objekte bleiben ausgeschlossen.
  */
 function send_security_headers(): void
 {
@@ -1374,8 +1376,10 @@ function send_security_headers(): void
          . "form-action 'self'; "
          . "frame-ancestors 'self'; "
          . "object-src 'none'; "
-         . "script-src 'self' 'unsafe-inline'; "
-         . "style-src 'self' 'unsafe-inline'; "
+         . "script-src 'self'; "
+         . "script-src-attr 'none'; "
+         . "style-src 'self'; "
+         . "style-src-attr 'none'; "
          . "font-src 'self' data:; "
          . "img-src 'self' data: blob:; "
          . "media-src 'self' blob:; "

@@ -1245,41 +1245,15 @@ function report_render_print_page(array $doc, string $backUrl, string $title): s
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>' . e($title) . '</title>
-<style>
-    @page { size: A4 ' . ($land ? 'landscape' : 'portrait') . '; margin: 14mm; }
-    body { font-family: Arial, Helvetica, sans-serif; font-size: 11px; color: #111; margin: 18px; }
-    h2.report-title { font-size: 19px; margin: 0 0 2px; }
-    .report-subtitle { font-size: 13px; margin: 0 0 2px; color: #333; }
-    .report-meta { color: #555; margin: 2px 0 6px; font-size: 10px; }
-    h3.report-heading { font-size: 13px; margin: 14px 0 4px; border-bottom: 1px solid #bbb; padding-bottom: 2px; }
-    p.report-text { margin: 4px 0; line-height: 1.4; }
-    table { border-collapse: collapse; width: 100%; margin: 4px 0 8px; }
-    th, td { border: 1px solid #999; padding: 3px 5px; text-align: left; vertical-align: top; }
-    th { background: #eee; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    table.report-kv th { width: 26%; background: #f3f3f3; }
-    .report-cover { text-align: center; padding: 26vh 8vw 0; }
-    .report-cover-title { font-size: 42px; font-weight: 700; line-height: 1.15; }
-    .report-cover-subtitle { font-size: 22px; color: #333; margin-top: 10px; }
-    .report-cover-rule { width: 30%; border-top: 3px solid #0f766e; margin: 26px auto; }
-    .report-cover-author { font-size: 17px; }
-    .report-cover-date { font-size: 14px; color: #555; margin-top: 4px; }
-    .report-cover-note { font-size: 14px; color: #333; margin-top: 30px; white-space: pre-line; }
-    .no-print { margin: 16px 0; }
-    .no-print button, .no-print a { font-size: 13px; padding: 6px 12px; margin-right: 6px; }
-    @media print {
-        .no-print { display: none; }
-        body { margin: 0; }
-        a { color: #111; text-decoration: none; }
-    }
-</style>
+<link rel="stylesheet" href="assets/css/report-print.css">' . ($land ? '<link rel="stylesheet" href="assets/css/report-print-landscape.css">' : '') . '
 </head>
-<body>
+<body data-auto-print="1">
 ' . $body . '
 <div class="no-print">
-    <button type="button" onclick="window.print()">' . e(L('reports.print')) . '</button>
+    <button type="button" data-action="print">' . e(L('reports.print')) . '</button>
     <a href="' . e($backUrl) . '">&larr; ' . e(L('reports.back_to_report')) . '</a>
 </div>
-<script>window.addEventListener("load", function () { window.print(); });</script>
+<script src="assets/js/site.js" defer></script>
 </body>
 </html>';
 }

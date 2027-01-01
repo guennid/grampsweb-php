@@ -28,6 +28,7 @@ function nav_link(string $href, string $label, string $key, string $active, stri
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= e($page_title) ?> &middot; <?= e(SITE_NAME) ?></title>
 <link rel="stylesheet" href="assets/css/style.css?v=<?= filemtime(__DIR__ . '/../assets/css/style.css') ?>">
+<link rel="stylesheet" href="assets/css/utilities.css?v=<?= filemtime(__DIR__ . '/../assets/css/utilities.css') ?>">
 </head>
 <body>
 <a class="skip-link" href="#main-content"><?= e(L('a11y.skip_to_content')) ?></a>
@@ -82,12 +83,12 @@ function nav_link(string $href, string $label, string $key, string $active, stri
             <span class="lang-picker">
                 <?php if ($curFlag !== ''): ?>
                     <img id="lang-flag" class="lang-flag" src="assets/img/flags/<?= e($curFlag) ?>" width="18" height="12" alt=""
-                         onerror="this.style.display='none'">
+                         data-hide-on-error="1">
                 <?php else: ?>
-                    <img id="lang-flag" class="lang-flag" src="" alt="" style="display:none">
+                    <img id="lang-flag" class="lang-flag u-display-none" src="" alt="">
                 <?php endif; ?>
                 <select class="lang-select" aria-label="<?= e(L('nav.language')) ?>"
-                        onchange="var i=document.getElementById('lang-flag'),f={'de':'de','en':'gb'};var n=(f[this.value]||this.value);i.src='assets/img/flags/'+n+'.svg';location.href='lang_switch.php?l='+encodeURIComponent(this.value)+'&back=<?= e($backEnc) ?>'">
+                        data-lang-switch="1" data-flag="lang-flag" data-back="<?= e($backEnc) ?>">
                     <?php foreach (lang_available() as $code => $name): ?>
                         <option value="<?= e($code) ?>"<?= $code === $curLang ? ' selected' : '' ?>><?= e($name) ?></option>
                     <?php endforeach; ?>

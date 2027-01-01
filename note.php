@@ -117,22 +117,22 @@ include __DIR__ . '/includes/header.php';
 <div class="card profile-head">
     <div class="profile-info">
         <?= crud_edit_button('note.php', (int)$note['id']) ?>
-        <h2 style="margin:0 0 4px"><?= e(L('type.note')) ?> <?= e($note['gramps_id']) ?></h2>
-        <p style="margin:0 0 10px;color:var(--text-dim);font-size:13px">
+        <h2 class="u-margin-0-0-4px"><?= e(L('type.note')) ?> <?= e($note['gramps_id']) ?></h2>
+        <p class="u-margin-0-0-10px u-color-text-dim u-font-size-13px">
             <?= e($note['gramps_id']) ?>
             <?= $note['note_type'] ? ' · ' . e(L('col.type')) . ': ' . e($note['note_type']) : '' ?>
         </p>
 
         <?php if ($tags): ?>
-            <p style="margin:0 0 10px">
+            <p class="u-margin-0-0-10px">
                 <?php foreach ($tags as $t): ?>
-                    <span class="tag-chip" <?= $t['color'] ? 'style="background:' . e($t['color']) . '"' : '' ?>><?= e($t['name']) ?></span>
+                    <span class="tag-chip" <?= $t['color'] ? 'data-css="' . e(json_encode(['background' => $t['color']])) . '"' : '' ?>><?= e($t['name']) ?></span>
                 <?php endforeach; ?>
             </p>
         <?php endif; ?>
 
-        <h4 style="margin:14px 0 6px;font-size:14px"><?= e(L('col.text')) ?></h4>
-        <p style="margin:0;white-space:pre-line;font-size:14px"><?= e($note['text']) ?></p>
+        <h4 class="u-margin-14px-0-6px u-font-size-14px"><?= e(L('col.text')) ?></h4>
+        <p class="u-margin-0 u-white-space-pre-line u-font-size-14px"><?= e($note['text']) ?></p>
     </div>
 </div>
 
@@ -155,7 +155,7 @@ include __DIR__ . '/includes/header.php';
         <?php else: ?>
             <div class="card">
                 <h3><?= e(L('note.linked')) ?></h3>
-                <p style="color:var(--text-dim);margin:0"><?= e(L('note.no_links')) ?></p>
+                <p class="u-color-text-dim u-margin-0"><?= e(L('note.no_links')) ?></p>
             </div>
         <?php endif; ?>
     </div>
@@ -175,7 +175,7 @@ include __DIR__ . '/includes/header.php';
         <?php if ($urls): ?>
             <div class="card">
                 <h3><?= e(L('common.weblinks')) ?></h3>
-                <ul style="margin:0;padding-left:18px;font-size:13px">
+                <ul class="u-margin-0 u-padding-left-18px u-font-size-13px">
                 <?php foreach ($urls as $u): ?>
                     <li><a href="<?= e($u['href']) ?>" target="_blank" rel="noopener"><?= e($u['description'] ?: $u['href']) ?></a>
                         <?php if ($u['link_type']): ?> <small>(<?= e($u['link_type']) ?>)</small><?php endif; ?></li>

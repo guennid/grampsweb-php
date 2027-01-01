@@ -95,27 +95,27 @@ include __DIR__ . '/includes/header.php';
 <?= crud_saved_note() ?>
 
 <?php if (!$hasFile): ?>
-    <div class="card" style="border-color:#e6b800;background:#fffbe6">
+    <div class="card u-border-color-e6b800 u-background-fffbe6">
         <strong><?= e(L('media.no_file')) ?></strong>
         <?php if ($media['file_name']): ?>
-            <p style="margin:6px 0 0;font-size:14px">
+            <p class="u-margin-6px-0-0 u-font-size-14px">
                 <?= L('media.file_missing_hint', e($media['file_name'])) ?>
             </p>
         <?php else: ?>
-            <p style="margin:6px 0 0;font-size:14px"><?= e(L('media.no_file_set')) ?></p>
+            <p class="u-margin-6px-0-0 u-font-size-14px"><?= e(L('media.no_file_set')) ?></p>
         <?php endif; ?>
 
         <?php if (is_editor()): ?>
             <?php if ($mediaError): ?>
-                <p style="margin:10px 0 0;color:#c62828;font-size:14px"><?= e($mediaError) ?></p>
+                <p class="u-margin-10px-0-0 u-color-c62828 u-font-size-14px"><?= e($mediaError) ?></p>
             <?php endif; ?>
-            <form method="post" action="media.php?id=<?= $mid ?>" enctype="multipart/form-data"
-                  style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <form class="u-margin-top-10px u-display-flex u-gap-8px u-align-items-center u-flex-wrap-wrap" method="post" action="media.php?id=<?= $mid ?>" enctype="multipart/form-data"
+                 >
                 <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                 <input type="hidden" name="media_action" value="upload_file">
-                <input type="file" name="media_file"
+                <input class="u-font-size-13px u-flex-1 u-min-width-200px" type="file" name="media_file"
                        accept=".jpg,.jpeg,.png,.gif,.webp,.bmp,.tif,.tiff,.pdf"
-                       style="font-size:13px;flex:1;min-width:200px">
+                      >
                 <button type="submit" class="btn btn-sm"><?= e(L('media.upload')) ?></button>
             </form>
         <?php endif; ?>
@@ -125,22 +125,22 @@ include __DIR__ . '/includes/header.php';
 <div class="card profile-head">
     <?php if ($isImage): ?>
         <a href="<?= e($mediaUrl) ?>" target="_blank" rel="noopener">
-            <img class="profile-photo" src="<?= e($mediaUrl) ?>"
-                 alt="<?= e($media['title']) ?>" style="width:160px;height:160px">
+            <img class="profile-photo u-width-160px u-height-160px" src="<?= e($mediaUrl) ?>"
+                 alt="<?= e($media['title']) ?>">
         </a>
     <?php else: ?>
-        <div class="profile-photo placeholder" style="font-size:20px">&#128247;</div>
+        <div class="profile-photo placeholder u-font-size-20px">&#128247;</div>
     <?php endif; ?>
 
     <div class="profile-info">
         <?= crud_edit_button('media.php', (int)$media['id']) ?>
-        <h2 style="margin:0 0 4px"><?= e($media['title'] ?: L('media.title_default', $media['gramps_id'])) ?></h2>
-        <p style="margin:0 0 10px;color:var(--text-dim);font-size:13px"><?= e($media['gramps_id']) ?></p>
+        <h2 class="u-margin-0-0-4px"><?= e($media['title'] ?: L('media.title_default', $media['gramps_id'])) ?></h2>
+        <p class="u-margin-0-0-10px u-color-text-dim u-font-size-13px"><?= e($media['gramps_id']) ?></p>
 
         <?php if ($tags): ?>
-            <p style="margin:0 0 10px">
+            <p class="u-margin-0-0-10px">
                 <?php foreach ($tags as $t): ?>
-                    <span class="tag-chip" <?= $t['color'] ? 'style="background:' . e($t['color']) . '"' : '' ?>><?= e($t['name']) ?></span>
+                    <span class="tag-chip" <?= $t['color'] ? 'data-css="' . e(json_encode(['background' => $t['color']])) . '"' : '' ?>><?= e($t['name']) ?></span>
                 <?php endforeach; ?>
             </p>
         <?php endif; ?>
@@ -152,7 +152,7 @@ include __DIR__ . '/includes/header.php';
             L('col.person')        => $person
                 ? dt_person_link((int)$person['id'], trim($person['prefix'] . ' ' . $person['given_name'] . ' ' . $person['surname']))
                 : null,
-            L('media.checksum')    => $media['checksum'] ? '<code style="font-size:11px">' . e($media['checksum']) . '</code>' : null,
+            L('media.checksum')    => $media['checksum'] ? '<code class="u-font-size-11px">' . e($media['checksum']) . '</code>' : null,
             L('col.description')   => $media['description'] ? nl2br(e($media['description'])) : null,
         ]) ?>
     </div>
@@ -178,7 +178,7 @@ include __DIR__ . '/includes/header.php';
                     </tbody>
                 </table>
             <?php else: ?>
-                <p style="color:var(--text-dim);margin:0"><?= e(L('media.no_citations')) ?></p>
+                <p class="u-color-text-dim u-margin-0"><?= e(L('media.no_citations')) ?></p>
             <?php endif; ?>
         </div>
 
@@ -200,11 +200,11 @@ include __DIR__ . '/includes/header.php';
             <?php if ($notes): ?>
                 <?php foreach ($notes as $n): ?>
                     <div class="note-block">
-                        <p style="margin:0;white-space:pre-line"><?= e($n['text']) ?></p>
+                        <p class="u-margin-0 u-white-space-pre-line"><?= e($n['text']) ?></p>
                     </div>
                 <?php endforeach; ?>
             <?php else: ?>
-                <p style="color:var(--text-dim);margin:0"><?= e(L('common.no_notes')) ?></p>
+                <p class="u-color-text-dim u-margin-0"><?= e(L('common.no_notes')) ?></p>
             <?php endif; ?>
         </div>
     </div>

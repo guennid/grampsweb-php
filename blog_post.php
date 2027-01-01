@@ -34,18 +34,18 @@ include __DIR__ . '/includes/header.php';
 <?= dt_back_link('blog.php', L('blog.back_to_blog')) ?>
 
 <div class="card">
-    <h2 style="margin:0 0 6px"><?= e($post['title']) ?></h2>
-    <p style="margin:0 0 16px;font-size:13px;color:var(--text-dim)">
+    <h2 class="u-margin-0-0-6px"><?= e($post['title']) ?></h2>
+    <p class="u-margin-0-0-16px u-font-size-13px u-color-text-dim">
         <?= e(L('common.by')) ?> <?= e($post['author']) ?> &middot; <?= e(fmt_date($post['published_at'])) ?>
     </p>
 
     <div class="blog-body"><?= e($post['body']) ?></div>
 
     <?php if (is_editor()): ?>
-        <div class="page-actions" style="margin:18px 0 0">
+        <div class="page-actions u-margin-18px-0-0">
             <a class="btn btn-sm" href="blog_edit.php?id=<?= (int)$post['id'] ?>">&#9998; <?= e(L('common.edit')) ?></a>
-            <form method="post" action="blog_edit.php" style="display:inline"
-                  onsubmit="return confirm('<?= e(L('blog.confirm_delete')) ?>');">
+            <form class="u-display-inline" method="post" action="blog_edit.php"
+                  data-confirm="<?= e(L('blog.confirm_delete')) ?>">
                 <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                 <input type="hidden" name="action" value="delete">
                 <input type="hidden" name="id" value="<?= (int)$post['id'] ?>">

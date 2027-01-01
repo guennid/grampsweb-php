@@ -35,8 +35,8 @@ include __DIR__ . '/includes/header.php';
 ?>
 
 <div class="card">
-    <h2 style="margin:0 0 4px;font-size:18px">&#128337; <?= e(L('nav.history')) ?></h2>
-    <p style="margin:0 0 14px;font-size:13px;color:var(--text-dim)">
+    <h2 class="u-margin-0-0-4px u-font-size-18px">&#128337; <?= e(L('nav.history')) ?></h2>
+    <p class="u-margin-0-0-14px u-font-size-13px u-color-text-dim">
         <?= e(L('verlauf.intro', number_format(min($total, $limit), 0, ',', '.'), number_format($total, 0, ',', '.'))) ?>
         <?php if ($total > $limit): ?>
             <a href="revisions.php"><?= e(L('verlauf.view_log')) ?> &rarr;</a>
@@ -44,7 +44,7 @@ include __DIR__ . '/includes/header.php';
     </p>
 
     <?php if (!$rows): ?>
-        <p style="color:var(--text-dim);margin:0">
+        <p class="u-color-text-dim u-margin-0">
             <?= e(L('verlauf.empty')) ?>
         </p>
     <?php else: ?>
@@ -77,7 +77,7 @@ include __DIR__ . '/includes/header.php';
                 ?>
                 <li class="chg-item">
                     <span class="chg-zeit"><?= e(date('H:i', strtotime($r['changed_at']))) ?></span>
-                    <span class="chg-badge" style="background:<?= e($color) ?>"><?= e($action) ?></span>
+                    <span class="chg-badge" data-css="<?= e(json_encode(['background' => $color])) ?>"><?= e($action) ?></span>
                     <span class="chg-main">
                         <?php if (isset($detailMap[$objTyp])): ?>
                             <a class="chg-label" href="<?= e($detailMap[$objTyp]) ?>?id=<?= (int)$r['object_id'] ?>">
@@ -94,7 +94,7 @@ include __DIR__ . '/includes/header.php';
         </ul>
 
         <?php if ($total > $limit): ?>
-            <p style="margin:14px 0 0;text-align:center">
+            <p class="u-margin-14px-0-0 u-text-align-center">
                 <a class="btn btn-sm btn-outline" href="revisions.php">
                     <?= e(L('verlauf.view_all', number_format($total, 0, ',', '.'))) ?> &rarr;
                 </a>
@@ -105,8 +105,8 @@ include __DIR__ . '/includes/header.php';
 
 <!-- Schnellzugriff auf die Objekt-Listen -->
 <div class="card">
-    <h3 style="margin-top:0"><?= e(L('verlauf.quick_links')) ?></h3>
-    <p style="margin:0;display:flex;flex-wrap:wrap;gap:8px">
+    <h3 class="u-margin-top-0"><?= e(L('verlauf.quick_links')) ?></h3>
+    <p class="u-margin-0 u-display-flex u-flex-wrap-wrap u-gap-8px">
         <a class="btn btn-sm btn-outline" href="list.php?type=people">&#128100; <?= e(L('type.people')) ?></a>
         <a class="btn btn-sm btn-outline" href="list.php?type=families">&#128101; <?= e(L('type.families')) ?></a>
         <a class="btn btn-sm btn-outline" href="list.php?type=events">&#128197; <?= e(L('type.events')) ?></a>
