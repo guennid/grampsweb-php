@@ -1,7 +1,8 @@
 <?php
 /**
  * Installationsassistent: einmal im Browser aufrufen.
- * Schritt 1: Hauptsprache wählen
+ * Schritt 1: Hauptsprache wählen (Deutsch, Englisch, Italienisch, Franzoesisch,
+ *            Spanisch - dynamisch aus lang_available())
  * Schritt 2: MySQL-Verbindung konfigurieren, testen und installieren
  *            (legt Datenbank + Tabellen an, legt das Administrator-Konto mit
  *             selbst gewaehltem Benutzernamen/Passwort an - kein admin/admin,
@@ -145,10 +146,10 @@ if ($step === 'config' && $posted && in_array($action, ['test', 'install'], true
                     throw new RuntimeException(L('users.err_username_taken'));
                 }
                 $stmt = $pdo->prepare(
-                    'INSERT INTO users (username, password_hash, display_name, role, must_change_password, password_changed_at)
-                     VALUES (?, ?, ?, ?, 0, NOW())'
+                    'INSERT INTO users (username, password_hash, display_name, role, lang, must_change_password, password_changed_at)
+                     VALUES (?, ?, ?, ?, ?, 0, NOW())'
                 );
-                $stmt->execute([$adminUser, password_hash($adminPass, PASSWORD_DEFAULT), $adminUser, 'admin']);
+                $stmt->execute([$adminUser, password_hash($adminPass, PASSWORD_DEFAULT), $adminUser, 'admin', $lang]);
                 $messages[] = e(L('install.user_created', $adminUser));
             } else {
                 $messages[] = e(L('install.user_exists'));

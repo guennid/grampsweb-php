@@ -179,6 +179,9 @@ beim Import und beim Bearbeiten von Personen).
   widerrufen werden; sie sind wie Gäste schreibgeschützt und maskiert.
 - **Sprachen:** Deutsch, Englisch, Italienisch, Französisch und Spanisch;
   Standardsprache im Admin-Bereich (`admin.php?section=einstellungen`) wählbar.
+  Der Installer (`install.php`) bietet dieselbe Sprachwahl bereits im ersten
+  Schritt an, übernimmt die gewählte Sprache als Website-Standardsprache und
+  speichert sie am neu angelegten Administratorkonto (`users.lang`).
   Neue UI-Texte immer in allen fünf Sprachdateien (`lang/de.php`, `lang/en.php`,
   `lang/it.php`, `lang/fr.php`, `lang/es.php`) pflegen; Platzhalter (`%s`/`%d`)
   und HTML-Auszeichnungen unverändert übernehmen. Die Admin-Übersicht

@@ -66,6 +66,9 @@ Webspace oder mit XAMPP/LAMP läuft.
 6. Optional: `sql/sample_data.sql` per MySQL-Client/phpMyAdmin einspielen
    (Demo-Personen mit Jahrestagen relativ zu heute). Der Installer lädt diese
    Datei absichtlich **nicht** – eine frische Installation ist leer.
+   Der Installer bietet die Sprachwahl Deutsch, Englisch, Italienisch,
+   Französisch und Spanisch; die gewählte Sprache wird Standardsprache der
+   Website und für das neu angelegte Administratorkonto gespeichert.
 
 **Schema:** Der Installer (`includes/install_lib.php`, `install_apply_schema()`) spielt
 `sql/schema.sql` (52 Tabellen) ein und ergänzt danach über

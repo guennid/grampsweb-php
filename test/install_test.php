@@ -41,6 +41,8 @@ $nkCol = test_row($pdo, "SELECT COLUMN_NAME FROM information_schema.COLUMNS WHER
 $nkIdx = test_row($pdo, "SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'people' AND INDEX_NAME = 'idx_people_name_key'");
 test_ok('people.name_key und Index vorhanden', $nkCol !== null && $nkIdx !== null);
 $stSync = test_row($pdo, "SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sync_tokens' AND COLUMN_NAME IN ('id','kind','label')");
+$userLangCol = test_row($pdo, "SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'lang'");
+test_ok('users.lang fuer Installer-Sprachwahl vorhanden', $userLangCol !== null);
 test_ok('sync_tokens-Migration (id/kind/label)', $stSync !== null && test_count($pdo, 'sync_tokens') === 0);
 $syncCols = (int)$pdo->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sync_tokens' AND COLUMN_NAME IN ('id','kind','label')")->fetchColumn();
 test_ok('sync_tokens hat id/kind/label', $syncCols === 3);

@@ -124,6 +124,17 @@ test_ok('Admin-Reiter Sprachen/Übersetzungen eingebunden',
 $siteJs = (string)file_get_contents(__DIR__ . '/../assets/js/site.js');
 test_ok('Sprachumschalter kennt IT/FR/ES', test_contains_str($siteJs, "it: 'it'")
     && test_contains_str($siteJs, "fr: 'fr'") && test_contains_str($siteJs, "es: 'es'"));
+$installPhp = (string)file_get_contents(__DIR__ . '/../install.php');
+test_ok('Installer nutzt dynamische Sprachwahl (lang_available)', test_contains_str($installPhp, 'lang_available()')
+    && test_contains_str($installPhp, 'data-lang-preview="1"'));
+test_ok('Installer speichert gewaehlte Sprache am Admin-Konto',
+    test_contains_str($installPhp, 'role, lang, must_change_password')
+    && test_contains_str($installPhp, "'admin', \$lang]"));
+foreach (['de', 'en', 'it', 'fr', 'es'] as $code) {
+    $dict = lang_dict($code);
+    test_ok("Installer-Texte $code vorhanden", isset($dict['install.choose_language'], $dict['install.title'],
+        $dict['install.continue'], $dict['install.admin_heading'], $dict['install.run_install']));
+}
 $flagCount = 0;
 foreach (['de.svg', 'gb.svg', 'it.svg', 'fr.svg', 'es.svg'] as $flag) {
     if (is_file(__DIR__ . '/../assets/img/flags/' . $flag) && filesize(__DIR__ . '/../assets/img/flags/' . $flag) > 50) {
