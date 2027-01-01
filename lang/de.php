@@ -1332,4 +1332,8 @@ return [
     'map.open_event' => 'Ereignis öffnen',
     'map.osm_label' => 'OpenStreetMap-Mitwirkende',
     'map.noscript' => 'Für die interaktive Karte wird JavaScript benötigt.',
+    'nav.section.overview' => 'Übersicht',
+    'nav.section.research' => 'Forschen',
+    'nav.section.plan' => 'Auswerten & Planen',
+    'nav.section.manage' => 'Verwalten',
 ];

@@ -55,40 +55,54 @@ function nav_link(string $href, string $label, string $key, string $active, stri
         <nav aria-label="<?= e(L('nav.menu')) ?>">
             <?php
             $shareVisitor = ($user === null && share_link_current() !== null);
-            nav_link('index.php',      L('nav.home'), 'home',      $active, '&#127968;');
+            $listKeys     = array_diff(array_keys(list_types()), ['people']); // Personen haben einen eigenen Menüpunkt
+            $listIsActive = in_array($active, $listKeys, true);
+            $listActive   = $listIsActive ? 'listen' : '';
+            $listHref     = $listIsActive
+                          ? 'list.php?type=' . urlencode($active)
+                          : 'list.php';
+
+            // Menüpunkte als [href, label, key, icon, optionaler aktiver Schlüssel]
+            $navGroups = [
+                'nav.section.overview' => [
+                    ['index.php', L('nav.home'), 'home', '&#127968;'],
+                ],
+                'nav.section.research' => [
+                    ['tree.php',                    L('nav.tree'),    'tree',   '&#127795;'],
+                    ['list.php?type=people&tabs=0', L('type.people'), 'people', '&#128100;'],
+                    ['map.php',                     L('nav.map'),     'map',    '&#128506;'],
+                    [$listHref,                     L('nav.lists'),   'listen', '&#128209;', $listActive],
+                ],
+                'nav.section.plan' => [
+                    ['reports.php', L('nav.reports'), 'reports', '&#128202;'],
+                ],
+                'nav.section.manage' => [],
+            ];
+
             if (!$shareVisitor) {
-                nav_link('blog.php',              L('nav.blog'), 'blog',       $active, '&#128221;');
-            }
-            nav_link('tree.php',                  L('nav.tree'), 'tree',       $active, '&#127795;');
-            nav_link('map.php',                   L('nav.map'), 'map',         $active, '&#128506;');
-            nav_link('list.php?type=people&tabs=0', L('type.people'), 'people', $active, '&#128100;');
-            ?>
-            <?php
-            $listKeys    = array_diff(array_keys(list_types()), ['people']); // Personen haben einen eigenen Menüpunkt
-            $listActive  = in_array($active, $listKeys, true) ? 'listen' : '';
-            $listHref    = in_array($active, $listKeys, true)
-                         ? 'list.php?type=' . urlencode($active)
-                         : 'list.php';
-            nav_link($listHref, L('nav.lists'), 'listen', $listActive, '&#128209;');
-            ?>
-            <div class="section"><?= e(L('nav.administration')) ?></div>
-            <?php
-            if (!$shareVisitor) {
+                $navGroups['nav.section.overview'][] = ['blog.php', L('nav.blog'), 'blog', '&#128221;'];
                 if (!is_privacy_restricted()) {
-                    nav_link('verlauf.php',    L('nav.history'), 'recent',    $active, '&#128337;');
+                    $navGroups['nav.section.plan'][] = ['verlauf.php', L('nav.history'), 'recent', '&#128337;'];
                 }
-                nav_link('bookmarks.php', L('nav.bookmarks'), 'bookmarks', $active, '&#128278;');
-                nav_link('tasks.php', L('nav.tasks'), 'tasks',     $active, '&#128203;');
-            }
-            nav_link('reports.php', L('nav.reports'), 'reports',   $active, '&#128202;');
-            if (!$shareVisitor) {
+                $navGroups['nav.section.plan'][] = ['bookmarks.php', L('nav.bookmarks'), 'bookmarks', '&#128278;'];
+                $navGroups['nav.section.plan'][] = ['tasks.php', L('nav.tasks'), 'tasks', '&#128203;'];
                 if (!is_privacy_restricted()) {
-                    nav_link('duplicates.php', L('nav.duplicates'), 'duplicates', $active, '&#128269;');
-                    nav_link('importexport.php', L('nav.import_export'), 'importexport', $active, '&#128260;');
+                    $navGroups['nav.section.manage'][] = ['duplicates.php', L('nav.duplicates'), 'duplicates', '&#128269;'];
+                    $navGroups['nav.section.manage'][] = ['importexport.php', L('nav.import_export'), 'importexport', '&#128260;'];
                 }
-                nav_link('trash.php', L('nav.trash'), 'trash', $active, '&#128465;');
+                $navGroups['nav.section.manage'][] = ['trash.php', L('nav.trash'), 'trash', '&#128465;'];
                 if (($user['role'] ?? '') === 'admin') {
-                    nav_link('admin.php', L('nav.administration'), 'admin', $active, '&#9881;');
+                    $navGroups['nav.section.manage'][] = ['admin.php', L('nav.administration'), 'admin', '&#9881;'];
+                }
+            }
+
+            foreach ($navGroups as $headingKey => $items) {
+                if (!$items) {
+                    continue;
+                }
+                echo '<div class="section">' . e(L($headingKey)) . '</div>';
+                foreach ($items as $item) {
+                    nav_link($item[0], $item[1], $item[2], $item[4] ?? $active, $item[3]);
                 }
             }
             ?>

@@ -1330,4 +1330,8 @@ return [
     'map.open_event' => 'Open event',
     'map.osm_label' => 'OpenStreetMap contributors',
     'map.noscript' => 'JavaScript is required for the interactive map.',
+    'nav.section.overview' => 'Overview',
+    'nav.section.research' => 'Research',
+    'nav.section.plan' => 'Analyze & Plan',
+    'nav.section.manage' => 'Manage',
 ];

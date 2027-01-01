@@ -191,7 +191,7 @@ $funcPhp = (string)file_get_contents($root . '/includes/functions.php');
 test_ok('CSP erlaubt OpenStreetMap-Tiles',
     str_contains($funcPhp, "img-src 'self' data: blob: https://tile.openstreetmap.org"));
 $header = (string)file_get_contents($root . '/includes/header.php');
-test_ok('Navigation enthaelt Kartenlink', str_contains($header, "nav_link('map.php'"));
+test_ok('Navigation enthaelt Kartenlink', str_contains($header, "['map.php'") && str_contains($header, "L('nav.map')"));
 $_SERVER['SCRIPT_NAME'] = '/grampsweb-php/map.php';
 test_ok('Lese-Link darf Karte oeffnen', share_script_allowed());
 $_SERVER['SCRIPT_NAME'] = '/grampsweb-php/map_data.php';
