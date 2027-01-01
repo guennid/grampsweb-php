@@ -543,34 +543,39 @@ $r = http('GET', BASE . 'exporters/gramps/file/processed/' . rawurlencode($fname
 check('GET processed/{name} -> 200', $r['code'] === 200, "Code {$r['code']}");
 $xml2 = @gzdecode($r['body']);
 check('processed-Datei ist gzip-XML', $xml2 !== false && str_contains($xml2, '<database '));
-/* JSON-Lines-Export: POST -> file_name (.jsonl), GET processed -> JSONL (optional gzip) */
+/* Plugin-Fallback: Gramps 6.1 erwartet unter exporters/jsonl/file native Gramps-JSON-Objekte;
+   unser schlanker JSON-Lines-Export liegt unter exporters/ndjson/file. */
 $r = http('POST', BASE . 'exporters/jsonl/file', [], auth($token));
+check('POST exporters/jsonl/file -> 404 (Plugin-Fallback auf Gramps-XML)', $r['code'] === 404, 'Code ' . $r['code']);
+
+/* Eigener JSON-Lines-Export (ndjson): POST -> file_name (.jsonl), GET processed -> JSONL (optional gzip) */
+$r = http('POST', BASE . 'exporters/ndjson/file', [], auth($token));
 check('POST jsonl-Export -> 200', $r['code'] === 200, "Code {$r['code']} body={$r['body']}");
 $jname = (string)($r['json'] ['file_name'] ?? '');
 check('jsonl-Antwort enthaelt file_name .jsonl und url',
     $jname !== '' && str_ends_with($jname, '.jsonl')
-    && str_contains((string)($r['json']['url'] ?? ''), '/exporters/jsonl/file/processed/'));
+    && str_contains((string)($r['json']['url'] ?? ''), '/exporters/ndjson/file/processed/'));
 // Auf Testobjekt filtern (?gramps_id=), damit der Live-Baum nicht komplett
 // durch den Test-Client geladen werden muss (der Voll-Export wird isoliert getestet).
-$r = http('GET', BASE . 'exporters/jsonl/file/processed/' . rawurlencode($jname) . '?gramps_id=TST-I1', null, auth($token));
+$r = http('GET', BASE . 'exporters/ndjson/file/processed/' . rawurlencode($jname) . '?gramps_id=TST-I1', null, auth($token));
 $o1 = json_decode(trim((string)$r['body']), true);
 check('GET jsonl processed (Filter gramps_id) -> 200 Person', $r['code'] === 200 && is_array($o1)
     && ($o1['_class'] ?? '') === 'Person' && ($o1['gramps_id'] ?? '') === 'TST-I1'
     && ($o1['handle'] ?? '') === '_TST-I1'
     && ($o1['primary_name']['surname'] ?? '') === 'Meyer-Neu'
     && strpos(trim((string)$r['body']), "\n") === false, 'Code ' . $r['code'] . ' body=' . substr((string)$r['body'], 0, 200));
-$r = http('GET', BASE . 'exporters/jsonl/file/processed/' . rawurlencode($jname) . '?gramps_id=TST-F1&compress=1', null, auth($token));
+$r = http('GET', BASE . 'exporters/ndjson/file/processed/' . rawurlencode($jname) . '?gramps_id=TST-F1&compress=1', null, auth($token));
 $jsonlGz = @gzdecode((string)$r['body']);
 $oFam = $jsonlGz !== false ? json_decode(trim($jsonlGz), true) : null;
 check('jsonl processed gzip -> 200 und dekomprimierbar (Familie)', $r['code'] === 200 && $jsonlGz !== false
     && is_array($oFam) && ($oFam['_class'] ?? '') === 'Family'
     && in_array('_TST-I1', (array)($oFam['children'] ?? []), true)
     && ($oFam['father'] ?? '') === '_TST-I2', 'Code ' . $r['code']);
-$r = http('GET', BASE . 'exporters/jsonl/file/processed/' . rawurlencode($jname) . '?gramps_id=TST-E1', null, auth($token));
+$r = http('GET', BASE . 'exporters/ndjson/file/processed/' . rawurlencode($jname) . '?gramps_id=TST-E1', null, auth($token));
 $oEv = json_decode(trim((string)$r['body']), true);
 check('jsonl processed Ereignis mit Ort-Handle', $r['code'] === 200 && is_array($oEv)
     && ($oEv['_class'] ?? '') === 'Event' && ($oEv['place'] ?? '') === '_TST-P1', 'Code ' . $r['code']);
-$r = http('GET', BASE . 'exporters/jsonl/file?gramps_id=TST-P1', null, auth($token));
+$r = http('GET', BASE . 'exporters/ndjson/file?gramps_id=TST-P1', null, auth($token));
 $oPl = json_decode(trim((string)$r['body']), true);
 check('GET jsonl direkt -> 200 JSONL (Ort)', $r['code'] === 200 && is_array($oPl)
     && ($oPl['_class'] ?? '') === 'Place' && ($oPl['gramps_id'] ?? '') === 'TST-P1', 'Code ' . $r['code']);

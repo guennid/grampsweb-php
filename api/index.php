@@ -109,6 +109,15 @@ switch ($route) {
         return;
 
     case 'exporters/jsonl/file':
+        // Das Gramps-WebSync-Plugin (Gramps 6.1) erwartet unter "jsonl"
+        // native Gramps-JSON-Objekte. Unser schlanker JSON-Lines-Export
+        // liegt unter exporters/ndjson/file; hier bewusst 404, damit das
+        // Plugin automatisch auf den vollstaendigen Gramps-XML-Export
+        // zurueckfaellt (bisheriges, kompatibles Verhalten).
+        ws_out(404, ['error' => 'Kein nativer Gramps-JSONL-Exporter; bitte exporters/gramps/file oder exporters/ndjson/file nutzen']);
+        return;
+
+    case 'exporters/ndjson/file':
         if ($method === 'GET') {
             // Direkter JSON-Lines-Download (optional ?compress=1, ?gramps_id=)
             ws_jsonl_stream($pdo, ws_bool_query('compress'), 'grampsweb-export.jsonl', [
@@ -117,7 +126,7 @@ switch ($route) {
             return;
         }
         if ($method === 'POST') {
-            // Wie Gramps-Export: {"file_name": ...}, Datei per processed/{name}
+            // Eigener JSON-Lines-Export: {"file_name": ...}, Datei per processed/{name}
             ws_jsonl_export_start($pdo);
             return;
         }
@@ -202,9 +211,9 @@ if (count($segments) === 5 && $segments[0] === 'exporters' && $segments[1] === '
     return;
 }
 
-/* ---- exporters/jsonl/file/processed/{name} ---- */
+/* ---- exporters/ndjson/file/processed/{name} ---- */
 
-if (count($segments) === 5 && $segments[0] === 'exporters' && $segments[1] === 'jsonl'
+if (count($segments) === 5 && $segments[0] === 'exporters' && $segments[1] === 'ndjson'
     && $segments[2] === 'file' && $segments[3] === 'processed'
     && preg_match('/^[A-Za-z0-9_.\-]{1,128}$/', $segments[4])) {
     if ($method !== 'GET') {

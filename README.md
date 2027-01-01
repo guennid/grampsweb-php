@@ -665,8 +665,9 @@ liegt unter `api/index.php` und ist mit dem Plugin-Protokoll kompatibel
 | `metadata/` | GET | Server-Metadaten (API-Version, Task-Queue, Baumname) |
 | `exporters/gramps/file` | POST / GET | Export anstoßen  `{"file_name": .}`; GET lädt direkt |
 | `exporters/gramps/file/processed/{name}` | GET | Export-Datei laden (gzip) |
-| `exporters/jsonl/file` | POST / GET | JSON-Lines-Export anstoßen (`file_name`, `url`) bzw. direkt streamen (`?compress=1` für gzip) |
-| `exporters/jsonl/file/processed/{name}` | GET | JSONL-Datei streamen (eine JSON-Zeile je Objekt; optional gzip) |
+| `exporters/jsonl/file` | POST / GET | liefert absichtlich 404: das Gramps-WebSync-Plugin fällt dadurch auf den Gramps-XML-Export zurück (es erwartet unter `jsonl` native Gramps-JSON-Objekte) |
+| `exporters/ndjson/file` | POST / GET | eigener JSON-Lines-Export: anstoßen (`file_name`, `url`) bzw. direkt streamen (`?compress=1` für gzip, `?gramps_id=` Filter) |
+| `exporters/ndjson/file/processed/{name}` | GET | JSONL-Datei streamen (eine JSON-Zeile je Objekt; optional gzip) |
 | `media/` | GET | Medienliste (`?filemissing=1`) |
 | `media/{handle}/file` | GET / PUT | Datei laden/hochladen (Token auch per `?jwt=`) |
 | `transactions/` | POST | Gramps-JSON-Transaktionen anwenden (`?force=1`; `?background=1` legt sehr große Batches als Aufgabe an → 202) |
@@ -689,13 +690,17 @@ entfernt, sofern sie nicht mehr referenziert ist.
 
 **JSON-Lines, Aufgabenwarteschlange und Konfliktprotokoll (shared-hosting-tauglich):**
 
-- **JSON-Lines-Export:** `POST exporters/jsonl/file` liefert `file_name`/`url`, die Datei kommt
-  über `GET exporters/jsonl/file/processed/{name}` (optional `?compress=1` für gzip). Der Export
-  streamt mit konstantem Speicherbedarf (Keyset-Pagination) eine JSON-Zeile je Objekt mit
-  `_class`, `handle`, `gramps_id`, `change` sowie den Tabellenfeldern und wichtigen Verknüpfungen
-  (Personen mit Namen/Geschlecht, Familien mit Eltern-/Kinder-Handles, Ereignisse mit Ort und
-  Teilnehmern, Orte mit Eltern-Handle/Alternativnamen, Zitate mit Quellen-Handle). Der bestehende
-  Gramps-XML-Export bleibt unverändert; `plugin_sim.py` und `websync_test.php` prüfen beide Wege.
+- **JSON-Lines-Export:** Der eigene, schlanke JSONL-Export liegt unter `exporters/ndjson/file`
+  (`POST` liefert `file_name`/`url`, `GET processed/{name}` streamt die Datei, optional
+  `?compress=1` für gzip und `?gramps_id=` als Filter). Er streamt mit konstantem Speicherbedarf
+  (Keyset-Pagination) eine JSON-Zeile je Objekt mit `_class`, `handle`, `gramps_id`, `change`
+  sowie Tabellenfeldern und wichtigen Verknüpfungen (Personen mit Namen/Geschlecht, Familien
+  mit Eltern-/Kinder-Handles, Ereignisse mit Ort und Teilnehmern, Orte mit Eltern-Handle/
+  Alternativnamen, Zitate mit Quellen-Handle). **Wichtig für das Gramps-WebSync-Plugin:** Die
+  aktuelle Plugin-Version (Gramps 6.1) fragt `exporters/jsonl/file` ab und erwartet dort native
+  Gramps-JSON-Objekte (`object_to_string`). Diese liefert der schlanke Export nicht; deshalb
+  antwortet `exporters/jsonl/file` bewusst mit 404, worauf das Plugin automatisch auf den
+  vollständigen Gramps-XML-Export zurückfällt (wie bisher, inkl. Medien und IDs).
 - **Asynchrone Aufgabenwarteschlange ohne Cron/exec:** Sehr große Transaktionen
   (`?background=1` und mehr als `WS_ASYNC_THRESHOLD` = 50 Elemente) werden in `sync_tasks`
   gespeichert und mit HTTP **202** plus `{"task":{"id":...,"href":".../tasks/{id}"}}`
@@ -857,6 +862,6 @@ php test/websync_test.php        # WebSync End-to-End gegen laufenden Server
 3. ~~Medien-Deduplizierung und Aufräumen verwaister Dateien~~ ✅ erledigt
 4. ~~Landkarte und DNA-Verwaltung~~ ✅ erledigt (`map.php`, `dna.php`)
 5. Offene optionale Erweiterungen:
-   - JSON-Lines-Export (`exporters/jsonl/file`)
+   - JSON-Lines-Export (`exporters/ndjson/file`)
    - Hintergrund-Task-Verarbeitung für sehr große WebSync-Transaktionen
    - `test/` und `install.php` in Produktivumgebungen absichern bzw. entfernen

@@ -115,8 +115,10 @@ beim Import und beim Bearbeiten von Personen).
   `GET /api/tasks/{id}` verarbeitet den nächsten Chunk (20 Elemente) in eigener
   DB-Transaktion und setzt nach einem Abbruch am gespeicherten Fortschritt fort.
   Fehlgeschlagene Aufgaben lassen sich per `POST /api/tasks/{id}/resume` fortsetzen.
-  Der JSON-Lines-Export streamt ohne Cron und ohne dauerhafte Exportdateien
-  (`POST /exporters/jsonl/file` → `file_name`, Download über `processed/{name}`).
+  Der eigene JSON-Lines-Export streamt unter `/exporters/ndjson/file` ohne Cron und ohne
+  dauerhafte Exportdateien; `/exporters/jsonl/file` antwortet absichtlich mit 404, damit das
+  Gramps-WebSync-Plugin auf den vollständigen Gramps-XML-Export zurückfällt (es erwartet unter
+  `jsonl` native Gramps-JSON-Objekte).
   Konflikte landen im Protokoll `sync_conflicts` (API `GET /api/transactions/conflicts`).
 - **Health-Endpunkt:** `GET health.php` liefert ohne Login JSON mit
   `status: ok|error`, `checks.database`, `checks.schema`, `checks.media_dir`

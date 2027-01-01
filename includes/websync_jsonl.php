@@ -412,7 +412,7 @@ function ws_jsonl_generate(PDO $pdo, callable $emit, array $filters = []): int
     return $count;
 }
 
-/** POST /exporters/jsonl/file - JSONL-Export anstossen (liefert file_name). */
+/** POST /exporters/ndjson/file - eigenen JSONL-Export anstossen (liefert file_name). */
 function ws_jsonl_export_start(PDO $pdo): void
 {
     $name = 'grampsweb-export-' . date('Ymd-His') . '-' . bin2hex(random_bytes(4)) . '.jsonl';
@@ -420,7 +420,7 @@ function ws_jsonl_export_start(PDO $pdo): void
     ws_out(200, [
         'file_name' => $name,
         'file_type' => '.jsonl',
-        'url'       => $base . '/exporters/jsonl/file/processed/' . $name,
+        'url'       => $base . '/exporters/ndjson/file/processed/' . $name,
     ]);
 }
 
