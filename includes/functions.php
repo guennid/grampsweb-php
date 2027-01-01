@@ -1206,17 +1206,207 @@ function media_sanitize_file_name(string $name): string
     return $name;
 }
 
+/** Maximale Kantenlaenge generierter Vorschaubilder in Pixeln. */
+function media_thumb_max(): int
+{
+    return 480;
+}
+
+/** Bilddatei anhand der Endung? */
+function media_is_image_file(string $fileName): bool
+{
+    $ext = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
+    return in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'tif', 'tiff'], true);
+}
+
+/** Stehen GD oder Imagick fuer Thumbnails zur Verfuegung? */
+function media_thumb_supported(): bool
+{
+    $gd = function_exists('imagecreatetruecolor')
+        && function_exists('imagecreatefromstring')
+        && function_exists('imagecopyresampled')
+        && function_exists('imagejpeg');
+    return $gd || class_exists('Imagick');
+}
+
+/** Geschuetzter Unterordner fuer Thumbnail-Cache (.thumbs). */
+function media_thumb_dir(?string $dir = null): string
+{
+    $base = ($dir !== null && $dir !== '') ? rtrim($dir, '/\\') : media_dir();
+    $thumbDir = $base . DIRECTORY_SEPARATOR . '.thumbs';
+    if (!is_dir($thumbDir)) {
+        @mkdir($thumbDir, 0775, true);
+    }
+    return $thumbDir;
+}
+
+/**
+ * Quell-/Zielpfade fuer das Vorschaubild einer Mediendatei.
+ * Der Cache-Dateiname enthaelt Groesse und mtime, damit Ersetzungen
+ * automatisch ein neues Thumbnail erzeugen.
+ */
+function media_thumb_path(string $fileName, ?string $dir = null): ?array
+{
+    if (!media_valid_file_name($fileName) || !media_is_image_file($fileName)) {
+        return null;
+    }
+    $source = media_path($fileName, $dir);
+    if ($source === null || !is_file($source)) {
+        return null;
+    }
+    $size  = (int)@filesize($source);
+    $mtime = (int)@filemtime($source);
+    $key   = md5($fileName . '|' . $size . '|' . $mtime . '|' . media_thumb_max());
+    $thumbDir = media_thumb_dir($dir);
+    return ['source' => $source, 'thumb' => $thumbDir . DIRECTORY_SEPARATOR . $key . '.jpg'];
+}
+
+/** Vorschaubild per GD oder Imagick erzeugen (JPEG, max. media_thumb_max()). */
+function media_generate_thumbnail(string $source, string $target): bool
+{
+    if (!is_file($source) || !is_dir(dirname($target))) {
+        return false;
+    }
+    $max = media_thumb_max();
+    $tmp = $target . '.tmp' . getmypid();
+
+    if (function_exists('imagecreatetruecolor') && function_exists('imagecreatefromstring')
+        && function_exists('imagecopyresampled') && function_exists('imagejpeg')) {
+        $data = @file_get_contents($source);
+        if ($data !== false && $data !== '') {
+            $src = @imagecreatefromstring($data);
+            if ($src !== false && $src !== null) {
+                $w = imagesx($src);
+                $h = imagesy($src);
+                if ($w > 0 && $h > 0) {
+                    $scale = min(1.0, $max / max($w, $h));
+                    $nw = max(1, (int)round($w * $scale));
+                    $nh = max(1, (int)round($h * $scale));
+                    $dst = imagecreatetruecolor($nw, $nh);
+                    if ($dst !== false) {
+                        $white = imagecolorallocate($dst, 255, 255, 255);
+                        imagefilledrectangle($dst, 0, 0, $nw, $nh, $white);
+                        imagecopyresampled($dst, $src, 0, 0, 0, 0, $nw, $nh, $w, $h);
+                        $ok = @imagejpeg($dst, $tmp, 82);
+                        imagedestroy($dst);
+                        imagedestroy($src);
+                        if ($ok && is_file($tmp) && (int)@filesize($tmp) > 0) {
+                            if (@rename($tmp, $target)) {
+                                return true;
+                            }
+                            @unlink($tmp);
+                        } else {
+                            @unlink($tmp);
+                        }
+                    } else {
+                        imagedestroy($src);
+                    }
+                } else {
+                    imagedestroy($src);
+                }
+            }
+        }
+    }
+
+    if (class_exists('Imagick')) {
+        try {
+            $cls = 'Imagick';
+            $im = new $cls($source);
+            if (method_exists($im, 'autoOrient')) {
+                $im->autoOrient();
+            }
+            $im->thumbnailImage($max, $max, true, false);
+            $im->setImageBackgroundColor('white');
+            $im->setImageFormat('jpeg');
+            $im->setImageCompressionQuality(82);
+            $ok = $im->writeImage($tmp);
+            $im->clear();
+            if ($ok && is_file($tmp) && (int)@filesize($tmp) > 0) {
+                if (@rename($tmp, $target)) {
+                    return true;
+                }
+                @unlink($tmp);
+            } else {
+                @unlink($tmp);
+            }
+        } catch (Throwable $e) {
+            @unlink($tmp);
+        }
+    }
+    return false;
+}
+
+/**
+ * Datei fuer ?thumb=1 ermitteln: erzeugtes Thumbnail oder Original als
+ * Fallback (wenn GD/Imagick fehlt oder die Erzeugung fehlschlaegt).
+ * Rueckgabe ['path' => ..., 'thumb' => bool] oder null.
+ */
+function media_thumb_file(string $fileName, ?string $dir = null): ?array
+{
+    $info = media_thumb_path($fileName, $dir);
+    if ($info === null) {
+        $source = media_path($fileName, $dir);
+        return ($source !== null && is_file($source)) ? ['path' => $source, 'thumb' => false] : null;
+    }
+    if (media_thumb_supported()) {
+        if (!is_file($info['thumb']) || (int)@filesize($info['thumb']) === 0) {
+            media_generate_thumbnail($info['source'], $info['thumb']);
+        }
+        if (is_file($info['thumb']) && (int)@filesize($info['thumb']) > 0) {
+            return ['path' => $info['thumb'], 'thumb' => true];
+        }
+    }
+    return ['path' => $info['source'], 'thumb' => false];
+}
+
+/** Veraltete Thumbnail-Cache-Dateien aufraeumen. */
+function media_cleanup_thumbs(PDO $pdo, string $mediaDir, bool $dry = false): void
+{
+    if ($dry) {
+        return;
+    }
+    $thumbDir = rtrim($mediaDir, '/\\') . DIRECTORY_SEPARATOR . '.thumbs';
+    if (!is_dir($thumbDir)) {
+        return;
+    }
+    try {
+        $refs = media_referenced_names($pdo);
+    } catch (Throwable $e) {
+        return;
+    }
+    $expected = [];
+    foreach (array_keys($refs) as $name) {
+        $info = media_thumb_path((string)$name, $mediaDir);
+        if ($info !== null) {
+            $expected[basename($info['thumb'])] = true;
+        }
+    }
+    $entries = @scandir($thumbDir);
+    if (!is_array($entries)) {
+        return;
+    }
+    foreach ($entries as $entry) {
+        if ($entry === '.' || $entry === '..' || !is_file($thumbDir . DIRECTORY_SEPARATOR . $entry)) {
+            continue;
+        }
+        if (!isset($expected[$entry])) {
+            @unlink($thumbDir . DIRECTORY_SEPARATOR . $entry);
+        }
+    }
+}
+
 /**
  * URL fuer eine Mediendatei (Auslieferung nur angemeldet ueber media_file.php;
- * assets/media ist per .htaccess gesperrt).
+ * assets/media ist per .htaccess gesperrt). $thumb=true liefert das
+ * Vorschaubild (bzw. das Original, falls GD/Imagick nicht verfuegbar ist).
  */
-function media_url(?string $fileName): string
+function media_url(?string $fileName, bool $thumb = false): string
 {
     $name = trim((string)$fileName);
     if ($name === '') {
         return '';
     }
-    return 'media_file.php?name=' . rawurlencode($name);
+    return 'media_file.php?name=' . rawurlencode($name) . ($thumb ? '&thumb=1' : '');
 }
 
 /** Liefert alle in der media-Tabelle referenzierten Dateinamen (inkl. Basename). */
@@ -1282,6 +1472,10 @@ function media_delete_file_if_unreferenced(PDO $pdo, string $fileName, ?string $
     $path = media_path($name, $dir);
     if ($path === null || !is_file($path)) {
         return false;
+    }
+    $thumbInfo = media_thumb_path($name, $dir);
+    if ($thumbInfo !== null) {
+        @unlink($thumbInfo['thumb']);
     }
     return @unlink($path);
 }
@@ -1377,6 +1571,7 @@ function media_cleanup_orphans(PDO $pdo, ?string $dir = null, array $opts = []):
             }
         }
     }
+    media_cleanup_thumbs($pdo, $mediaDir, $dry);
     return $result;
 }
 
@@ -1462,6 +1657,10 @@ function media_store_upload(array $file): array
 
     if (!move_uploaded_file($file['tmp_name'], media_dir() . '/' . $name)) {
         throw new RuntimeException(L('upload.save_failed'));
+    }
+    $thumbInfo = media_thumb_path($name);
+    if ($thumbInfo !== null && media_thumb_supported()) {
+        media_generate_thumbnail($thumbInfo['source'], $thumbInfo['thumb']);
     }
 
     return [

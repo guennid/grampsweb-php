@@ -10,6 +10,7 @@ laufenden Betrieb des Gramps-Web-Nachbaus (PHP/MySQL).
   stehen in `includes/functions.php`).
   Benötigte Erweiterungen: `pdo_mysql`, `mbstring`, `zlib`, `fileinfo`
   (Medien-Upload), `xmlreader` (XML/GEDCOM-Import); `zip` nur für `.gpkg`-Pakete.
+  Optional `gd` oder `imagick` für Vorschaubilder (sonst Original-Fallback).
 - **MySQL/MariaDB** (getestet mit MariaDB 10.4 unter XAMPP). Empfehlung für
   Produktion: eigenes Datenbankkonto mit Rechten nur auf die App-Datenbank.
 - **Webserver** mit PHP-Unterstützung (Apache/XAMPP oder vergleichbar).
@@ -52,7 +53,11 @@ ergänzt Laufzeit-Tabellen und -Spalten (u. a. `saved_searches`, `tree_views`,
   Bei Reverse Proxy `X-Forwarded-Proto: https` durchreichen; Session-Cookies
   erhalten dann automatisch das `Secure`-Flag.
 - **Medien** liegen in `assets/media/` und sind per `.htaccess` gesperrt;
-  Auslieferung nur angemeldet über `media_file.php` (Cache/ETag/Range).
+  Auslieferung nur angemeldet (bzw. über gültige Lese-Links) über
+  `media_file.php` (Cache/ETag/Range). Vorschaubilder werden bei aktivem GD
+  oder Imagick nach `.thumbs/` gecacht; ohne Erweiterung wird die Originaldatei
+  ausgeliefert. Der Ordner `.thumbs/` wird wie die Medien gesichert und von
+  `media_cleanup_orphans()` mit aufgeräumt.
 - Keine externen Fonts, Skripte oder CDNs einbinden (CSP und Datenschutz).
 
 ## 4. Cron und Hintergrundprozesse

@@ -146,7 +146,7 @@ function tree_photo(PDO $pdo, ?array $p): ?string
                 continue; // erstes Bild je Person zaehlt (wie ORDER BY gramps_id LIMIT 1)
             }
             $f = (string)$m['file_name'];
-            $cache[$pid] = ($f !== '' && is_file(__DIR__ . '/../assets/media/' . $f)) ? $f : null;
+            $cache[$pid] = ($f !== '' && media_file_exists(['file_name' => $f])) ? $f : null;
         }
     }
     return $cache[$id] ?? null;

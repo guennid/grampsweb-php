@@ -62,7 +62,12 @@
   schützen; `.htaccess` in `includes/`, `sql/`, `docs/`, `test/` und
   `assets/media/` nicht entfernen.
 - **Medien:** Dateinamen mit `media_sanitize_file_name()` bereinigen;
-  Auslieferung ausschließlich über `media_file.php`.
+  Auslieferung ausschließlich über `media_file.php` (auch Thumbnails via
+  `?thumb=1`, Fallback Original ohne GD/Imagick). Galerien über
+  `dt_media_gallery()`/`dt_media_gallery_section()`, Uploads über
+  `dt_upload_dropzone()` mit progressivem Drag-&-Drop; Thumbnail-Cache liegt in
+  `.thumbs/` unter `assets/media/` und wird über `media_url($datei, true)`
+  referenziert.
 
 ## 3. Datenbank und Schema
 
@@ -132,6 +137,10 @@
   - `privacy_test.php`: Rolle `viewer`, Lebend-Regel (PHP + SQL), Sichtbarkeit
     von Personen/Familien/Ereignissen/Notizen/Medien/Zitaten für Gäste,
     Mediendatei-Sperre, Gültigkeit/Widerruf/Ablauf öffentlicher Lese-Links
+  - `media_gallery_test.php`: Thumbnails via GD oder Original-Fallback,
+    Thumbnail-Cleanup, `dt_object_media` inkl. DSGVO-Filter, Galerie- und
+    Lightbox-Markup, Drag-&-Drop-Dropzone (GD-Pfad lokal mit
+    `php -d extension=gd test/media_gallery_test.php` prüfbar)
   - `websync_test.php`: WebSync-API End-to-End (HTTP + DB, räumt `TST-`Objekte
     selbst auf)
   - Die isolierten Tests legen temporäre Datenbanken und Medienordner an

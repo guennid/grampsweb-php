@@ -495,9 +495,7 @@ $stmt->execute([$pid]);
 $citations = $stmt->fetchAll();
 
 // ---------- Medien ----------
-$stmt = db()->prepare('SELECT * FROM media WHERE person_id = ? ORDER BY gramps_id');
-$stmt->execute([$pid]);
-$media = $stmt->fetchAll();
+$media = dt_object_media(db(), 'person', $pid, $pid);
 $photo = null;
 foreach ($media as $m) {
     if ($m['file_name'] && str_starts_with((string)$m['mime_type'], 'image/')) {
@@ -561,8 +559,8 @@ include __DIR__ . '/includes/header.php';
 
 <!-- ---------- Kopf: Foto + Name + Stammdaten ---------- -->
 <div class="card profile-head">
-    <?php if ($photo && is_file(__DIR__ . '/assets/media/' . $photo['file_name'])): ?>
-        <img class="profile-photo" src="<?= e(media_url($photo['file_name'])) ?>" alt="<?= e($photo['title']) ?>"
+    <?php if ($photo && media_file_exists($photo)): ?>
+        <img class="profile-photo" src="<?= e(media_url($photo['file_name'], true)) ?>" alt="<?= e($photo['title']) ?>"
              width="96" height="96" loading="lazy" decoding="async">
     <?php else: ?>
         <div class="profile-photo placeholder"><?= e(mb_strtoupper(mb_substr($displayName !== '' ? $displayName : '?', 0, 1))) ?></div>
@@ -849,43 +847,7 @@ include __DIR__ . '/includes/header.php';
             <?php endif; ?>
 
             <?php if ($media): ?>
-                <ul class="item-list">
-                <?php foreach ($media as $m):
-                    $mIsImg = media_is_image($m['mime_type'] ?? null, $m['file_name'] ?? null);
-                    $mHas   = media_file_exists($m);
-                ?>
-                    <li>
-                        <?php if ($mIsImg && $mHas): ?>
-                            <a href="media.php?id=<?= (int)$m['id'] ?>">
-                                <img class="media-thumb" src="<?= e(media_url($m['file_name'])) ?>"
-                                     alt="<?= e($m['title']) ?>" width="40" height="40"
-                                     loading="lazy" decoding="async">
-                            </a>
-                        <?php endif; ?>
-                        <span class="item-main">
-                            <span class="item-title">
-                                <a href="media.php?id=<?= (int)$m['id'] ?>"><?= e($m['title'] ?: $m['gramps_id']) ?></a>
-                            </span><br>
-                            <?php if ($m['description']): ?>
-                                <span class="item-sub"><?= e(mb_strimwidth($m['description'], 0, 90, '…')) ?></span>
-                            <?php elseif (!$mHas && !empty($m['file_name'])): ?>
-                                <span class="item-sub u-color-c62828"><?= e(L('person.media_file_missing')) ?></span>
-                            <?php endif; ?>
-                        </span>
-                        <?php if (is_editor()): ?>
-                            <form class="u-margin-0" method="post"
-                                  data-confirm="<?= e(L('list.confirm_delete', L('type.media'), (string)$m['gramps_id'])) ?>">
-                                <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
-                                <input type="hidden" name="item_action" value="delete">
-                                <input type="hidden" name="item_type" value="media">
-                                <input type="hidden" name="item_id" value="<?= (int)$m['id'] ?>">
-                                <button type="submit" class="btn btn-sm btn-danger btn-icon"
-                                        title="<?= e(L('common.delete')) ?>"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg></button>
-                            </form>
-                        <?php endif; ?>
-                    </li>
-                <?php endforeach; ?>
-                </ul>
+                <?= dt_media_gallery($media, 'person-media', is_editor()) ?>
             <?php else: ?>
                 <p class="u-color-text-dim u-margin-0"><?= e(L('person.no_media')) ?></p>
             <?php endif; ?>
@@ -1176,19 +1138,16 @@ include __DIR__ . '/includes/header.php';
 <dialog id="new-media" class="crud-dialog"
         <?= ($mediaError !== null && ($_POST['media_action'] ?? '') !== 'unlink') ? 'open' : '' ?>>
     <h3><?= e(L('person.upload_media')) ?></h3>
-    <form method="post" action="person.php?id=<?= $pid ?>" enctype="multipart/form-data">
+    <form method="post" action="person.php?id=<?= $pid ?>" enctype="multipart/form-data" data-dropzone-auto>
         <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
         <input type="hidden" name="media_action" value="upload">
-        <div class="u-display-flex u-flex-wrap-wrap u-gap-8px u-align-items-center">
-            <input class="u-font-size-13px u-flex-1 u-min-width-180px" type="file" name="media_file" accept=".jpg,.jpeg,.png,.gif,.webp,.bmp,.tif,.tiff,.pdf"
-                  >
+        <?= dt_upload_dropzone('media_file', '.jpg,.jpeg,.png,.gif,.webp,.bmp,.tif,.tiff,.pdf', true) ?>
+        <div class="u-display-flex u-flex-wrap-wrap u-gap-8px u-align-items-center u-margin-top-8px">
             <input class="u-font-size-13px u-padding-6px-8px u-border-1px-solid-border u-border-radius-6px u-flex-1 u-min-width-140px" type="text" name="media_title" placeholder="<?= e(L('common.title_optional')) ?>"
                   >
+            <button type="submit" class="btn"><?= e(L('common.upload')) ?></button>
         </div>
         <small class="u-color-text-dim u-font-size-12px"><?= e(L('person.upload_hint')) ?></small>
-        <p class="u-text-align-right u-margin-10px-0-0">
-            <button type="submit" class="btn"><?= e(L('common.upload')) ?></button>
-        </p>
     </form>
     <?php if ($freeMedia): ?>
         <hr class="u-border-none u-border-top-1px-solid-border u-margin-14px-0">

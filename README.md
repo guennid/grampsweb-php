@@ -30,6 +30,7 @@ Webspace oder mit XAMPP/LAMP läuft.
 | Druckfunktion für alle Diagramme: A4–A0, Einzelseite (fit) oder Poster-Kacheln, Browserdruck/PDF | ✅ `tree_print.php` |
 | **Gramps-XML-Import** (`.gramps`, `.gpkg`, `.xml`) und **GEDCOM-Import** (`.ged` 5.5.1/7.0) | ✅ (siehe unten) |
 | **Medien-Import mit Deduplizierung** und automatischem Aufräumen verwaister Dateien | ✅ (siehe unten) |
+| **Medien-Galerie & Vorschaubilder:** Thumbnails via GD/Imagick (Fallback: Originaldatei), Lightbox-Galerie auf Personen- und Detailseiten, Drag-&-Drop-Upload | ✅ `media_file.php`, `includes/detail_helpers.php`, `assets/js/media.js` |
 | **Export:** Gramps XML, GEDCOM 7.0, CSV je Objekttyp, Medien-ZIP | ✅ `exportxml.php`, `export.php`, `exportcsv.php`, `exportmedia.php` |
 | **Gramps-WebSync-API** (Desktop-Plugin „Gramps Web Sync“, kompatibel zu Gramps 6.0) | ✅ (siehe unten) |
 | **Rollen und Datenschutz:** `admin`, `editor`, `viewer` (nur lesen, alle Daten inkl. lebender Personen), `guest` (nur lesen; Daten lebender Personen und verknüpfte Objekte ausgeblendet); optional öffentliche Lese-Links mit Ablaufdatum und Widerruf | ✅ `admin.php`, `share.php`, `includes/share_page.php` |
@@ -46,7 +47,8 @@ Webspace oder mit XAMPP/LAMP läuft.
    `includes/functions.php` enthalten; entwickelt und getestet unter PHP 8.2, auf PHP 8.5 vorbereitet)
    sowie MySQL/MariaDB (z. B. XAMPP). Benötigte PHP-Erweiterungen:
    `pdo_mysql`, `zlib`; für `.gpkg`-ZIP-Pakete zusätzlich `zip`, für
-   GEDCOM/XML `xmlreader`.
+   GEDCOM/XML `xmlreader`. Optional `gd` oder `imagick` für serverseitige
+   Vorschaubilder (ohne diese Erweiterungen wird die Originaldatei ausgeliefert).
 2. Projektordner (diesen Ordner) nach `C:\xampp\htdocs\grampsweb-php` kopieren.
 3. Ggf. Zugangsdaten in **`config.php`** anpassen (Standard: `root` ohne Passwort).
 4. Im Browser **`http://localhost/grampsweb-php/install.php`** aufrufen.
@@ -113,10 +115,12 @@ Web-Zugriff auf SQL-Skripte bzw. Include-Dateien.
   Backups, Updates, WebSync-Fehlersuche) und `docs/CODING_STANDARDS.md`
   (PHP-7.4-Basis, PHP-8.5-Bereitschaft, Sicherheits-/CSP-Regeln, i18n,
   Tests); `docs/.htaccess` sperrt den direkten Web-Zugriff.
-- **Medienzugriff:** `assets/media/` ist per `.htaccess` direkt gesperrt; die
-  Auslieferung erfolgt nur für angemeldete Benutzer über `media_file.php` mit
+- **Medienzugriff:** `assets/media/` (inkl. Thumbnail-Cache `.thumbs/`) ist per
+  `.htaccess` direkt gesperrt; die Auslieferung erfolgt nur für angemeldete
+  Benutzer (bzw. gültige Lese-Links) über `media_file.php` mit
   Cache-/ETag-Headern und HTTP-Range-Unterstützung (206/416). Unbekannte
-  Dateitypen werden nur als Download ausgeliefert.
+  Dateitypen werden nur als Download ausgeliefert; Vorschaubilder werden über
+  `media_file.php?name=…&thumb=1` bedient.
 
 ## Betrieb, Deployment und Coding-Standards
 
@@ -168,6 +172,27 @@ wartenden Job übernehmen.
 
 - *Vorhandene Objekte ersetzen*: gleiche Gramps-IDs werden neu angelegt
 - *Vorher alle Daten löschen*: komplette Bestandslöschung (Benutzerkonten bleiben erhalten)
+
+**Medien: Vorschaubilder, Galerie und Upload**
+
+- **Thumbnails:** `media_url($datei, true)` liefert `media_file.php?name=…&thumb=1`.
+  Sind **GD** oder **Imagick** verfügbar, erzeugt der Server beim ersten Abruf ein
+  JPEG-Vorschaubild (max. 480 px) im geschützten Cache-Ordner `.thumbs/` unter
+  `assets/media/`; Dateiname enthält Größe/mtime, Ersetzungen erzeugen automatisch
+  ein neues Thumbnail. Fehlt GD/Imagick oder schlägt die Erzeugung fehl, wird
+  transparent die Originaldatei ausgeliefert (gleiche URL/Logik). Alte
+  Cache-Dateien räumt `media_cleanup_thumbs()` beim Medien-Cleanup auf;
+  `media_delete_file_if_unreferenced()` löscht das zugehörige Thumbnail mit.
+- **Galerie & Lightbox:** Personen- und Detailseiten zeigen verknüpfte Medien
+  (`media.person_id`, `object_objrefs`, bei Zitaten `citations.media_id`) als
+  Karten-Galerie. Ein Klick öffnet die Lightbox (`assets/js/media.js`) mit
+  Titeln, Beschreibung, Vor/Zurück, Tastatursteuerung (Pfeiltasten/Esc) und Links
+  auf Detailseite/Original; ohne JavaScript führen die Karten zur Detailseite.
+  Die Medienseite zeigt zusätzlich weitere Medien derselben Person.
+- **Drag-&-Drop-Upload:** Die Upload-Formulare auf der Personen- und Medienseite
+  nutzen `dt_upload_dropzone()`: Datei per Drag & Drop in die Zone ziehen oder
+  auswählen; beim Ablegen wird das Formular automatisch abgeschickt (Fallback:
+  normaler Datei-Dialog + Button). Erlaubte Typen/Größen gelten unverändert.
 
 **Medien: Deduplizierung und Aufräumen**
 
@@ -340,7 +365,7 @@ grampsweb-php/
 │   ├── system_status.php   # Admin-Seite Systemstatus/Monitoring
 │   ├── fpdf.php            # PDF-Bibliothek für Berichte
 │   └── .htaccess           # Sperrt direkten Web-Zugriff auf Includes
-├── lang/de.php / lang/en.php  # Sprachdateien (1229 Schlüssel je Sprache)
+├── lang/de.php / lang/en.php  # Sprachdateien (1242 Schlüssel je Sprache)
 ├── assets/css/style.css    # Designsystem (Tokens, moderne Optik, Mobile, A11y)
 ├── assets/css/utilities.css # Utility-Klassen (Ersatz statischer Inline-Styles)
 ├── assets/css/tree-print.css / report-print.css (+ -landscape) # Druck-Layouts
@@ -350,6 +375,7 @@ grampsweb-php/
 ├── assets/js/ui.js         # Mobile-Navigation + Dialog-Fokusfallen
 ├── assets/js/search.js     # Globale Suche (Strg+K, Pfeiltasten, Debounce)
 ├── assets/js/tree.js       # Baum-Zoom/Pan, Vollbild, Mini-Karte, Position
+├── assets/js/media.js      # Medien-Lightbox und Drag-&-Drop-Upload
 ├── assets/media/           # Hochgeladene/entpackte Medien (+ .gitkeep, .htaccess)
 ├── test/                   # Tests/Testdaten (nur im Repo; test/.htaccess sperrt Webzugriff)
 │   ├── test_lib.php        # Isolierte Temp-DB/Medienordner, Assertions, Cleanup
@@ -358,6 +384,7 @@ grampsweb-php/
 │   ├── crud_test.php       # CRUD, Validierung, Referenzen, Papierkorb/Wiederherstellen
 │   ├── search_ui_test.php  # FULLTEXT-Suche, Indizes, Lazy-Loading
 │   ├── privacy_test.php    # Rolle viewer, DSGVO-Maskierung, öffentliche Lese-Links
+│   ├── media_gallery_test.php # Thumbnails (GD/Fallback), Galerie-Markup, Dropzone
 │   ├── websync_test.php    # WebSync-API End-to-End (HTTP + DB, 113 Pruefungen)
 │   ├── lint.php / run_tests.php / ci_setup_db.php / server_router.php
 │   └── ingalls.gramps / periodical.gramps / ... (Fixtures)
@@ -633,8 +660,11 @@ entfernt, sofern sie nicht mehr referenziert ist.
 - **Medien und Layout:** Medienbilder, Avatare und Thumbnails tragen
   `loading="lazy"`, `decoding="async"` sowie feste `width`/`height`-Attribute
   passend zu den CSS-Größen (`.profile-photo` 96/160 px, `.media-thumb` 32/40 px,
-  Baum-Avatare 38/46 px); kleine Sprachflaggen bleiben ohne Lazy-Loading, haben
-  aber feste Maße und `decoding="async"`.
+  Galerie-Karten 240×180 px, Baum-Avatare 38/46 px); kleine Sprachflaggen
+  bleiben ohne Lazy-Loading, haben aber feste Maße und `decoding="async"`.
+  Galerie-Vorschaubilder werden als 480-px-JPEG über `media_file.php?thumb=1`
+  geliefert (Fallback Original); der `.thumbs/`-Cache liegt geschützt unter
+  `assets/media/`.
 
 ## Tests und CI
 
@@ -659,7 +689,11 @@ php test/websync_test.php        # WebSync End-to-End gegen laufenden Server
   gebuendeltes Laden mit `bm_fetch_objects()`, Lazy-Loading-Attribute) und
   `privacy_test.php` (Rolle `viewer`, DSGVO-Maskierung für Gäste, Lebend-Regel
   in PHP/SQL, Sichtbarkeit verknüpfter Objekte, Mediendatei-Sperre sowie
-  Gültigkeit, Widerruf und Ablauf öffentlicher Lese-Links).
+  Gültigkeit, Widerruf und Ablauf öffentlicher Lese-Links) und
+  `media_gallery_test.php` (Thumbnail-Erzeugung via GD bzw. Original-Fallback,
+  Thumbnail-Cleanup, Galerie-Markup/Lightbox-Attribute, DSGVO-Filter für
+  Medien, Drag-&-Drop-Markup; mit `php -d extension=gd test/media_gallery_test.php`
+  wird der GD-Pfad lokal mitgetestet).
   Sie legen temporaere Datenbanken und Medienordner an und raeumen sie am Ende
   vollstaendig auf; Live-Daten und `assets/media/` werden nie beruehrt.
 - **Testkonfiguration:** Fuer CI/Testlaeufe werden `GRAMPS_TEST_DB_NAME`,

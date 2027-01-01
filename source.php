@@ -97,6 +97,8 @@ include __DIR__ . '/includes/header.php';
     </div>
 </div>
 
+<?= dt_media_gallery_section(db(), 'source', $sid) ?>
+
 <div class="grid">
     <div>
         <div class="card">

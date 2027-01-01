@@ -46,10 +46,10 @@ if (!privacy_media_allowed(db(), (int)$media['id'], $media['person_id'] !== null
     dt_privacy_masked('list.php?type=media', L('media.back_to_list'));
 }
 
-$filePath = __DIR__ . '/assets/media/' . (string)$media['file_name'];
-$hasFile  = $media['file_name'] && is_file($filePath);
+$hasFile  = media_file_exists($media);
 $isImage  = $hasFile && media_is_image($media['mime_type'] ?? null, $media['file_name'] ?? null);
 $mediaUrl = media_url($media['file_name'] ?? '');
+$mediaThumbUrl = media_url($media['file_name'] ?? '', true);
 
 // Zugeordnete Person
 $person = null;
@@ -57,6 +57,16 @@ if ($media['person_id']) {
     $stmt = db()->prepare('SELECT id, prefix, given_name, surname FROM people WHERE id = ?');
     $stmt->execute([(int)$media['person_id']]);
     $person = $stmt->fetch() ?: null;
+}
+
+// Galerie: alle Medien derselben Person (inkl. aktuellem Medium)
+$relatedMedia = [];
+if ((int)$media['person_id'] > 0) {
+    $relatedMedia = dt_object_media(db(), 'person', (int)$media['person_id'], (int)$media['person_id']);
+}
+$relatedIds = array_map('intval', array_column($relatedMedia, 'id'));
+if (!in_array($mid, $relatedIds, true)) {
+    $relatedMedia[] = $media;
 }
 
 // Zitate, die auf dieses Medium verweisen
@@ -114,14 +124,11 @@ include __DIR__ . '/includes/header.php';
             <?php if ($mediaError): ?>
                 <p class="u-margin-10px-0-0 u-color-c62828 u-font-size-14px"><?= e($mediaError) ?></p>
             <?php endif; ?>
-            <form class="u-margin-top-10px u-display-flex u-gap-8px u-align-items-center u-flex-wrap-wrap" method="post" action="media.php?id=<?= $mid ?>" enctype="multipart/form-data"
-                 >
+            <form class="u-margin-top-10px" method="post" action="media.php?id=<?= $mid ?>" enctype="multipart/form-data" data-dropzone-auto>
                 <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                 <input type="hidden" name="media_action" value="upload_file">
-                <input class="u-font-size-13px u-flex-1 u-min-width-200px" type="file" name="media_file"
-                       accept=".jpg,.jpeg,.png,.gif,.webp,.bmp,.tif,.tiff,.pdf"
-                      >
-                <button type="submit" class="btn btn-sm"><?= e(L('media.upload')) ?></button>
+                <?= dt_upload_dropzone('media_file', '.jpg,.jpeg,.png,.gif,.webp,.bmp,.tif,.tiff,.pdf', true) ?>
+                <p class="u-margin-8px-0-0"><button type="submit" class="btn btn-sm"><?= e(L('media.upload')) ?></button></p>
             </form>
         <?php endif; ?>
     </div>
@@ -129,8 +136,13 @@ include __DIR__ . '/includes/header.php';
 
 <div class="card profile-head">
     <?php if ($isImage): ?>
-        <a href="<?= e($mediaUrl) ?>" target="_blank" rel="noopener">
-            <img class="profile-photo u-width-160px u-height-160px" src="<?= e($mediaUrl) ?>"
+        <a href="<?= e($mediaUrl) ?>" target="_blank" rel="noopener"
+           data-lightbox="media" data-gallery="media-detail-<?= $mid ?>"
+           data-full="<?= e($mediaUrl) ?>"
+           data-title="<?= e($media['title'] ?: L('media.title_default', (string)$media['gramps_id'])) ?>"
+           data-desc="<?= e((string)($media['description'] ?? '')) ?>"
+           data-detail="media.php?id=<?= $mid ?>">
+            <img class="profile-photo u-width-160px u-height-160px" src="<?= e($mediaThumbUrl) ?>"
                  alt="<?= e($media['title']) ?>" width="160" height="160"
                  loading="lazy" decoding="async">
         </a>
@@ -163,6 +175,13 @@ include __DIR__ . '/includes/header.php';
         ]) ?>
     </div>
 </div>
+
+<?php if (count($relatedMedia) > 1): ?>
+    <div class="card media-gallery-section">
+        <h3 class="u-margin-top-0"><?= e(L('media.related_heading')) ?> (<?= count($relatedMedia) ?>)</h3>
+        <?= dt_media_gallery($relatedMedia, 'media-person-' . (int)$media['person_id']) ?>
+    </div>
+<?php endif; ?>
 
 <div class="grid">
     <div>

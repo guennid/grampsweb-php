@@ -264,7 +264,7 @@ function row_cells(string $type, array $r): array
             $thumb = '';
             if (media_is_image($r['mime_type'] ?? null, $r['file_name'] ?? '')
                 && $hasFile) {
-                $thumb = '<img class="media-thumb u-width-32px u-height-32px" src="' . e(media_url($r['file_name']))
+                $thumb = '<img class="media-thumb u-width-32px u-height-32px" src="' . e(media_url($r['file_name'], true))
                        . '" alt="" loading="lazy" decoding="async" width="32" height="32">';
             }
             return [

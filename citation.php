@@ -155,6 +155,8 @@ include __DIR__ . '/includes/header.php';
     </div>
 </div>
 
+<?= dt_media_gallery_section(db(), 'citation', $cid) ?>
+
 <div class="grid">
     <div>
         <?php if ($directPerson || $linkedPeople): ?>

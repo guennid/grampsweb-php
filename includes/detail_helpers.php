@@ -104,3 +104,130 @@ function dt_privacy_masked(string $backHref, string $backLabel): void
     include __DIR__ . '/footer.php';
     exit;
 }
+
+/**
+ * Medien eines Objekts laden: direkte Zuordnung (media.person_id bei Personen),
+ * Gramps-objrefs (object_objrefs) und bei Zitaten citations.media_id.
+ * Fuer Gaeste/oeffentliche Links werden Medien lebender Personen gefiltert.
+ */
+function dt_object_media(PDO $pdo, string $objectType, int $objectId, ?int $personId = null): array
+{
+    if ($objectId <= 0) {
+        return [];
+    }
+    $params = [$objectType, $objectId];
+    $where  = '(o.obj_type = ? AND o.obj_id = ?';
+    if ($personId !== null && $personId > 0) {
+        $where .= ' OR m.person_id = ?';
+        $params[] = $personId;
+    }
+    if ($objectType === 'citation') {
+        $where .= ' OR m.id = (SELECT c.media_id FROM citations c WHERE c.id = ?)';
+        $params[] = $objectId;
+    }
+    $where .= ')';
+    if (is_privacy_restricted()) {
+        $where .= ' AND ' . privacy_media_condition_sql('m.id', 'm.person_id');
+    }
+    try {
+        $st = $pdo->prepare(
+            'SELECT DISTINCT m.* FROM media m
+               LEFT JOIN object_objrefs o ON o.media_id = m.id
+              WHERE ' . $where . '
+              ORDER BY m.gramps_id, m.id'
+        );
+        $st->execute($params);
+        return $st->fetchAll();
+    } catch (Throwable $e) {
+        return [];
+    }
+}
+
+/** Galerie-Markup fuer Medien (Fallback-Links auf media.php, Lightbox per JS). */
+function dt_media_gallery(array $items, string $galleryId = 'media-gallery', bool $withDelete = false): string
+{
+    if (!$items) {
+        return '';
+    }
+    $html = '<div class="media-gallery" data-media-gallery="' . e($galleryId) . '">';
+    foreach ($items as $m) {
+        $id    = (int)($m['id'] ?? 0);
+        $file  = trim((string)($m['file_name'] ?? ''));
+        $gid   = (string)($m['gramps_id'] ?? '');
+        $title = trim((string)($m['title'] ?? ''));
+        if ($title === '') {
+            $title = L('media.title_default', $gid);
+        }
+        $desc  = trim((string)($m['description'] ?? ''));
+        $has   = $file !== '' && media_file_exists($m);
+        $isImg = $has && media_is_image($m['mime_type'] ?? null, $file);
+        $detailUrl = 'media.php?id=' . $id;
+        $html .= '<figure class="media-gallery-card' . ($isImg ? '' : ' media-gallery-file') . '">';
+        if ($isImg) {
+            $html .= '<a class="media-gallery-link" href="' . e($detailUrl) . '"'
+                   . ' data-lightbox="media" data-gallery="' . e($galleryId) . '"'
+                   . ' data-full="' . e(media_url($file)) . '"'
+                   . ' data-title="' . e($title) . '"'
+                   . ' data-desc="' . e($desc) . '"'
+                   . ' data-detail="' . e($detailUrl) . '">'
+                   . '<img class="media-gallery-img" src="' . e(media_url($file, true)) . '"'
+                   . ' alt="' . e($title) . '" width="240" height="180"'
+                   . ' loading="lazy" decoding="async"></a>';
+        } else {
+            $ext  = strtolower(pathinfo($file, PATHINFO_EXTENSION));
+            $icon = ($ext === 'pdf') ? '&#128196;' : ($has ? '&#128206;' : '&#9888;');
+            $html .= '<a class="media-gallery-doc" href="' . e($detailUrl) . '">'
+                   . '<span class="media-gallery-icon" aria-hidden="true">' . $icon . '</span>'
+                   . '<span class="media-gallery-title">' . e($title) . '</span>'
+                   . '<span class="media-gallery-desc">'
+                   . e($has ? ($ext === 'pdf' ? L('media.file_pdf') : $file) : L('media.file_missing'))
+                   . '</span></a>';
+        }
+        if ($isImg) {
+            $html .= '<figcaption class="media-gallery-caption">'
+                   . '<a class="media-gallery-title" href="' . e($detailUrl) . '">' . e($title) . '</a>'
+                   . ($desc !== '' ? '<span class="media-gallery-desc">' . e($desc) . '</span>' : '')
+                   . '</figcaption>';
+        }
+        if ($withDelete && $id > 0) {
+            $html .= '<form class="media-gallery-delete" method="post"'
+                   . ' data-confirm="' . e(L('list.confirm_delete', L('type.media'), $gid)) . '">'
+                   . '<input type="hidden" name="csrf_token" value="' . e(csrf_token()) . '">'
+                   . '<input type="hidden" name="item_action" value="delete">'
+                   . '<input type="hidden" name="item_type" value="media">'
+                   . '<input type="hidden" name="item_id" value="' . $id . '">'
+                   . '<button type="submit" class="btn btn-sm btn-danger btn-icon" title="' . e(L('common.delete')) . '">&#128465;</button>'
+                   . '</form>';
+        }
+        $html .= '</figure>';
+    }
+    return $html . '</div>';
+}
+
+/** Komplette Galerie-Karte fuer eine Detailseite (leer, wenn keine Medien). */
+function dt_media_gallery_section(PDO $pdo, string $objectType, int $objectId, ?int $personId = null, string $heading = ''): string
+{
+    $items = dt_object_media($pdo, $objectType, $objectId, $personId);
+    if (!$items) {
+        return '';
+    }
+    if ($heading === '') {
+        $heading = L('media.gallery_heading');
+    }
+    return '<div class="card media-gallery-section">'
+         . '<h3 class="u-margin-top-0">' . e($heading) . ' (' . count($items) . ')</h3>'
+         . dt_media_gallery($items, $objectType . '-' . $objectId)
+         . '</div>';
+}
+
+/** Drag-&-Drop-Upload-Feld (progressives Enhancement, normales Dateifeld bleibt). */
+function dt_upload_dropzone(string $inputName = 'media_file', string $accept = '.jpg,.jpeg,.png,.gif,.webp,.bmp,.tif,.tiff,.pdf', bool $required = true): string
+{
+    return '<label class="media-dropzone" data-dropzone data-selected-tpl="' . e(L('media.dropzone_selected')) . '">'
+         . '<input class="media-dropzone-input" type="file" name="' . e($inputName) . '" accept="' . e($accept) . '"'
+         . ($required ? ' required' : '') . '>'
+         . '<span class="media-dropzone-icon" aria-hidden="true">&#128228;</span>'
+         . '<span class="media-dropzone-text">' . e(L('media.dropzone_hint')) . '</span>'
+         . '<span class="media-dropzone-name" data-dropzone-name></span>'
+         . '</label>';
+}

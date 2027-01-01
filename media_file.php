@@ -41,14 +41,24 @@ if (privacy_media_file_restricted($name)) {
     exit;
 }
 
+$serveName = $name;
+$wantThumb = (($_GET['thumb'] ?? '') === '1');
+if ($wantThumb && media_is_image_file($name)) {
+    $tf = media_thumb_file($name);
+    if ($tf !== null && $tf['thumb']) {
+        $path = $tf['path'];
+        $serveName = pathinfo($name, PATHINFO_FILENAME) . '.jpg';
+    }
+}
+
 $size  = (int)filesize($path);
 $mtime = (int)filemtime($path);
-$etag  = '"' . md5($name . '|' . $size . '|' . $mtime) . '"';
+$etag  = '"' . md5($serveName . '|' . $size . '|' . $mtime . '|' . ($wantThumb ? 't' : 'o')) . '"';
 $lastModified = gmdate('D, d M Y H:i:s', $mtime) . ' GMT';
 
 // Nur bekannte Bild-/PDF-Typen inline ausliefern; alles andere als Download
 $allowed = media_allowed_types();
-$ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+$ext = strtolower(pathinfo($serveName, PATHINFO_EXTENSION));
 $inline = isset($allowed[$ext]);
 $mime = $inline ? $allowed[$ext] : 'application/octet-stream';
 
@@ -59,7 +69,7 @@ header('Cache-Control: private, max-age=86400, must-revalidate');
 header('ETag: ' . $etag);
 header('Last-Modified: ' . $lastModified);
 header('Content-Disposition: ' . ($inline ? 'inline' : 'attachment')
-    . "; filename*=UTF-8''" . rawurlencode($name));
+    . "; filename*=UTF-8''" . rawurlencode($serveName));
 
 // Bedingte Anfragen (304)
 $ifNoneMatch = trim((string)($_SERVER['HTTP_IF_NONE_MATCH'] ?? ''));

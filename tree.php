@@ -49,7 +49,7 @@ function tree_card(PDO $pdo, ?array $p, bool $center, bool $chev, int $gen): str
     $photo   = $masked ? null : tree_photo($pdo, $p);
     $initial = $masked ? '?' : mb_strtoupper(mb_substr(trim($p['given_name'] . ' ' . $p['surname']), 0, 1));
     $avatar = $photo !== null
-        ? '<div class="gw-avatar"><img src="' . e(media_url($photo)) . '" alt="" width="38" height="38" loading="lazy" decoding="async"></div>'
+        ? '<div class="gw-avatar"><img src="' . e(media_url($photo, true)) . '" alt="" width="38" height="38" loading="lazy" decoding="async"></div>'
         : '<div class="gw-avatar">' . e($initial !== '' ? $initial : '?') . '</div>';
 
     $b = $masked ? '' : ($p['birth_date'] ?: ($p['birth_date_raw'] ?? ''));
@@ -792,7 +792,7 @@ include __DIR__ . '/includes/header.php';
         <div class="gw-toolbar">
             <div class="gw-avatar gw-avatar-lg">
                 <?php if ($cPhoto !== null): ?>
-                    <img src="<?= e(media_url($cPhoto)) ?>" alt="" width="46" height="46" loading="lazy" decoding="async">
+                    <img src="<?= e(media_url($cPhoto, true)) ?>" alt="" width="46" height="46" loading="lazy" decoding="async">
                 <?php else: ?>
                     <?= e($personMasked ? '?' : (mb_strtoupper(mb_substr(trim($person['given_name'] . ' ' . $person['surname']), 0, 1)) ?: '?')) ?>
                 <?php endif; ?>

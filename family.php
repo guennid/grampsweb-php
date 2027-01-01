@@ -290,6 +290,8 @@ include __DIR__ . '/includes/header.php';
     </div>
 <?php endif; ?>
 
+<?= dt_media_gallery_section(db(), 'family', $fid) ?>
+
 <div class="grid">
     <div>
         <!-- ---------- Ereignisse (Heirat, Scheidung, ...) ---------- -->

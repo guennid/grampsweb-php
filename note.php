@@ -191,6 +191,8 @@ include __DIR__ . '/includes/header.php';
     </div>
 </div>
 
+<?= dt_media_gallery_section(db(), 'note', $nid) ?>
+
 <div class="grid">
     <div>
         <?php if ($links || $directPerson): ?>
