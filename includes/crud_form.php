@@ -139,6 +139,15 @@ function crud_store(string $type, ?array $row, array $data): int
         db()->prepare('UPDATE `' . $cfg['table'] . '` SET ' . implode(', ', $sets) . ' WHERE id = ?')
             ->execute($params);
         $newId = (int)$row['id'];
+        // Medien: alte Datei entfernen, wenn der Dateiname geaendert wurde und
+        // kein anderer Datensatz mehr darauf verweist.
+        if ($type === 'media') {
+            $oldFile = trim((string)($row['file_name'] ?? ''));
+            $newFile = array_key_exists('file_name', $data) ? trim((string)$data['file_name']) : $oldFile;
+            if ($oldFile !== '' && $oldFile !== $newFile) {
+                media_delete_file_if_unreferenced(db(), $oldFile);
+            }
+        }
         crud_log_change($type, $newId, crud_label($type, array_merge($row, $data)), 'Geändert');
     }
 

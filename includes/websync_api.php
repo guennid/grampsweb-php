@@ -613,6 +613,12 @@ function ws_media_upload(PDO $pdo, string $handle): void
         (string)$m['mime_type'] !== '' ? (string)$m['mime_type'] : ws_mime_from_bytes($bytes),
         (int)$m['id'],
     ]);
+    // Falls der Dateiname wechselte: alte Datei nur loeschen, wenn sie nicht
+    // mehr von einem anderen Medium referenziert wird.
+    $oldName = trim((string)($m['file_name'] ?? ''));
+    if ($oldName !== '' && $oldName !== $name) {
+        media_delete_file_if_unreferenced($pdo, $oldName);
+    }
     ws_out(200, ['ok' => true, 'file_name' => $name]);
 }
 
@@ -886,6 +892,16 @@ function ws_apply_transactions(PDO $pdo, array $items, array $user): array
     } finally {
         $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
         @unlink($tmp);
+    }
+
+    // Medien-Aufraeumen erst nach dem Commit: geloeschte/ersetzte Medien
+    // duerfen ihre Dateien nicht mehr im Medienordner hinterlassen.
+    if (!empty($deletes['media']) || !empty($buckets['objects'])) {
+        try {
+            media_cleanup_orphans($pdo);
+        } catch (Throwable $e) {
+            // Aufraeumen darf den Sync-Erfolg nicht verhindern
+        }
     }
 
     $applied = array_sum(array_map('count', $buckets)) + array_sum(array_map('count', $deletes));

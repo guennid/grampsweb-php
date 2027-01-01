@@ -204,6 +204,10 @@ class GrampsImporter
     private array $map = [];          // Gramps-Handle => ['type' => ..., 'id' => ...]
     private array $missCache = [];    // Handles, die in der DB nicht gefunden wurden (Negativ-Cache)
     private array $mediaMap = [];     // alter Dateiname => neuer gespeicherter Name
+    private array $mediaChecksumIndex = []; // md5 => vorhandene Dateinamen aus media.checksum
+    private bool $mediaChecksumIndexLoaded = false;
+    private array $mediaMd5Stored = []; // md5 => Dateiname im Medienordner (Dedup)
+    private ?string $mediaDirOverride = null; // optionaler Medienordner (Tests)
     private bool $idLessEventSeen = false; // Events ohne gramps_id (id="") sind exakt erlaubt
     private array $stmtCache = [];    // Wiederverwendete Prepared Statements
     private bool $freshWipe = false;  // true direkt nach wipeData() in diesem Prozess
@@ -216,11 +220,12 @@ class GrampsImporter
         return $this->stmtCache[$sql] ??= $this->pdo->prepare($sql);
     }
 
-    public function __construct(PDO $pdo, bool $replace, array &$log)
+    public function __construct(PDO $pdo, bool $replace, array &$log, ?string $mediaDir = null)
     {
-        $this->pdo     = $pdo;
-        $this->replace = $replace;
-        $this->log     =& $log;
+        $this->pdo             = $pdo;
+        $this->replace         = $replace;
+        $this->log             =& $log;
+        $this->mediaDirOverride = ($mediaDir !== null && $mediaDir !== '') ? rtrim($mediaDir, '/\\') : null;
         $this->stats = [
             'person' => 0, 'family' => 0, 'event' => 0, 'place' => 0,
             'citation' => 0, 'source' => 0, 'repository' => 0, 'note' => 0,
@@ -765,6 +770,27 @@ class GrampsImporter
             $this->removeChunksDir($chunksDir);
         }
 
+        // Nach erfolgreichem Import nicht mehr referenzierte Mediendateien
+        // aufraeumen (z. B. nach Wipe/Ersetzen oder Altlasten). Nicht in einer
+        // laufenden externen Transaktion (WebSync): dort raeumt der Aufrufer
+        // erst nach dem Commit auf.
+        if ($manageTx) {
+            try {
+                $clean = media_cleanup_orphans($this->pdo, $this->mediaDir());
+                if (!empty($clean['files'])) {
+                    $this->logStep(sprintf(
+                        'Nicht mehr verwendete Mediendateien entfernt: %d (%s MB).',
+                        (int)$clean['deleted'], number_format(((int)$clean['bytes']) / 1048576, 1, ',', '.')
+                    ));
+                }
+                if (!empty($clean['errors'])) {
+                    $this->logStep('Medien-Aufraeumen unvollstaendig: ' . implode(', ', array_slice($clean['errors'], 0, 5)));
+                }
+            } catch (Throwable $e) {
+                $this->logStep('Medien-Aufraeumen fehlgeschlagen: ' . $e->getMessage());
+            }
+        }
+
         return $this->stats;
     }
 
@@ -837,7 +863,6 @@ class GrampsImporter
         $xmlPath = $this->maybeGunzip($rawPath, $tmp);
 
         // Medien entpacken
-        $mediaDir = $this->mediaDir();
         $count = 0;
         for ($i = 0; $i < $zip->numFiles; $i++) {
             $name = (string)$zip->getNameIndex($i);
@@ -849,14 +874,16 @@ class GrampsImporter
                 continue;
             }
             $base  = $this->sanitizeFileName(basename(str_replace('\\', '/', $name)));
-            $store = $base;
-            $n     = 1;
-            while (file_exists($mediaDir . '/' . $store)) {
-                $info = pathinfo($base);
-                $store = ($info['filename'] ?? 'media') . '_' . $n . ($info['extension'] ? '.' . $info['extension'] : '');
-                $n++;
+            $tmpFile = tempnam(sys_get_temp_dir(), 'gmedia');
+            if ($tmpFile === false) {
+                continue;
             }
-            if (file_put_contents($mediaDir . '/' . $store, $content) !== false) {
+            if (@file_put_contents($tmpFile, $content) === false) {
+                @unlink($tmpFile);
+                continue;
+            }
+            $store = $this->storeMediaTemp($base, $tmpFile, (string)md5($content));
+            if ($store !== null) {
                 $this->mediaMap[basename(str_replace('\\', '/', $name))] = $store;
                 $count++;
             }
@@ -877,7 +904,6 @@ class GrampsImporter
         if ($fh === false) {
             throw new RuntimeException('Das tar-Archiv konnte nicht geoeffnet werden.');
         }
-        $mediaDir = $this->mediaDir();
         $xmlPath  = null;
         $paxPath  = '';   // path= aus dem letzten PAX-Header (naechster Eintrag)
         $mediaN   = 0;
@@ -941,22 +967,27 @@ class GrampsImporter
                     $this->copyPayload($fh, $payload, $size, null);
                     continue;
                 }
-                $safe  = $this->sanitizeFileName($base);
-                $store = $safe;
-                $n     = 1;
-                while (file_exists($mediaDir . '/' . $store)) {
-                    $info  = pathinfo($safe);
-                    $store = ($info['filename'] ?? 'media') . '_' . $n
-                           . (isset($info['extension']) ? '.' . $info['extension'] : '');
-                    $n++;
-                }
-                $out = fopen($mediaDir . '/' . $store, 'wb');
+                $safe = $this->sanitizeFileName($base);
+                // Erst in eine temporaere Datei streamen, dann (dedupliziert)
+                // nach assets/media uebernehmen.
+                $tmpFile = tempnam(sys_get_temp_dir(), 'gmedia');
+                $out = $tmpFile !== false ? fopen($tmpFile, 'wb') : false;
                 if ($out !== false) {
-                    $this->copyPayload($fh, $payload, $size, $out);
+                    $ok = $this->copyPayload($fh, $payload, $size, $out);
                     fclose($out);
-                    $this->mediaMap[$base] = $store;
-                    $mediaN++;
+                    if ($ok) {
+                        $store = $this->storeMediaTemp($safe, $tmpFile, (string)md5_file($tmpFile));
+                        if ($store !== null) {
+                            $this->mediaMap[$base] = $store;
+                            $mediaN++;
+                        }
+                    } else {
+                        @unlink($tmpFile);
+                    }
                 } else {
+                    if ($tmpFile !== false) {
+                        @unlink($tmpFile);
+                    }
                     $this->copyPayload($fh, $payload, $size, null);
                 }
             }
@@ -1092,7 +1123,7 @@ class GrampsImporter
      */
     private function mediaDir(): string
     {
-        $dir = __DIR__ . '/../assets/media';
+        $dir = $this->mediaDirOverride ?? (__DIR__ . '/../assets/media');
         if (!is_dir($dir)) {
             @mkdir($dir, 0775, true);
         }
@@ -1105,7 +1136,108 @@ class GrampsImporter
         $name = substr((string)$name, 0, 200);
         // Windows lehnt Namen mit Punkt/Leerzeichen am Ende ab
         $name = rtrim($name, '. ');
+        $name = ltrim($name, '.');
         return $name === '' ? 'media' : $name;
+    }
+
+    /**
+     * Laedt vorhandene media.checksum-Werte -> Dateiname als Kandidaten fuer
+     * die Deduplizierung. Die Checksumme wird vor der Wiederverwendung immer
+     * am tatsaechlichen Dateiinhalt geprueft.
+     */
+    private function loadMediaChecksumIndex(): void
+    {
+        if ($this->mediaChecksumIndexLoaded) {
+            return;
+        }
+        $this->mediaChecksumIndexLoaded = true;
+        try {
+            $st = $this->pdo->query(
+                "SELECT file_name, checksum FROM media
+                  WHERE file_name IS NOT NULL AND file_name <> ''
+                    AND checksum IS NOT NULL AND checksum <> ''"
+            );
+            foreach ($st as $r) {
+                $fn = trim((string)$r['file_name']);
+                if ($fn === '' || !media_valid_file_name($fn) || $fn[0] === '.') {
+                    continue;
+                }
+                $cs = strtolower(trim((string)$r['checksum']));
+                if ($cs === '') {
+                    continue;
+                }
+                $this->mediaChecksumIndex[$cs][] = $fn;
+            }
+        } catch (Throwable $e) {
+            // Index ist nur eine Optimierung; ohne ihn greift die Dateipruefung.
+        }
+    }
+
+    /**
+     * Uebernimmt eine temporaere Mediendatei nach assets/media.
+     *
+     * Deduplizierung: Existiert bereits eine Datei mit identischem Inhalt
+     * (gleiche MD5, z. B. aus media.checksum oder gleichem Basisnamen),
+     * wird diese wiederverwendet statt eine neue _n-Kopie anzulegen.
+     * Rueckgabe: gespeicherter Dateiname oder null.
+     */
+    private function storeMediaTemp(string $base, string $tmpPath, string $md5): ?string
+    {
+        $dir = $this->mediaDir();
+        $md5 = strtolower($md5);
+
+        // 1) Bereits in diesem Import gespeicherte Datei mit gleichem Inhalt
+        if (isset($this->mediaMd5Stored[$md5])) {
+            @unlink($tmpPath);
+            return $this->mediaMd5Stored[$md5];
+        }
+
+        // 2) Bestehendes Medium mit gleicher Checksumme (media.checksum)
+        $this->loadMediaChecksumIndex();
+        if (!empty($this->mediaChecksumIndex[$md5])) {
+            foreach ($this->mediaChecksumIndex[$md5] as $candidate) {
+                if (!media_valid_file_name($candidate)) {
+                    continue;
+                }
+                $p = $dir . '/' . $candidate;
+                if (is_file($p) && @md5_file($p) === $md5) {
+                    $this->mediaMd5Stored[$md5] = $candidate;
+                    @unlink($tmpPath);
+                    return $candidate;
+                }
+            }
+        }
+
+        // 3) Basisnamen und _1.._n pruefen: gleicher Inhalt => wiederverwenden,
+        //    erster freier Name => ablegen.
+        $info = pathinfo($base);
+        $stem = (string)($info['filename'] ?? '');
+        if ($stem === '') {
+            $stem = 'media';
+        }
+        $ext = isset($info['extension']) && $info['extension'] !== '' ? '.' . $info['extension'] : '';
+        for ($n = 0; $n < 100000; $n++) {
+            $name = $n === 0 ? $base : $stem . '_' . $n . $ext;
+            $p = $dir . '/' . $name;
+            if (is_file($p)) {
+                if (@md5_file($p) === $md5) {
+                    $this->mediaMd5Stored[$md5] = $name;
+                    @unlink($tmpPath);
+                    return $name;
+                }
+                continue;
+            }
+            if (@rename($tmpPath, $p) || (@copy($tmpPath, $p) && @unlink($tmpPath))) {
+                @unlink($tmpPath);
+                $this->mediaMd5Stored[$md5] = $name;
+                $this->mediaChecksumIndex[$md5][] = $name;
+                return $name;
+            }
+            @unlink($tmpPath);
+            return null;
+        }
+        @unlink($tmpPath);
+        return null;
     }
 
     /* ---------------------------------------------------- Schema */

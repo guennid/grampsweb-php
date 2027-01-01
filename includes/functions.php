@@ -760,6 +760,177 @@ function media_file_exists(array $media): bool
         && is_file(media_dir() . '/' . $media['file_name']);
 }
 
+/** Prueft einen Medien-Dateinamen: nur reiner Dateiname, kein Pfad, kein "..". */
+function media_valid_file_name(string $name): bool
+{
+    $name = trim($name);
+    if ($name === '' || $name === '.' || $name === '..') {
+        return false;
+    }
+    if (strpos($name, '/') !== false || strpos($name, '\\') !== false || strpos($name, "\0") !== false) {
+        return false;
+    }
+    return basename($name) === $name;
+}
+
+/**
+ * Sicherer Pfad einer Mediendatei im Medienordner (oder null bei ungueltigem Namen).
+ * $dir erlaubt einen abweichenden Ordner (z. B. fuer Tests).
+ */
+function media_path(string $fileName, ?string $dir = null): ?string
+{
+    if (!media_valid_file_name($fileName)) {
+        return null;
+    }
+    $base = ($dir !== null && $dir !== '') ? rtrim($dir, '/\\') : media_dir();
+    return $base . DIRECTORY_SEPARATOR . trim($fileName);
+}
+
+/** Liefert alle in der media-Tabelle referenzierten Dateinamen (inkl. Basename). */
+function media_referenced_names(PDO $pdo): array
+{
+    $set = [];
+    $st  = $pdo->query("SELECT DISTINCT file_name FROM media WHERE file_name IS NOT NULL AND file_name <> ''");
+    foreach ($st as $r) {
+        $n = trim((string)$r['file_name']);
+        if ($n === '') {
+            continue;
+        }
+        $set[$n] = true;
+        $base = basename(str_replace('\\', '/', $n));
+        if ($base !== '') {
+            $set[$base] = true;
+        }
+    }
+    return $set;
+}
+
+/**
+ * Loescht eine einzelne Mediendatei, sofern kein media-Datensatz mehr darauf verweist.
+ * Rueckgabe true, wenn die Datei geloescht wurde.
+ */
+function media_delete_file_if_unreferenced(PDO $pdo, string $fileName, ?string $dir = null): bool
+{
+    $name = trim($fileName);
+    if (!media_valid_file_name($name) || $name[0] === '.') {
+        return false;
+    }
+    try {
+        $st = $pdo->prepare('SELECT 1 FROM media WHERE file_name = ? LIMIT 1');
+        $st->execute([$name]);
+        if ($st->fetchColumn() !== false) {
+            return false;
+        }
+        // Falls in der DB ein Pfad gespeichert ist, auch den Basename pruefen.
+        $st = $pdo->prepare("SELECT 1 FROM media WHERE file_name LIKE ? LIMIT 1");
+        $st->execute(['%/' . $name]);
+        if ($st->fetchColumn() !== false) {
+            return false;
+        }
+    } catch (Throwable $e) {
+        return false; // im Zweifel nichts loeschen
+    }
+    $path = media_path($name, $dir);
+    if ($path === null || !is_file($path)) {
+        return false;
+    }
+    return @unlink($path);
+}
+
+/**
+ * Entfernt nicht mehr referenzierte Dateien aus dem Medienordner.
+ *
+ * Optionen:
+ *   dry_run    => true: nur ermitteln, nichts veraendern
+ *   backup_dir => nicht loeschen, sondern (kollisionsfrei) dorthin verschieben
+ *   keep       => zusaetzliche Dateinamen, die behalten werden
+ *
+ * Rueckgabe: deleted, moved, bytes, files (Liste name/size), kept, errors, backup_dir
+ */
+function media_cleanup_orphans(PDO $pdo, ?string $dir = null, array $opts = []): array
+{
+    $dry       = !empty($opts['dry_run']);
+    $backupDir = trim((string)($opts['backup_dir'] ?? ''));
+    $keep      = [];
+    foreach ((array)($opts['keep'] ?? []) as $k) {
+        $k = trim((string)$k);
+        if ($k !== '') {
+            $keep[$k] = true;
+        }
+    }
+    $result = [
+        'deleted' => 0, 'moved' => 0, 'bytes' => 0, 'files' => [],
+        'kept' => 0, 'errors' => [], 'backup_dir' => $backupDir !== '' ? $backupDir : null,
+        'dry_run' => $dry,
+    ];
+
+    $mediaDir = ($dir !== null && $dir !== '') ? rtrim($dir, '/\\') : media_dir();
+    if (!is_dir($mediaDir)) {
+        return $result;
+    }
+    try {
+        $refs = media_referenced_names($pdo);
+    } catch (Throwable $e) {
+        $result['errors'][] = 'Referenzen konnten nicht gelesen werden: ' . $e->getMessage();
+        return $result;
+    }
+    $items = @scandir($mediaDir);
+    if (!is_array($items)) {
+        $result['errors'][] = 'Medienordner nicht lesbar.';
+        return $result;
+    }
+    if ($backupDir !== '' && !$dry) {
+        if (!is_dir($backupDir) && !@mkdir($backupDir, 0775, true) && !is_dir($backupDir)) {
+            $result['errors'][] = 'Sicherungsordner konnte nicht angelegt werden: ' . $backupDir;
+            return $result;
+        }
+    }
+    foreach ($items as $name) {
+        if ($name === '.' || $name === '..' || $name === '' || $name[0] === '.') {
+            continue; // versteckte Dateien wie .gitkeep/.htaccess nie anfassen
+        }
+        $path = $mediaDir . DIRECTORY_SEPARATOR . $name;
+        if (!is_file($path)) {
+            continue;
+        }
+        if (isset($refs[$name]) || isset($keep[$name])) {
+            $result['kept']++;
+            continue;
+        }
+        $size = (int)@filesize($path);
+        $result['files'][] = ['name' => $name, 'size' => $size];
+        $result['bytes'] += $size;
+        if ($dry) {
+            continue;
+        }
+        if ($backupDir !== '') {
+            $target = rtrim($backupDir, '/\\') . DIRECTORY_SEPARATOR . $name;
+            if (file_exists($target)) {
+                $info = pathinfo($name);
+                $stem = (string)($info['filename'] ?? $name);
+                $ext  = isset($info['extension']) && $info['extension'] !== '' ? '.' . $info['extension'] : '';
+                $n = 1;
+                while (file_exists(rtrim($backupDir, '/\\') . DIRECTORY_SEPARATOR . $stem . '_' . $n . $ext)) {
+                    $n++;
+                }
+                $target = rtrim($backupDir, '/\\') . DIRECTORY_SEPARATOR . $stem . '_' . $n . $ext;
+            }
+            if (@rename($path, $target) || (@copy($path, $target) && @unlink($path))) {
+                $result['moved']++;
+            } else {
+                $result['errors'][] = $name;
+            }
+        } else {
+            if (@unlink($path)) {
+                $result['deleted']++;
+            } else {
+                $result['errors'][] = $name;
+            }
+        }
+    }
+    return $result;
+}
+
 /** Maximale Dateigroesse fuer Bild-/Medien-Upload in Bytes (Administration) */
 function max_image_bytes(): int
 {

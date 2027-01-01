@@ -154,6 +154,21 @@ class GedcomImporter
         require_once __DIR__ . '/events_lib.php';
         evt_recalc_all(false);
 
+        // Nach Wipe/Import nicht mehr referenzierte Mediendateien aufraeumen.
+        if (!$this->pdo->inTransaction()) {
+            try {
+                $clean = media_cleanup_orphans($this->pdo, media_dir());
+                if (!empty($clean['files'])) {
+                    $this->logStep(sprintf(
+                        'Nicht mehr verwendete Mediendateien entfernt: %d (%s MB).',
+                        (int)$clean['deleted'], number_format(((int)$clean['bytes']) / 1048576, 1, ',', '.')
+                    ));
+                }
+            } catch (Throwable $e) {
+                $this->logStep('Medien-Aufraeumen fehlgeschlagen: ' . $e->getMessage());
+            }
+        }
+
         return $this->stats;
     }
 

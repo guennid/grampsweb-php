@@ -28,8 +28,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['media_action'] ?? '') === 
     csrf_check();
     try {
         $up = media_store_upload($_FILES['media_file'] ?? []);
+        $oldFile = trim((string)($media['file_name'] ?? ''));
         $st = db()->prepare('UPDATE media SET file_name = ?, mime_type = ?, checksum = ? WHERE id = ?');
         $st->execute([$up['file_name'], $up['mime_type'], $up['checksum'], $mid]);
+        if ($oldFile !== '' && $oldFile !== $up['file_name']) {
+            media_delete_file_if_unreferenced(db(), $oldFile);
+        }
         header('Location: media.php?id=' . $mid . '&saved=1');
         exit;
     } catch (RuntimeException $ex) {

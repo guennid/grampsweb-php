@@ -35,6 +35,10 @@ $row = $stmt->fetch();
 
 if ($row) {
     db()->prepare("DELETE FROM `{$cfg['table']}` WHERE id = ?")->execute([$id]);
+    // Medien: zugehoerige Datei entfernen, sofern kein anderer Datensatz sie nutzt
+    if ($type === 'media' && !empty($row['file_name'])) {
+        media_delete_file_if_unreferenced(db(), (string)$row['file_name']);
+    }
     crud_log_change($type, $id, crud_label($type, $row), 'Geloescht');
 }
 
