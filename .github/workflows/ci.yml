@@ -1,0 +1,99 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['7.4', '8.2']
+    services:
+      mariadb:
+        image: mariadb:10.6
+        env:
+          MARIADB_ROOT_PASSWORD: root
+          MARIADB_DATABASE: grampsweb_ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    env:
+      GRAMPS_TEST_DB_HOST: 127.0.0.1
+      GRAMPS_TEST_DB_PORT: '3306'
+      GRAMPS_TEST_DB_NAME: grampsweb_ci
+      GRAMPS_TEST_DB_USER: root
+      GRAMPS_TEST_DB_PASS: root
+      GRAMPS_TEST_MEDIA_DIR: ${{ runner.temp }}/grampsweb_media
+      GRAMPS_TEST_BASE: http://127.0.0.1:8080/
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP ${{ matrix.php }}
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo_mysql, mbstring, xml, xmlreader, zip, curl, fileinfo, gd, iconv, openssl
+          coverage: none
+          tools: composer:v2
+
+      - name: Cache Composer packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/composer/files
+          key: composer-${{ matrix.php }}-${{ hashFiles('composer.json', 'composer.lock') }}
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: PHP syntax check (php -l)
+        run: php test/lint.php
+
+      - name: PHPStan
+        run: vendor/bin/phpstan analyse --no-progress --error-format=github
+
+      - name: Prepare test database and media directory
+        run: |
+          mkdir -p "$GRAMPS_TEST_MEDIA_DIR"
+          php test/ci_setup_db.php
+
+      - name: Run tests (isolated + WebSync against built-in server)
+        run: |
+          php -S 127.0.0.1:8080 test/server_router.php > "$RUNNER_TEMP/php-server.log" 2>&1 &
+          SERVER_PID=$!
+          ready=0
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:8080/health.php >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            sleep 0.5
+          done
+          if [ "$ready" != "1" ]; then
+            echo "PHP built-in server wurde nicht bereit."
+            cat "$RUNNER_TEMP/php-server.log"
+            kill "$SERVER_PID" 2>/dev/null || true
+            exit 1
+          fi
+          set +e
+          php test/run_tests.php
+          RC=$?
+          set -e
+          kill "$SERVER_PID" 2>/dev/null || true
+          if [ "$RC" != "0" ]; then
+            echo "--- PHP-Server-Log ---"
+            cat "$RUNNER_TEMP/php-server.log"
+          fi
+          exit "$RC"
