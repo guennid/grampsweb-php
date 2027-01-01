@@ -239,7 +239,7 @@ $personI1 = ['gramps_id' => 'TST-I1', 'handle' => '_TST-I1', 'change' => $change
              'urls' => [['href' => 'https://example.org/max', 'description' => 'Profil']],
              'tag_list' => ['_TST-T1'], 'privacy' => 0];
 $personI2 = ['gramps_id' => 'TST-I2', 'handle' => '_TST-I2', 'change' => $change,
-             'gender' => 2,
+             'gender' => 0,
              'primary_name' => ['first_name' => 'Erika', 'surname' => 'Muster',
                                 'type' => 'Birth Name'],
              'alternate_names' => [], 'event_ref_list' => [], 'family_list' => [],
@@ -251,7 +251,7 @@ $personI2 = ['gramps_id' => 'TST-I2', 'handle' => '_TST-I2', 'change' => $change
 // von F1 ist und der Importer solche Widersprueche (Kind = Elternteil)
 // bereinigt.
 $personI3 = ['gramps_id' => 'TST-I3', 'handle' => '_TST-I3', 'change' => $change,
-             'gender' => 1,
+             'gender' => 2,
              'primary_name' => ['first_name' => 'Clara', 'surname' => 'Beispiel',
                                 'type' => 'Birth Name'],
              'alternate_names' => [], 'event_ref_list' => [], 'family_list' => [],
@@ -293,6 +293,7 @@ check('Person I1 eingefuegt', $i1 !== false && $i1['given_name'] === 'Max' && $i
 check('Geschlecht M uebernommen', ($i1['sex'] ?? '') === 'M');
 check('Person I2 eingefuegt', $i2 !== false && $i2['sex'] === 'F');
 check('Person I3 eingefuegt', $i3 !== false && $i3['given_name'] === 'Clara');
+check('Geschlecht U (Gramps 2) uebernommen', ($i3['sex'] ?? '') === 'U');
 check('Familie F1 eingefuegt', $f1 !== false);
 check('Ereignis E1 eingefuegt', $e1 !== false && $e1['event_type'] === 'Birth');
 check('E1 Datum 1865-05-12', ($e1['date_val'] ?? '') === '1865-05-12', var_export($e1['date_val'] ?? null, true));
@@ -458,6 +459,30 @@ check('O1 nicht mehr in missing-Liste', !$stillMissing);
 $r = http_raw('PUT', BASE . 'media/_TST-O1/file', $jpegBytes, auth($token));
 check('zweiter Upload ohne Flag -> 409', $r['code'] === 409, "Code {$r['code']}");
 
+// Ereignis-Update mit media_list: muss als object_objrefs gespeichert werden
+$eventE1m = $eventE1;
+$eventE1m['media_list'] = [['ref' => '_TST-O1']];
+$r = http('POST', BASE . 'transactions?force=1', [
+    ['type' => 'update', '_class' => 'Event', 'handle' => '_TST-E1', 'old' => $eventE1, 'new' => $eventE1m],
+], auth($token));
+check('Event-Update mit media_list -> 200', $r['code'] === 200, "Code {$r['code']} body={$r['body']}");
+check('Event-Update ohne Fehler', empty($r['json']['errors']), json_encode($r['json']['errors'] ?? []));
+$e1m = q($pdo, "SELECT * FROM events WHERE gramps_id = 'TST-E1'");
+$eor = q($pdo, 'SELECT COUNT(*) c FROM object_objrefs WHERE obj_type = ? AND obj_id = ? AND media_id = ?',
+    ['event', $e1m['id'] ?? 0, $o1['id']]);
+check('E1 Medienverweis in object_objrefs', $e1m !== false && (int)$eor['c'] === 1, 'count ' . ($eor['c'] ?? '?'));
+$orphObj = (int)q($pdo, "SELECT COUNT(*) c FROM object_objrefs WHERE obj_type = 'event' AND obj_id = ?", [$e1['id']])['c'];
+check('keine verwaisten Event-Objrefs nach ID-Wechsel', $orphObj === 0, "Anzahl $orphObj");
+$r = http('GET', BASE . 'exporters/gramps/file', null, auth($token));
+$xml = @gzdecode($r['body']);
+if ($xml !== false) {
+    $evPart = '';
+    if (preg_match('#<event\b[^>]*id="TST-E1".*?</event>#s', $xml, $mm)) {
+        $evPart = $mm[0];
+    }
+    check('XML-Export enthaelt objref am Ereignis TST-E1', str_contains($evPart, '<objref '), substr($evPart, 0, 400));
+}
+
 $r = http_raw('PUT', BASE . 'media/_TST-O1/file?uploadmissing=1', $jpegBytes, auth($token));
 check('Upload mit uploadmissing=1 -> 200', $r['code'] === 200, "Code {$r['code']}");
 
@@ -607,6 +632,10 @@ foreach ($testIds as [$id, $rt]) {
     $pdo->exec("DELETE FROM note_links WHERE ref_type = '$rt' AND ref_id = $id");
     $pdo->exec("DELETE FROM attributes WHERE ref_type = '$rt' AND ref_id = $id");
     $pdo->exec("DELETE FROM urls WHERE ref_type = '$rt' AND ref_id = $id");
+    $pdo->exec("DELETE FROM object_objrefs WHERE obj_type = '$rt' AND obj_id = $id");
+}
+foreach (all($pdo, "SELECT id FROM media WHERE gramps_id LIKE 'TST-%'") as $mrow) {
+    $pdo->exec('DELETE FROM object_objrefs WHERE media_id = ' . (int)$mrow['id']);
 }
 foreach (['people', 'families', 'events', 'places', 'notes', 'tags', 'media',
           'citations', 'sources', 'repositories'] as $tbl) {

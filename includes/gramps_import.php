@@ -2343,7 +2343,8 @@ class GrampsImporter
                 case 'citation': $this->pass2Citation($refType, $id, $obj); break;
                 case 'source':   $this->pass2Source($refType, $id, $obj);   break;
                 default:
-                    // note, repository, object, tag: nur Notizen/Attribute/URLs
+                    // note, repository, object, tag: Medien/Notizen/URLs
+                    $this->saveObjrefs($refType, $id, $obj);
                     $this->linkNotes($refType, $id, $obj);
                     $this->linkUrls($refType, $id, $obj);
                     break;
@@ -2982,11 +2983,11 @@ class GrampsImporter
     private function saveObjrefs(string $objType, int $id, array $obj): void
     {
         $refs = x_all($obj, 'objref');
+        $del = $this->stmt('DELETE FROM object_objrefs WHERE obj_type = ? AND obj_id = ?');
+        $del->execute([$objType, $id]);
         if ($refs === []) {
             return;
         }
-        $del = $this->stmt('DELETE FROM object_objrefs WHERE obj_type = ? AND obj_id = ?');
-        $del->execute([$objType, $id]);
         $st = $this->stmt(
             'INSERT INTO object_objrefs (obj_type, obj_id, media_id, ord, priv) VALUES (?, ?, ?, ?, ?)'
         );

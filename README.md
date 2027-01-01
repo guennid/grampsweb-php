@@ -22,7 +22,7 @@ Webspace oder mit XAMPP/LAMP läuft.
 | Blog (Übersicht, Eintragsseite, Anlegen/Bearbeiten/Löschen für Redakteure) | ✅ `blog.php`, `blog_post.php`, `blog_edit.php` |
 | Verlauf und Änderungsprotokoll | ✅ `verlauf.php`, `revisions.php` |
 | Lesezeichen und Aufgaben | ✅ `bookmarks.php`, `tasks.php` |
-| Berichte: Personen ohne Eltern, Personen über 100 ohne Sterbedatum, doppelte/identische Personen (mit Druck- und PDF-Ausgabe) | ✅ `reports.php` |
+| **Berichte und PDF-Vorlagen:** gruppierte Übersicht mit wichtigen Berichten (Ahnentafel, Nachkommenliste, Familienblatt, Ortsverzeichnis, Inventarbericht, Deckblatt) sowie weiteren Berichten (Personenblatt, Quellenverzeichnis) und Prüfberichten (ohne Eltern, über 100 ohne Sterbedatum, doppelte/identische Personen); HTML-, Druck- und PDF-Ausgabe | ✅ `reports.php`, `includes/reports_lib.php` |
 | Stammbaum: Ahnenkarte, Nachkommenbaum, Sanduhr-, Beziehungs- und Fächerdiagramm; 0–10 Generationen; horizontale/vertikale Richtung | ✅ `tree.php` |
 | **Interaktive Stammbaum-Bedienung:** Zoom/Pan per Maus, Touch und Tastatur, Vollbildmodus, Mini-Karte, gespeicherte Ansichten je Benutzer und letzte Position | ✅ `tree.php`, `assets/js/tree.js`, `includes/tree_view_lib.php` |
 | Zeitleiste und Lebensdauern (kombiniert mit der gewählten Stammbaum-Ansicht) | ✅ `timeline.php`, `lifespans.php` |
@@ -284,10 +284,11 @@ grampsweb-php/
 │   ├── header.php / footer.php
 │   ├── users_page.php      # Benutzerverwaltung
 │   ├── search_lib.php      # Suchabfragen, Filter, Typauflösung, Schema
+│   ├── reports_lib.php     # Berichtskatalog, Berichte, HTML-/Druck-/PDF-Ausgabe
 │   ├── system_status.php   # Admin-Seite Systemstatus/Monitoring
 │   ├── fpdf.php            # PDF-Bibliothek für Berichte
 │   └── .htaccess           # Sperrt direkten Web-Zugriff auf Includes
-├── lang/de.php / lang/en.php  # Sprachdateien (1080 Schlüssel je Sprache)
+├── lang/de.php / lang/en.php  # Sprachdateien (1185 Schlüssel je Sprache)
 ├── assets/css/style.css    # Designsystem (Tokens, moderne Optik, Mobile, A11y)
 ├── assets/js/ui.js         # Mobile-Navigation + Dialog-Fokusfallen
 ├── assets/js/search.js     # Globale Suche (Strg+K, Pfeiltasten, Debounce)
@@ -369,6 +370,42 @@ zum **Anlegen** neuer Objekte übrig („＋ Neu“ in den Listen).
   Tabelle `changes` und erscheint damit auch auf der Startseite
   („Zuletzt geändert“) sowie unter `verlauf.php`/`revisions.php`.
 - **Hauptperson:** wird beim Setzen automatisch von anderen Personen entfernt.
+
+## Berichte und PDF-Vorlagen
+
+Die Berichtsübersicht (`reports.php`) gliedert alle Berichte für schnellen
+Zugriff:
+
+- **Wichtige Berichte** (direkt als Karten sichtbar):
+  - **Ahnentafel** (`report=ancestor`): Vorfahren mit Kekulé-Nummern,
+    Geburts-/Sterbedaten und Orten, 1–8 Generationen.
+  - **Nachkommenliste** (`report=descendant`): nummerierte Nachkommen mit
+    Generationen, Partnern und Lebensdaten, 1–6 Generationen.
+  - **Familienblatt** (`report=family_group`): Eltern, Familienereignisse und
+    Kinder einer Familie.
+  - **Ortsverzeichnis** (`report=place_index`): alle Orte mit Typ,
+    Verwaltungsangaben, Koordinaten sowie Ereignis- und Personenzahl
+    (filterbar).
+  - **Inventarbericht** (`report=inventory`): Objektbestand, Geschlechter,
+    Geburts-/Sterbejahresspannen, häufigste Nachnamen und Ereignistypen,
+    Medienbestand (Dateien, fehlende Dateien, Größe).
+  - **Deckblatt** (`report=cover`): frei gestaltbares Deckblatt mit Titel,
+    Untertitel, Autor/in und Hinweis.
+- **Weitere Berichte & Prüfberichte** (aufklappbarer Bereich, nach Kategorien
+  gruppiert): **Personenblatt** (`report=person`: Stammdaten, Ereignisse,
+  Familien, Quellen), **Quellenverzeichnis** (`report=source_index`: Quellen
+  mit Autor, Publikation, Archiv und Zitate, filterbar) sowie die
+  Datenqualitätsberichte „Personen ohne Eltern“, „Personen über 100 Jahre ohne
+  Sterbedatum“, „Mögliche doppelte Personen“ und „Garantiert doppelte
+  Personen“.
+- **Personen- und Familienauswahl:** Personenberichte nutzen die
+  Personensuche (Name oder Gramps-ID); das Familienblatt akzeptiert die
+  Familien-Gramps-ID. Personen- und Familienseiten verlinken direkt zu
+  Ahnentafel, Nachkommenliste, Personenblatt bzw. Familienblatt.
+- **Ausgabe:** Jeder Bericht ist als interaktive HTML-Seite verfügbar; über
+  **Drucken** öffnet sich eine eigenständige Druckansicht (A4, Querformat bei
+  breiten Tabellen), über **Als PDF exportieren** wird eine PDF mit FPDF
+  erzeugt. Filter- und Personenauswahl bleiben in den Export-Links erhalten.
 
 ## Papierkorb
 
@@ -482,6 +519,12 @@ entfernt, sofern sie nicht mehr referenziert ist.
 
 **Hinweise:**
 
+- **Geschlecht und Medienverweise:** Das Plugin liefert das Geschlecht mit den
+  Gramps-Konstanten `0` = weiblich, `1` = männlich, `2` = unbekannt; der
+  Importer speichert daraus `F`/`M`/`U` in `people.sex`. `media_list`
+  (Medienverweise) wird bei Personen, Familien, Ereignissen, Orten, Quellen,
+  Zitaten und Archiven als `<objref>` übernommen; `ws_reconcile()` pflegt die
+  Medienverweise (`object_objrefs`) bei ID-Wechseln und Löschungen mit.
 - Die Access-Tokens sind JWTs mit `exp`-/`permissions`-Claims und werden
   serverseitig in der Tabelle `sync_tokens` geführt (gleitende Gültigkeit,
   30 Tage). Das Signiergeheimnis wird beim ersten Bedarf automatisch in

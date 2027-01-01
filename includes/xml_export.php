@@ -546,6 +546,7 @@ function grampsweb_export_xml(PDO $db, bool $withMedia = false, $out = null): st
         }
         $emitUrls('repository:' . $rid, $urlsByRef, $add, $x);
         $emitNoteRefs('repository:' . $rid);
+        $emitObjRefs('repository:' . $rid, [], $hFor, $add, $x, $withMedia);
         $emitTagRefs('repository:' . $rid);
         $add('  </repository>');
     }

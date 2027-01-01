@@ -1,13 +1,22 @@
 <?php
 /**
- * Berichte: Uebersicht ueber die verfuegbaren Berichte und deren Ergebnis.
- * Aktiv: "Personen ohne Eltern", "Personen ueber 100 ohne Sterbedatum".
+ * Berichte: gruppierte Uebersicht ueber die verfuegbaren Berichte sowie
+ * klassische Genealogie-Berichte (Ahnentafel, Nachkommenliste, Familienblatt,
+ * Personenblatt, Orts-/Quellenverzeichnis, Inventar, Deckblatt) mit Druck-
+ * und PDF-Ausgabe sowie die bisherigen Qualitaets-/Pruefberichte.
  */
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/detail_helpers.php';
+require_once __DIR__ . '/includes/reports_lib.php';
 require_login();
 
-$report = (string)($_GET['report'] ?? 'no_parents');
+$report = trim((string)($_GET['report'] ?? ''));
+$catalog = report_catalog();
+if ($report !== '' && report_catalog_entry($report) === null) {
+    $report = '';
+}
+$isNewReport = in_array($report, report_new_types(), true);
+$doc = $isNewReport ? report_build_document(db(), $report, $_GET) : null;
 
 // Sortier-Ausdruecke je Bericht: Spaltenschluessel => ORDER BY Ausdruck
 $reportSortMaps = [
@@ -262,6 +271,25 @@ if ($report === 'dup_exact') {
 $isPrint = (($_GET['print'] ?? '') === '1');
 $isPdf   = (($_GET['pdf'] ?? '') === '1');
 
+if (($isPrint || $isPdf) && $doc !== null) {
+    $backParams = $_GET;
+    unset($backParams['print'], $backParams['pdf']);
+    $backUrl = 'reports.php' . ($backParams ? '?' . http_build_query($backParams) : '');
+    if ($isPdf) {
+        $doc['file_key'] = $report;
+        $data = report_render_pdf($doc);
+        if (php_sapi_name() !== 'cli') {
+            header('Content-Type: application/pdf');
+            header('Content-Disposition: attachment; filename="bericht-' . preg_replace('/[^a-z0-9_]/i', '', $report) . '.pdf"');
+            header('Content-Length: ' . strlen($data));
+        }
+        echo $data;
+        exit;
+    }
+    echo report_render_print_page($doc, $backUrl, (string)$doc['title']);
+    exit;
+}
+
 if ($isPrint || $isPdf) {
     if ($report === 'dup_names') {
         $repTitle = L('reports.dup_names');
@@ -415,16 +443,70 @@ $active     = 'reports';
 include __DIR__ . '/includes/header.php';
 ?>
 
-<div class="card" style="margin-bottom:16px">
-    <h3 style="margin-top:0"><?= e(L('reports.title')) ?></h3>
-    <p style="margin:0;color:var(--text-dim)"><?= e(L('reports.select')) ?></p>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-        <a class="btn" href="reports.php?report=no_parents"><?= e(L('reports.no_parents')) ?></a>
-        <a class="btn" href="reports.php?report=old_no_death"><?= e(L('reports.old_no_death')) ?></a>
-        <a class="btn" href="reports.php?report=dup_names"><?= e(L('reports.dup_names')) ?></a>
-        <a class="btn" href="reports.php?report=dup_exact"><?= e(L('reports.dup_exact')) ?></a>
+<div class="card report-hub">
+    <h2 class="report-hub-title"><?= e(L('reports.title')) ?></h2>
+    <p class="report-hub-intro"><?= e(L('reports.select')) ?></p>
+
+    <h3 class="report-hub-heading"><?= e(L('reports.important_heading')) ?></h3>
+    <div class="report-grid">
+        <?php foreach ($catalog as $cat): ?>
+            <?php foreach ($cat['reports'] as $rid => $r): ?>
+                <?php if (empty($r['important'])) { continue; } ?>
+                <a class="report-card" href="reports.php?report=<?= e((string)$rid) ?>">
+                    <span class="report-card-icon" aria-hidden="true"><?= $r['icon'] ?></span>
+                    <span class="report-card-body">
+                        <span class="report-card-title"><?= e($r['label']) ?></span>
+                        <span class="report-card-desc"><?= e($r['desc']) ?></span>
+                    </span>
+                </a>
+            <?php endforeach; ?>
+        <?php endforeach; ?>
     </div>
+
+    <details class="report-more">
+        <summary><?= e(L('reports.more_reports')) ?></summary>
+        <div class="report-more-body">
+            <?php foreach ($catalog as $cat): ?>
+                <?php $others = array_filter($cat['reports'], static fn(array $r): bool => empty($r['important'])); ?>
+                <?php if (!$others) { continue; } ?>
+                <div class="report-group">
+                    <h4 class="report-group-title"><?= e($cat['label']) ?></h4>
+                    <div class="report-grid report-grid-small">
+                        <?php foreach ($others as $rid => $r): ?>
+                            <a class="report-card report-card-small" href="reports.php?report=<?= e((string)$rid) ?>">
+                                <span class="report-card-icon" aria-hidden="true"><?= $r['icon'] ?></span>
+                                <span class="report-card-body">
+                                    <span class="report-card-title"><?= e($r['label']) ?></span>
+                                    <span class="report-card-desc"><?= e($r['desc']) ?></span>
+                                </span>
+                            </a>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            <?php endforeach; ?>
+        </div>
+    </details>
 </div>
+
+<?php if ($doc !== null): ?>
+    <?php
+    $qBase = $_GET;
+    unset($qBase['print'], $qBase['pdf']);
+    ?>
+    <div class="card report-page">
+        <div class="report-actions">
+            <a class="btn btn-sm btn-ghost" href="reports.php">&larr; <?= e(L('reports.back_to_reports')) ?></a>
+            <a class="btn btn-sm" target="_blank" rel="noopener"
+               href="reports.php?<?= e(http_build_query(array_merge($qBase, ['print' => '1']))) ?>">&#128424; <?= e(L('reports.print')) ?></a>
+            <a class="btn btn-sm"
+               href="reports.php?<?= e(http_build_query(array_merge($qBase, ['pdf' => '1']))) ?>">&#11015; <?= e(L('reports.pdf')) ?></a>
+        </div>
+        <?= report_render_options_form(db(), $report, $_GET) ?>
+        <div class="report-doc">
+            <?= report_render_blocks_html($doc) ?>
+        </div>
+    </div>
+<?php endif; ?>
 
 <?php if ($report === 'no_parents'): ?>
     <div class="card">

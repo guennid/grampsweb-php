@@ -1073,6 +1073,7 @@ function ws_reconcile(PDO $pdo, array $oldIds, array $deleted): void
         ['places', 'places', 'parent_id'],
         ['sources', 'citations', 'source_id'],
         ['media', 'citations', 'media_id'],
+        ['media', 'object_objrefs', 'media_id'],
         ['repositories', 'sources', 'repository_id'],
     ];
 
@@ -1238,6 +1239,11 @@ function ws_reconcile(PDO $pdo, array $oldIds, array $deleted): void
                     $pdo->prepare("DELETE FROM `$lt` WHERE ref_type = ? AND ref_id = ?")
                         ->execute([$rt, $oldId]);
                 }
+                // Medienverweise (object_objrefs) sind polymorph wie die
+                // generischen Verknuepfungen; der Import hat die neuen Zeilen
+                // bereits mit der neuen ID angelegt, die Altzeilen sind Waisen.
+                $pdo->prepare('DELETE FROM object_objrefs WHERE obj_type = ? AND obj_id = ?')
+                    ->execute([$rt, $oldId]);
             }
         }
     }
@@ -1287,6 +1293,11 @@ function ws_reconcile(PDO $pdo, array $oldIds, array $deleted): void
                 $pdo->prepare("DELETE FROM `$lt` WHERE ref_type = ? AND ref_id IN ($in)")
                     ->execute(array_merge([$rt], $gids));
             }
+            $pdo->prepare("DELETE FROM object_objrefs WHERE obj_type = ? AND obj_id IN ($in)")
+                ->execute(array_merge([$rt], $gids));
+        }
+        if ($t === 'media') {
+            $pdo->prepare("DELETE FROM object_objrefs WHERE media_id IN ($in)")->execute($gids);
         }
     }
 }
@@ -1818,6 +1829,48 @@ function ws_to_xml(string $class, array $o, PDO $pdo, array $batchEvents): ?stri
     }
 }
 
+/**
+ * Gramps-Person.Gender (API/JSON) -> XML-Buchstabe.
+ * Gramps-Konstanten: FEMALE=0, MALE=1, UNKNOWN=2 (Person.FEMALE usw.).
+ * Aeltere Plugin-Versionen/Testdaten koennen auch Strings ("Female",
+ * "Male", "Unknown") oder GrampsType-Objekte {value,string} liefern.
+ */
+function ws_gender_xml($g): string
+{
+    $map = [0 => 'F', 1 => 'M', 2 => 'U'];
+    if (is_int($g)) {
+        return $map[$g] ?? 'U';
+    }
+    if (is_string($g)) {
+        $s = trim($g);
+        if ($s !== '' && preg_match('/^-?\d+$/', $s)) {
+            return $map[(int)$s] ?? 'U';
+        }
+        $u = strtoupper($s);
+        if ($u !== '' && ($u[0] === 'F' || strpos($u, 'FEMALE') === 0)) {
+            return 'F';
+        }
+        if ($u !== '' && ($u[0] === 'M' || strpos($u, 'MALE') === 0)) {
+            return 'M';
+        }
+        return 'U';
+    }
+    if (is_array($g)) {
+        if (array_key_exists('value', $g) && (is_int($g['value']) || (is_string($g['value']) && preg_match('/^-?\d+$/', trim($g['value']))))) {
+            $n = (int)$g['value'];
+            if (isset($map[$n])) {
+                return $map[$n];
+            }
+        }
+        foreach (['value', 'string'] as $k) {
+            if (isset($g[$k]) && is_string($g[$k]) && trim($g[$k]) !== '') {
+                return ws_gender_xml($g[$k]);
+            }
+        }
+    }
+    return 'U';
+}
+
 function ws_xml_person(array $o): ?string
 {
     [$gid, $handle, $change] = ws_ids($o);
@@ -1826,16 +1879,8 @@ function ws_xml_person(array $o): ?string
     }
     $L = [];
     $L[] = '  <person handle="' . ws_x($handle) . '" id="' . ws_x($gid) . '" change="' . $change . '">';
-    // Geschlecht
-    $g  = $o['gender'] ?? null;
-    $gs = 'U';
-    if (is_int($g)) {
-        $gsMap = [1 => 'M', 2 => 'F'];
-        $gs = $gsMap[$g] ?? 'U';
-    } else {
-        $s = strtoupper(ws_gtype($g));
-        $gs = str_starts_with($s, 'M') ? 'M' : (str_starts_with($s, 'F') ? 'F' : 'U');
-    }
+    // Geschlecht (Gramps: 0=F, 1=M, 2=U)
+    $gs = ws_gender_xml($o['gender'] ?? null);
     $L[] = '    <gender>' . $gs . '</gender>';
     if (isset($o['primary_name']) && is_array($o['primary_name'])) {
         $L[] = ws_name_xml($o['primary_name']);
@@ -1957,6 +2002,7 @@ function ws_xml_family(array $o, PDO $pdo, array $batchEvents): ?string
         $L[] = '    <mother hlink="' . ws_x($o['mother_handle']) . '"/>';
     }
     $L[] = ws_refs('childref', $o['child_ref_list'] ?? []);
+    $L[] = ws_refs('objref', $o['media_list'] ?? []);
     $L[] = ws_refs('noteref', $o['note_list'] ?? []);
     $L[] = ws_attributes_xml($o['attribute_list'] ?? []);
     $L[] = ws_urls_xml($o['urls'] ?? []);
@@ -1996,6 +2042,7 @@ function ws_xml_event(array $o): ?string
         $L[] = '    <place hlink="' . ws_x($o['place']) . '"/>';
     }
     $L[] = ws_refs('citationref', $o['citation_list'] ?? []);
+    $L[] = ws_refs('objref', $o['media_list'] ?? []);
     $L[] = ws_refs('noteref', $o['note_list'] ?? []);
     $L[] = ws_attributes_xml($o['attribute_list'] ?? []);
     $L[] = ws_refs('tagref', $o['tag_list'] ?? []);
@@ -2032,6 +2079,7 @@ function ws_xml_place(array $o): ?string
         $L[] = '    <coord lat="' . ws_x($lat) . '" long="' . ws_x($lon) . '"/>';
     }
     $L[] = ws_refs('placeref', $o['placeref_list'] ?? []);
+    $L[] = ws_refs('objref', $o['media_list'] ?? []);
     $L[] = ws_refs('noteref', $o['note_list'] ?? []);
     $L[] = ws_urls_xml($o['urls'] ?? []);
     $L[] = ws_refs('tagref', $o['tag_list'] ?? []);
@@ -2086,6 +2134,7 @@ function ws_xml_source(array $o): ?string
              . ($call !== '' ? ' callno="' . ws_x($call) . '"' : '') . '/>';
     }
     $L[] = ws_refs('citationref', $o['citation_list'] ?? []);
+    $L[] = ws_refs('objref', $o['media_list'] ?? []);
     $L[] = ws_refs('noteref', $o['note_list'] ?? []);
     $L[] = ws_attributes_xml($o['attribute_list'] ?? []);
     $L[] = ws_refs('tagref', $o['tag_list'] ?? []);
@@ -2106,6 +2155,7 @@ function ws_xml_repository(array $o): ?string
     if ($type !== '') {
         $L[] = '    <type>' . ws_x($type) . '</type>';
     }
+    $L[] = ws_refs('objref', $o['media_list'] ?? []);
     $L[] = ws_refs('noteref', $o['note_list'] ?? []);
     $L[] = ws_urls_xml($o['urls'] ?? []);
     $L[] = ws_refs('tagref', $o['tag_list'] ?? []);

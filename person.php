@@ -534,6 +534,9 @@ include __DIR__ . '/includes/header.php';
 
 <p style="margin-top:0"><a href="list.php?type=people">&larr; <?= e(L('person.back_to_list')) ?></a>
     &nbsp;&middot;&nbsp; <a href="tree.php?id=<?= (int)$person['id'] ?>"><?= e(L('person.show_in_tree')) ?></a>
+    &nbsp;&middot;&nbsp; <a href="reports.php?report=ancestor&amp;person=<?= e((string)$person['gramps_id']) ?>"><?= e(L('reports.ancestor')) ?></a>
+    &nbsp;&middot;&nbsp; <a href="reports.php?report=descendant&amp;person=<?= e((string)$person['gramps_id']) ?>"><?= e(L('reports.descendant')) ?></a>
+    &nbsp;&middot;&nbsp; <a href="reports.php?report=person&amp;person=<?= e((string)$person['gramps_id']) ?>"><?= e(L('reports.person_report')) ?></a>
     &nbsp;&middot;&nbsp; <?= bm_button('people', (int)$person['id'], L('bm.label')) ?></p>
 
 <?= crud_saved_note() ?>

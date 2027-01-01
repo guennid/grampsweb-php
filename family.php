@@ -219,6 +219,7 @@ include __DIR__ . '/includes/header.php';
 
 <?= dt_back_link('list.php?type=families', L('family.back_to_list')) ?>
 <?= bm_button('families', (int)$family['id'], L('bm.label')) ?>
+&nbsp;&middot;&nbsp; <a href="reports.php?report=family_group&amp;family=<?= e((string)$family['gramps_id']) ?>"><?= e(L('reports.family_group')) ?></a>
 <?= crud_saved_note() ?>
 
 <div class="card profile-head">
