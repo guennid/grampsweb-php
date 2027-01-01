@@ -1605,4 +1605,6 @@ return [
     'sys.backup_verify_hint' => 'Der Restore-Test prüft das Archiv (ZIP-Struktur, Manifest, SQL-Dump, Konfiguration und Medien-Prüfsummen), ohne die Datenbank zu verändern.',
     'sys.backup_verify_ok' => 'OK',
     'sys.backup_verify_unknown' => 'Ungeprüft',
+    'duplicates.filter_label' => 'Kategorie',
+    'duplicates.filter_all' => 'Alle',
 ];

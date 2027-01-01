@@ -463,7 +463,7 @@ grampsweb-php/
 │   ├── dna_test.php        # DNA-Tests/Matches, gemeinsame Vorfahren, Filter, Zugriffsschutz
 │   ├── websync_test.php    # WebSync-API End-to-End (HTTP + DB, inkl. JSONL/Queue/Konflikte)
 │   ├── websync_queue_test.php # WebSync JSONL, Konfliktprotokoll, Queue/Resume (isoliert)
-│   ├── duplicates_test.php    # name_key-Migration, Dubletten-Pagination, Merge/Undo
+│   ├── duplicates_test.php    # name_key-Migration, Dubletten-Pagination/Kategorie-Filter, Merge/Undo
 │   ├── install_test.php       # Installer-Schema (55 Tabellen), Upgrade/Migration, name_key
 │   ├── lang_test.php          # Sprachen/Parität, Platzhalter, Pluralformen, Datumsformate, Admin-Werkzeug
 │   ├── backup_test.php        # Backup/ZIP, Restore-Test, Rotation, Housekeeping-Archive, Automatik
@@ -617,8 +617,10 @@ als Schnappschuss in der Tabelle `trash` abgelegt:
 
 Die **Dublettenzentrale** (`duplicates.php`) findet mögliche doppelte Personen,
 Familien und Orte (normalisierte Namen, Daten/Orte, Partner/Kinder,
-Alternativnamen, Koordinaten) und sortiert sie nach *identisch / wahrscheinlich /
-möglich* mit Begründung. Redakteure und Admins öffnen von dort oder über die
+Alternativnamen, Koordinaten), sortiert sie nach *identisch / wahrscheinlich /
+möglich* mit Begründung und bietet einen **Kategorie-Filter** für diese drei
+Dubletten-Kategorien (inkl. Seitenzahlen der gefilterten Treffer; Auswahl bleibt
+beim Objekttyp- und Seitenwechsel erhalten). Redakteure und Admins öffnen von dort oder über die
 Listen-Auswahl den **Merge-Assistenten** (`merge.php`):
 
 - **Feldwahl:** Jedes fachliche Feld ist einzeln wählbar (Vorbelegung: Ziel

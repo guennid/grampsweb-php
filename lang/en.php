@@ -1603,4 +1603,6 @@ return [
     'sys.backup_verify_hint' => 'The restore test verifies the archive (ZIP structure, manifest, SQL dump, configuration and media checksums) without changing the database.',
     'sys.backup_verify_ok' => 'OK',
     'sys.backup_verify_unknown' => 'Unverified',
+    'duplicates.filter_label' => 'Category',
+    'duplicates.filter_all' => 'All',
 ];

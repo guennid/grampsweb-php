@@ -18,6 +18,7 @@ $type    = (string)($_GET['type'] ?? 'people');
 if (!isset($types[$type])) {
     $type = 'people';
 }
+$category = merge_normalize_duplicate_category((string)($_GET['category'] ?? ''));
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') === 'undo') {
     require_editor();
@@ -31,7 +32,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') ==
         $_SESSION['merge_flash'] = ['type' => 'error', 'text' => L('merge.err_generic', $ex->getMessage())];
     }
     $backType = isset($types[$_POST['type'] ?? '']) ? (string)$_POST['type'] : $type;
-    header('Location: duplicates.php?type=' . urlencode($backType));
+    $backCat = merge_normalize_duplicate_category((string)($_POST['category'] ?? ''));
+    header('Location: duplicates.php?type=' . urlencode($backType)
+        . ($backCat !== '' ? '&category=' . urlencode($backCat) : ''));
     exit;
 }
 
@@ -45,13 +48,13 @@ $pdo         = db();
 $perPage     = max(1, (int)PER_PAGE);
 $page        = max(1, (int)($_GET['page'] ?? 1));
 $offset      = ($page - 1) * $perPage;
-$dupPage     = merge_duplicates_page($pdo, $type, $perPage, $offset);
+$dupPage     = merge_duplicates_page($pdo, $type, $perPage, $offset, $category);
 $totalGroups = (int)$dupPage['total'];
 $pageCount   = max(1, (int)ceil($totalGroups / $perPage));
 if ($page > $pageCount) {
     $page   = $pageCount;
     $offset = ($page - 1) * $perPage;
-    $dupPage = merge_duplicates_page($pdo, $type, $perPage, $offset);
+    $dupPage = merge_duplicates_page($pdo, $type, $perPage, $offset, $category);
 }
 $visible = $dupPage['groups'];
 
@@ -80,10 +83,32 @@ include __DIR__ . '/includes/header.php';
         </div>
     <?php endif; ?>
 
-    <div class="gw-tabs u-margin-bottom-14px">
-        <?php foreach ($types as $t => $cfg): ?>
-            <a class="gw-tab<?= $t === $type ? ' active' : '' ?>" href="duplicates.php?type=<?= e($t) ?>">
+    <div class="gw-tabs u-margin-bottom-10px">
+        <?php foreach ($types as $t => $cfg):
+            $typeHref = 'duplicates.php?type=' . urlencode((string)$t)
+                . ($category !== '' ? '&category=' . urlencode($category) : '');
+        ?>
+            <a class="gw-tab<?= $t === $type ? ' active' : '' ?>" href="<?= e($typeHref) ?>">
                 <?= e($cfg['label']) ?>
+            </a>
+        <?php endforeach; ?>
+    </div>
+
+    <div class="u-display-flex u-flex-wrap-wrap u-gap-6px u-align-items-center u-margin-0-0-14px" role="group"
+         aria-label="<?= e(L('duplicates.filter_label')) ?>">
+        <span class="u-font-size-13px u-color-text-dim"><?= e(L('duplicates.filter_label')) ?>:</span>
+        <?php
+        $categoryOptions = ['' => L('duplicates.filter_all')];
+        foreach (merge_duplicate_categories() as $cat) {
+            $categoryOptions[$cat] = L('merge.severity_' . $cat);
+        }
+        foreach ($categoryOptions as $cat => $catLabel):
+            $catHref = 'duplicates.php?type=' . urlencode($type)
+                . '&category=' . urlencode($cat === '' ? 'all' : $cat);
+        ?>
+            <a class="btn btn-sm<?= $category === $cat ? '' : ' btn-outline' ?>"
+               href="<?= e($catHref) ?>"<?= $category === $cat ? ' aria-current="page"' : '' ?>>
+                <?= e($catLabel) ?>
             </a>
         <?php endforeach; ?>
     </div>
@@ -153,8 +178,10 @@ include __DIR__ . '/includes/header.php';
             </div>
         <?php endforeach; ?>
 
-        <?= pager_nav($page, $pageCount, static function (int $p) use ($type): string {
-            return 'duplicates.php?type=' . urlencode($type) . '&page=' . $p;
+        <?= pager_nav($page, $pageCount, static function (int $p) use ($type, $category): string {
+            return 'duplicates.php?type=' . urlencode($type)
+                . ($category !== '' ? '&category=' . urlencode($category) : '')
+                . '&page=' . $p;
         }) ?>
     <?php endif; ?>
 </div>
@@ -199,6 +226,7 @@ include __DIR__ . '/includes/header.php';
                                         <input type="hidden" name="action" value="undo">
                                         <input type="hidden" name="id" value="<?= (int)$h['id'] ?>">
                                         <input type="hidden" name="type" value="<?= e($type) ?>">
+                                        <input type="hidden" name="category" value="<?= e($category) ?>">
                                         <button type="submit" class="btn btn-sm"><?= e(L('merge.undo')) ?></button>
                                     </form>
                                 <?php else: ?>

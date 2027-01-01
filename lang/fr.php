@@ -1578,4 +1578,6 @@ return [
     'sys.backup_verify_hint' => 'Le test de restauration vérifie l\'archive (structure ZIP, manifeste, dump SQL, configuration et sommes de contrôle des médias) sans modifier la base de données.',
     'sys.backup_verify_ok' => 'D\'ACCORD',
     'sys.backup_verify_unknown' => 'Non vérifié',
+    'duplicates.filter_label' => 'Catégorie',
+    'duplicates.filter_all' => 'Toutes',
 ];

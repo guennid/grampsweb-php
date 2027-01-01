@@ -1578,4 +1578,6 @@ return [
     'sys.backup_verify_hint' => 'Il test di ripristino controlla l\'archivio (struttura ZIP, manifest, dump SQL, configurazione e checksum dei supporti) senza modificare il database.',
     'sys.backup_verify_ok' => 'OK',
     'sys.backup_verify_unknown' => 'Non verificato',
+    'duplicates.filter_label' => 'Categoria',
+    'duplicates.filter_all' => 'Tutte',
 ];

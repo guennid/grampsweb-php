@@ -1250,73 +1250,58 @@ function merge_norm_text(string $s): string
     return (string)$s;
 }
 
-/**
- * Dubletten einer Objektart ermitteln.
- * Rueckgabe: Liste von Gruppen:
- *   ['severity' => identical|likely|possible, 'reasons' => [...], 'items' => [[id, gramps_id, label, meta], ...]]
- */
-/**
- * Dubletten einer Objektart ermitteln (kompatibel: alle Gruppen).
- * Fuer die Anzeige paginierter Seiten merge_duplicates_page() nutzen.
- */
-function merge_find_duplicates(PDO $pdo, string $type): array
+/** Verfuegbare Dubletten-Kategorien (Schweregrade) fuer den Filter. */
+function merge_duplicate_categories(): array
 {
-    $res = merge_duplicates_page($pdo, $type, 0, 0);
-    return $res['groups'];
+    return ['identical', 'likely', 'possible'];
 }
 
-/**
- * Dubletten seitenweise ermitteln.
- * Rueckgabe: ['groups' => [...], 'total' => Gesamtzahl der Gruppen].
- * $limit <= 0 liefert alle Gruppen (Altverhalten).
- */
-function merge_duplicates_page(PDO $pdo, string $type, int $limit = 0, int $offset = 0): array
+/** Kategorie-Filter normalisieren (unbekannt/leer = alle). */
+function merge_normalize_duplicate_category(string $category): string
 {
-    if ($type === 'people') {
-        return merge_find_duplicate_people_page($pdo, $limit, $offset);
-    }
-    if ($type === 'families') {
-        return merge_find_duplicate_families_page($pdo, $limit, $offset);
-    }
-    if ($type === 'places') {
-        return merge_find_duplicate_places_page($pdo, $limit, $offset);
-    }
-    return ['groups' => [], 'total' => 0];
+    return in_array($category, merge_duplicate_categories(), true) ? $category : '';
 }
 
-/**
- * Personen-Dubletten ueber den indexierten Namensschluessel (people.name_key).
- * Es werden nur die Gruppen der angefragten Seite geladen und aufbereitet.
- */
-function merge_find_duplicate_people_page(PDO $pdo, int $limit = 0, int $offset = 0): array
+/** Schweregrad einer Personengruppe (Name bereits ueber name_key gruppiert). */
+function merge_people_group_severity(array $members): string
 {
-    people_ensure_name_key($pdo);
-
-    $total = (int)$pdo->query(
-        "SELECT COUNT(*) FROM (
-            SELECT name_key FROM people
-             WHERE name_key <> ''
-             GROUP BY name_key
-            HAVING COUNT(*) >= 2
-         ) d"
-    )->fetchColumn();
-    if ($total === 0) {
-        return ['groups' => [], 'total' => 0];
+    $collect = static function (string $field, bool $normalize = false) use ($members): array {
+        $vals = [];
+        foreach ($members as $m) {
+            $v = (string)($m[$field] ?? '');
+            if ($normalize) {
+                $v = merge_norm_text($v);
+            }
+            if ($v !== '') {
+                $vals[$v] = true;
+            }
+        }
+        return array_keys($vals);
+    };
+    $birthDates = $collect('birth_date');
+    $deathDates = $collect('death_date');
+    $birthPlaces = $collect('birth_place', true);
+    $deathPlaces = $collect('death_place', true);
+    $norm = static function ($m) {
+        return merge_norm_text(trim(($m['prefix'] ?? '') . '|' . ($m['given_name'] ?? '') . '|'
+            . ($m['surname'] ?? '') . '|' . ($m['sex'] ?? '') . '|'
+            . ($m['birth_date'] ?? '') . '|' . ($m['birth_place'] ?? '') . '|'
+            . ($m['death_date'] ?? '') . '|' . ($m['death_place'] ?? '')));
+    };
+    $keysNorm = array_unique(array_map($norm, $members));
+    if (count($keysNorm) === 1) {
+        return 'identical';
     }
-
-    $sql = "SELECT name_key FROM people
-             WHERE name_key <> ''
-             GROUP BY name_key
-            HAVING COUNT(*) >= 2
-             ORDER BY name_key";
-    if ($limit > 0) {
-        $sql .= ' LIMIT ' . max(1, (int)$limit) . ' OFFSET ' . max(0, (int)$offset);
+    if (count($birthDates) === 1 || count($deathDates) === 1
+        || count($birthPlaces) === 1 || count($deathPlaces) === 1) {
+        return 'likely';
     }
-    $keys = $pdo->query($sql)->fetchAll(PDO::FETCH_COLUMN);
-    if (!$keys) {
-        return ['groups' => [], 'total' => $total];
-    }
+    return 'possible';
+}
 
+/** Personenzeilen fuer eine Liste von name_key-Werten laden (gruppiert). */
+function merge_people_rows_for_keys(PDO $pdo, array $keys): array
+{
     $rowsByKey = [];
     foreach (array_chunk($keys, 400) as $chunk) {
         $in = implode(',', array_fill(0, count($chunk), '?'));
@@ -1332,6 +1317,102 @@ function merge_find_duplicate_people_page(PDO $pdo, int $limit = 0, int $offset 
             $rowsByKey[(string)$r['name_key']][] = $r;
         }
     }
+    return $rowsByKey;
+}
+
+/**
+ * Dubletten einer Objektart ermitteln.
+ * Rueckgabe: Liste von Gruppen:
+ *   ['severity' => identical|likely|possible, 'reasons' => [...], 'items' => [[id, gramps_id, label, meta], ...]]
+ */
+/**
+ * Dubletten einer Objektart ermitteln (kompatibel: alle Gruppen).
+ * Fuer die Anzeige paginierter Seiten merge_duplicates_page() nutzen.
+ */
+function merge_find_duplicates(PDO $pdo, string $type, string $category = ''): array
+{
+    $res = merge_duplicates_page($pdo, $type, 0, 0, $category);
+    return $res['groups'];
+}
+
+/**
+ * Dubletten seitenweise ermitteln.
+ * Rueckgabe: ['groups' => [...], 'total' => Gesamtzahl der Gruppen].
+ * $limit <= 0 liefert alle Gruppen (Altverhalten).
+ * $category filtert auf identisch/wahrscheinlich/moeglich (leer = alle).
+ */
+function merge_duplicates_page(PDO $pdo, string $type, int $limit = 0, int $offset = 0, string $category = ''): array
+{
+    if ($type === 'people') {
+        return merge_find_duplicate_people_page($pdo, $limit, $offset, $category);
+    }
+    if ($type === 'families') {
+        return merge_find_duplicate_families_page($pdo, $limit, $offset, $category);
+    }
+    if ($type === 'places') {
+        return merge_find_duplicate_places_page($pdo, $limit, $offset, $category);
+    }
+    return ['groups' => [], 'total' => 0];
+}
+
+/**
+ * Personen-Dubletten ueber den indexierten Namensschluessel (people.name_key).
+ * Es werden nur die Gruppen der angefragten Seite geladen und aufbereitet;
+ * bei gesetztem Kategorie-Filter werden zur korrekten Seitenzahl zuerst die
+ * Schweregrade aller Namensgruppen ermittelt.
+ */
+function merge_find_duplicate_people_page(PDO $pdo, int $limit = 0, int $offset = 0, string $category = ''): array
+{
+    people_ensure_name_key($pdo);
+    $category = merge_normalize_duplicate_category($category);
+    $baseKeysSql = "SELECT name_key FROM people
+             WHERE name_key <> ''
+             GROUP BY name_key
+            HAVING COUNT(*) >= 2
+             ORDER BY name_key";
+
+    if ($category === '') {
+        $total = (int)$pdo->query(
+            "SELECT COUNT(*) FROM (
+                SELECT name_key FROM people
+                 WHERE name_key <> ''
+                 GROUP BY name_key
+                HAVING COUNT(*) >= 2
+             ) d"
+        )->fetchColumn();
+        if ($total === 0) {
+            return ['groups' => [], 'total' => 0];
+        }
+        $sql = $baseKeysSql;
+        if ($limit > 0) {
+            $sql .= ' LIMIT ' . max(1, (int)$limit) . ' OFFSET ' . max(0, (int)$offset);
+        }
+        $keys = $pdo->query($sql)->fetchAll(PDO::FETCH_COLUMN);
+    } else {
+        $allKeys = $pdo->query($baseKeysSql)->fetchAll(PDO::FETCH_COLUMN);
+        $matched = [];
+        foreach (array_chunk($allKeys, 400) as $chunk) {
+            $rowsChunk = merge_people_rows_for_keys($pdo, $chunk);
+            foreach ($chunk as $key) {
+                $members = $rowsChunk[(string)$key] ?? [];
+                if (count($members) >= 2 && merge_people_group_severity($members) === $category) {
+                    $matched[] = (string)$key;
+                }
+            }
+        }
+        $total = count($matched);
+        if ($total === 0) {
+            return ['groups' => [], 'total' => 0];
+        }
+        $keys = $limit > 0
+            ? array_slice($matched, max(0, (int)$offset), max(1, (int)$limit))
+            : $matched;
+    }
+    if (!$keys) {
+        return ['groups' => [], 'total' => $total];
+    }
+
+    $rowsByKey = merge_people_rows_for_keys($pdo, $keys);
 
     $groups = [];
     foreach ($keys as $key) {
@@ -1372,21 +1453,7 @@ function merge_find_duplicate_people_page(PDO $pdo, int $limit = 0, int $offset 
             $reasons[] = L('merge.reason_same_sex');
         }
 
-        $norm = static function ($m) {
-            return merge_norm_text(trim(($m['prefix'] ?? '') . '|' . ($m['given_name'] ?? '') . '|'
-                . ($m['surname'] ?? '') . '|' . ($m['sex'] ?? '') . '|'
-                . ($m['birth_date'] ?? '') . '|' . ($m['birth_place'] ?? '') . '|'
-                . ($m['death_date'] ?? '') . '|' . ($m['death_place'] ?? '')));
-        };
-        $keysNorm = array_unique(array_map($norm, $members));
-        if (count($keysNorm) === 1) {
-            $severity = 'identical';
-        } elseif (count($birthDates) === 1 || count($deathDates) === 1
-            || count($birthPlaces) === 1 || count($deathPlaces) === 1) {
-            $severity = 'likely';
-        } else {
-            $severity = 'possible';
-        }
+        $severity = merge_people_group_severity($members);
         $items = [];
         foreach ($members as $m) {
             $items[] = [
@@ -1405,8 +1472,9 @@ function merge_find_duplicate_people_page(PDO $pdo, int $limit = 0, int $offset 
     return ['groups' => $groups, 'total' => $total];
 }
 
-function merge_find_duplicate_families_page(PDO $pdo, int $limit = 0, int $offset = 0): array
+function merge_find_duplicate_families_page(PDO $pdo, int $limit = 0, int $offset = 0, string $category = ''): array
 {
+    $category = merge_normalize_duplicate_category($category);
     $fams = $pdo->query(
         'SELECT f.id, f.gramps_id, f.husband_id, f.wife_id, f.rel_type,
                 f.marriage_date, f.marriage_place,
@@ -1496,11 +1564,19 @@ function merge_find_duplicate_families_page(PDO $pdo, int $limit = 0, int $offse
         }
         $skeleton[] = ['severity' => $severity, 'reasons' => $reasons, 'members' => $members];
     }
+    if ($category !== '') {
+        $skeleton = array_values(array_filter($skeleton, static function ($g) use ($category) {
+            return $g['severity'] === $category;
+        }));
+    }
     usort($skeleton, static function ($a, $b) {
         $order = ['identical' => 0, 'likely' => 1, 'possible' => 2];
         return ($order[$a['severity']] ?? 9) <=> ($order[$b['severity']] ?? 9);
     });
     $total = count($skeleton);
+    if ($total === 0) {
+        return ['groups' => [], 'total' => 0];
+    }
     $slice = $limit > 0
         ? array_slice($skeleton, max(0, $offset), max(1, $limit))
         : $skeleton;
@@ -1520,8 +1596,9 @@ function merge_find_duplicate_families_page(PDO $pdo, int $limit = 0, int $offse
     return ['groups' => $groups, 'total' => $total];
 }
 
-function merge_find_duplicate_places_page(PDO $pdo, int $limit = 0, int $offset = 0): array
+function merge_find_duplicate_places_page(PDO $pdo, int $limit = 0, int $offset = 0, string $category = ''): array
 {
+    $category = merge_normalize_duplicate_category($category);
     $places = $pdo->query(
         'SELECT id, gramps_id, name, place_type, latitude, longitude, parent_id FROM places ORDER BY id'
     )->fetchAll(PDO::FETCH_ASSOC);
@@ -1630,11 +1707,19 @@ function merge_find_duplicate_places_page(PDO $pdo, int $limit = 0, int $offset 
         }
         $skeleton[] = ['severity' => $severity, 'reasons' => $reasons, 'members' => $members];
     }
+    if ($category !== '') {
+        $skeleton = array_values(array_filter($skeleton, static function ($g) use ($category) {
+            return $g['severity'] === $category;
+        }));
+    }
     usort($skeleton, static function ($a, $b) {
         $order = ['identical' => 0, 'likely' => 1, 'possible' => 2];
         return ($order[$a['severity']] ?? 9) <=> ($order[$b['severity']] ?? 9);
     });
     $total = count($skeleton);
+    if ($total === 0) {
+        return ['groups' => [], 'total' => 0];
+    }
     $slice = $limit > 0
         ? array_slice($skeleton, max(0, $offset), max(1, $limit))
         : $skeleton;

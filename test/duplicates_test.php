@@ -141,6 +141,35 @@ test_ok('Seiten enthalten disjunkte Objekte', array_intersect($idsP1, $idsP2) ==
 $pEmpty = merge_duplicates_page($pdo, 'people', 5, 500);
 test_ok('Seite ausserhalb des Bereichs liefert leere Gruppen aber Gesamtzahl', $pEmpty['groups'] === [] && $pEmpty['total'] === 22);
 
+echo "== Kategorie-Filter ==\n";
+test_ok('Kategorien definiert und Normalisierung', merge_duplicate_categories() === ['identical', 'likely', 'possible']
+    && merge_normalize_duplicate_category('likely') === 'likely'
+    && merge_normalize_duplicate_category('unbekannt') === '');
+$catIdentical = merge_duplicates_page($pdo, 'people', 0, 0, 'identical');
+$catLikely = merge_duplicates_page($pdo, 'people', 0, 0, 'likely');
+$catPossible = merge_duplicates_page($pdo, 'people', 0, 0, 'possible');
+test_ok('Personen-Filter identisch: 20 Gruppen, nur identische',
+    $catIdentical['total'] === 20 && count($catIdentical['groups']) === 20
+    && count(array_filter($catIdentical['groups'], static function ($g) { return $g['severity'] === 'identical'; })) === 20,
+    'total=' . $catIdentical['total']);
+test_ok('Personen-Filter wahrscheinlich: 1 Gruppe Erika Muster',
+    $catLikely['total'] === 1 && count($catLikely['groups']) === 1
+    && $catLikely['groups'][0]['severity'] === 'likely'
+    && $catLikely['groups'][0]['items'][0]['label'] === 'Erika Muster');
+test_ok('Personen-Filter moeglich: 1 Gruppe Clara Beispiel',
+    $catPossible['total'] === 1 && count($catPossible['groups']) === 1
+    && $catPossible['groups'][0]['severity'] === 'possible'
+    && $catPossible['groups'][0]['items'][0]['label'] === 'Clara Beispiel');
+$catPage = merge_duplicates_page($pdo, 'people', 5, 5, 'identical');
+test_ok('Kategorie-Filter mit Pagination: korrekte Gesamtzahl und Seitengroesse',
+    $catPage['total'] === 20 && count($catPage['groups']) === 5
+    && count(array_filter($catPage['groups'], static function ($g) { return $g['severity'] === 'identical'; })) === 5);
+$catUnknown = merge_duplicates_page($pdo, 'people', 0, 0, 'quatsch');
+test_ok('Unbekannte Kategorie wirkt wie Alle', $catUnknown['total'] === 22 && count($catUnknown['groups']) === 22);
+$catLegacy = merge_find_duplicates($pdo, 'people', 'possible');
+test_ok('Legacy-Funktion akzeptiert Kategorie-Filter', count($catLegacy) === 1
+    && $catLegacy[0]['severity'] === 'possible');
+
 echo "== Merge und Undo pflegen name_key ==\n";
 $plan = merge_build_plan($pdo, 'people', $idA1, $idA2, ['given_name' => 'target', 'surname' => 'target']);
 test_ok('Merge-Plan enthaelt keine unnoetige name_key-Aenderung', !isset($plan['target_changes']['name_key']));
@@ -183,6 +212,14 @@ $pr = merge_duplicates_page($pdo, 'places', 1, 0);
 $pr2 = merge_duplicates_page($pdo, 'places', 1, 1);
 test_ok('Orte-Dubletten mit Seitenlimit', $pr['total'] === 2 && count($pr['groups']) === 1
     && $pr2['total'] === 2 && count($pr2['groups']) === 1);
+test_ok('Familien-Filter nach Kategorie',
+    merge_duplicates_page($pdo, 'families', 0, 0, 'identical')['total'] === 1
+    && merge_duplicates_page($pdo, 'families', 0, 0, 'likely')['total'] === 0
+    && merge_duplicates_page($pdo, 'families', 0, 0, 'likely')['groups'] === []);
+test_ok('Orte-Filter nach Kategorie',
+    merge_duplicates_page($pdo, 'places', 1, 0, 'identical')['total'] === 2
+    && count(merge_duplicates_page($pdo, 'places', 1, 0, 'identical')['groups']) === 1
+    && merge_duplicates_page($pdo, 'places', 0, 0, 'possible')['total'] === 0);
 test_ok('Unbekannter Typ liefert leere Seite', merge_duplicates_page($pdo, 'events', 20, 0) === ['groups' => [], 'total' => 0]);
 
 test_finish();

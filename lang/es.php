@@ -1578,4 +1578,6 @@ return [
     'sys.backup_verify_hint' => 'La prueba de restauración verifica el archivo (estructura ZIP, manifiesto, volcado de SQL, configuración y sumas de verificación de medios) sin cambiar la base de datos.',
     'sys.backup_verify_ok' => 'DE ACUERDO',
     'sys.backup_verify_unknown' => 'Inconfirmado',
+    'duplicates.filter_label' => 'Categoría',
+    'duplicates.filter_all' => 'Todas',
 ];
