@@ -35,12 +35,15 @@ laufenden Betrieb des Gramps-Web-Nachbaus (PHP/MySQL).
 6. Anmelden über `login.php`; unter **Verwaltung → Import/Export** Daten
    importieren.
 
-Das Schema umfasst 52 Tabellen (`sql/schema.sql`); `GrampsImporter::ensureSchema()`
-ergänzt Laufzeit-Tabellen und -Spalten (u. a. `saved_searches`, `tree_views`,
-`app_errors`, `trash`, `merge_log`) automatisch. Die DNA-Tabellen (`dna_tests`,
-`dna_matches`) legt `dna_ensure_schema()` beim ersten Aufruf der DNA-Seiten
-auch in bestehenden Installationen an; `person_id` wird beim Löschen einer
-Person auf `NULL` gesetzt (Papierkorb-Restore stellt die Verknüpfung wieder her).
+Das Schema umfasst 52 Tabellen (`sql/schema.sql`); der Installer führt über
+`includes/install_lib.php` (`install_apply_schema()`) zusätzlich `GrampsImporter::ensureSchema()`
+und die Modul-Migrationen (`dna_ensure_schema()`, `ws_ensure_schema()`,
+`share_ensure_schema()`, `trash_ensure_schema()`, `merge_ensure_schema()`,
+`app_errors_ensure_schema()`) aus und prüft die zentralen Tabellen sowie
+`people.name_key` samt Index. Die DNA-Tabellen (`dna_tests`, `dna_matches`) und die
+WebSync-Tabellen (`sync_tasks`, `sync_conflicts`) werden auch in bestehenden
+Installationen idempotent angelegt; `person_id` der DNA-Tabellen wird beim Löschen
+einer Person auf `NULL` gesetzt (Papierkorb-Restore stellt die Verknüpfung wieder her).
 Die Spalte `people.name_key` samt Index `idx_people_name_key` und Backfill legt
 `people_ensure_name_key()` automatisch an (aufgerufen von der Dublettenseite,
 beim Import und beim Bearbeiten von Personen).

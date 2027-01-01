@@ -159,6 +159,9 @@
     gemeinsame Vorfahren (Geschwister, Cousins, entfernte Grade, direkte
     Linie, Generationsgrenze), Match-Suche/Filter/Sortierung/Pagination,
     Rollen-/Datenschutzschutz und CSP-konforme Oberfläche
+  - `install_test.php`: Installer-Schema (`install_apply_schema()`) mit 52 Tabellen,
+    DNA-/WebSync-/Freigabe-Tabellen, `people.name_key`, Upgrade älterer Stände
+    (fehlende Tabellen/Spalte werden idempotent ergänzt und backfillt)
   - `duplicates_test.php`: `people.name_key`-Migration/Index/Backfill, Pflege bei
     CRUD/Import/Merge/Undo, paginierte Dubletten (Personen/Familien/Orte) und
     unveränderte Schweregrade/Gründe

@@ -66,15 +66,19 @@ Webspace oder mit XAMPP/LAMP läuft.
    (Demo-Personen mit Jahrestagen relativ zu heute). Der Installer lädt diese
    Datei absichtlich **nicht** – eine frische Installation ist leer.
 
-**Schema:** Der Installer spielt `sql/schema.sql` (52 Tabellen) ein und
-ergänzt danach über `GrampsImporter::ensureSchema()` alle Laufzeit-Tabellen,
--spalten und Performance-Indizes (u. a. `saved_searches`, `tree_views`,
-`share_links`, die Rolle `viewer` im `users`-Enum, `idx_people_name`,
-`idx_events_place_date` sowie die FULLTEXT-Indizes
-`ft_people_name`/`ft_person_names`). Eine frische Installation entspricht damit dem vollständigen
-Datenbankschema (Tabellen, Spalten und Indizes). Bestehende Installationen
-erhalten die neuen Indizes idempotent beim nächsten Import bzw. über
-`ensureSchema()`. `sql/.htaccess` und `includes/.htaccess` sperren den direkten
+**Schema:** Der Installer (`includes/install_lib.php`, `install_apply_schema()`) spielt
+`sql/schema.sql` (52 Tabellen) ein und ergänzt danach über
+`GrampsImporter::ensureSchema()` sowie die Modul-Migrationen (`dna_ensure_schema()`,
+`ws_ensure_schema()`, `share_ensure_schema()`, `trash_ensure_schema()`,
+`merge_ensure_schema()`, `app_errors_ensure_schema()`) alle Laufzeit-Tabellen,
+Spalten und Indizes (u. a. `saved_searches`, `tree_views`, `dna_tests`, `dna_matches`,
+`sync_tasks`, `sync_conflicts`, `people.name_key` samt Index, `share_links`, Rolle
+`viewer` im `users`-Enum, `idx_people_name`, `idx_events_place_date` sowie FULLTEXT-
+Indizes `ft_people_name`/`ft_person_names`). Anschließend prüft der Installer die
+zentralen Tabellen und `people.name_key` samt Index. Eine frische Installation
+entspricht damit dem vollständigen Datenbankschema; bestehende Installationen werden
+beim erneuten Installer-Lauf oder Import idempotent migriert (inkl. Backfill von
+`people.name_key`). `sql/.htaccess` und `includes/.htaccess` sperren den direkten
 Web-Zugriff auf SQL-Skripte bzw. Include-Dateien.
 
 **Sicherheit:**
@@ -390,6 +394,7 @@ grampsweb-php/
 │   └── index.php           # WebSync-API-Router (siehe unten)
 ├── includes/
 │   ├── functions.php       # DB, Session, Auth, Helfer, Medien-Helfer
+│   ├── install_lib.php     # Installer-Schema/Migration (schema.sql + Modul-Ensures + Prüfung)
 │   ├── monitoring_lib.php  # Fehlerlog, Error-Handler, Systemstatus-Helfer, Health
 │   ├── detail_helpers.php  # Gemeinsame Helfer für die Detailseiten
 │   ├── crud_config.php     # Feld-Konfiguration für die Objekt-Bearbeitung
@@ -420,7 +425,7 @@ grampsweb-php/
 │   ├── fpdf.php            # PDF-Bibliothek für Berichte
 │   └── .htaccess           # Sperrt direkten Web-Zugriff auf Includes
 ├── logs/                   # Laufzeit-Fehlerlog (error.log + Rotation; .htaccess schützt)
-├── lang/de.php / lang/en.php  # Sprachdateien (1457 Schlüssel je Sprache)
+├── lang/de.php / lang/en.php  # Sprachdateien (1458 Schlüssel je Sprache)
 ├── assets/css/style.css    # Designsystem (Tokens, moderne Optik, Mobile, A11y)
 ├── assets/css/utilities.css # Utility-Klassen (Ersatz statischer Inline-Styles)
 ├── assets/css/tree-print.css / report-print.css (+ -landscape) # Druck-Layouts
@@ -448,6 +453,7 @@ grampsweb-php/
 │   ├── websync_test.php    # WebSync-API End-to-End (HTTP + DB, inkl. JSONL/Queue/Konflikte)
 │   ├── websync_queue_test.php # WebSync JSONL, Konfliktprotokoll, Queue/Resume (isoliert)
 │   ├── duplicates_test.php    # name_key-Migration, Dubletten-Pagination, Merge/Undo
+│   ├── install_test.php       # Installer-Schema (52 Tabellen), Upgrade/Migration, name_key
 │   ├── lint.php / run_tests.php / ci_setup_db.php / server_router.php
 │   └── ingalls.gramps / periodical.gramps / ... (Fixtures)
 
@@ -836,7 +842,8 @@ php test/websync_test.php        # WebSync End-to-End gegen laufenden Server
   403/404/500-Seiten, ErrorDocument, Produktionshinweise), `websync_queue_test.php`
   (JSONL-Export, Konfliktprotokoll, Aufgabenwarteschlange mit Chunks und Wiederaufnahme),
   `duplicates_test.php` (name_key-Migration/Index, Pflege bei CRUD/Import/Merge/Undo,
-  paginierte Person-/Familien-/Orts-Dubletten), `map_test.php`
+  paginierte Person-/Familien-/Orts-Dubletten), `install_test.php` (frische Installation
+  mit 52 Tabellen, Upgrade älterer Stände, name_key-Backfill), `map_test.php`
   (Kartenfilter/-marker, DSGVO, Leaflet/CSP) und `dna_test.php` (DNA-Tests und
   Matches, Validierung, Personenauflösung, gemeinsame Vorfahren, Suche/Filter/
   Pagination, Zugriffsschutz).

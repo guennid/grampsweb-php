@@ -141,7 +141,7 @@ return [
     'install.title' => 'Installation',
     'install.db_exists' => 'Database `%s` exists.',
     'install.schema_unreadable' => 'sql/schema.sql could not be read.',
-    'install.tables_created' => 'Tables created (sql/schema.sql).',
+    'install.tables_created' => 'Tables created (sql/schema.sql + runtime/module schema).',
     'install.user_created' => 'Administrator "%s" created with a self-chosen password.',
     'install.user_exists' => 'An administrator account already exists and was left unchanged.',
     'install.error' => 'Error: %s',
@@ -1486,4 +1486,5 @@ return [
     'sys.ws_type_invalid_item' => 'Invalid item',
     'sys.ws_res_forced' => 'forced',
     'sys.ws_res_rejected' => 'rejected',
+    'install.schema_incomplete' => 'The database schema is incomplete (missing tables or columns such as people.name_key). Please check write permissions and sql/schema.sql.',
 ];

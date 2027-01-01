@@ -10,6 +10,7 @@
  * WICHTIG: nach der Installation diese Datei löschen!
  */
 require_once __DIR__ . '/includes/functions.php';
+require_once __DIR__ . '/includes/install_lib.php';
 if (!headers_sent()) {
     header('X-Robots-Tag: noindex, nofollow');
     header('Cache-Control: no-store, max-age=0');
@@ -125,28 +126,14 @@ if ($step === 'config' && $posted && in_array($action, ['test', 'install'], true
             $pdo->exec('CREATE DATABASE IF NOT EXISTS `' . $fName . '` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
             $messages[] = e(L('install.db_exists', $fName));
 
-            // 2) Schema einspielen
+            // 2) Schema einspielen: sql/schema.sql (52 Tabellen), Laufzeit-Schema
+            //    (GrampsImporter::ensureSchema) sowie Modul-Migrationen fuer
+            //    DNA, WebSync, Freigaben, Papierkorb, Merge und Fehlerlog;
+            //    anschliessend prueft install_apply_schema() die zentralen
+            //    Tabellen und people.name_key samt Index.
             $pdo->exec('USE `' . $fName . '`');
-            $sql = file_get_contents(__DIR__ . '/sql/schema.sql');
-            if ($sql === false) {
-                throw new RuntimeException(L('install.schema_unreadable'));
-            }
-            // Einzelne Anweisungen ausführen (Kommentare/Leerzeilen entfernen)
-            $sql = preg_replace('/^\s*--.*$/m', '', $sql);
-            foreach (array_filter(array_map('trim', explode(';', $sql))) as $statement) {
-                $pdo->exec($statement);
-            }
+            install_apply_schema($pdo, __DIR__ . '/sql/schema.sql');
             $messages[] = e(L('install.tables_created'));
-
-            // 2b) Laufzeit-Schema ergänzen: ensureSchema() der Import-
-            // Komponente ist die Quelle der Wahrheit fuer alle Tabellen und
-            // Spalten, die Import, Export und GrampsWebSync benoetigen
-            // (object_objrefs, Junction-Tabellen, priv-Spalten, ...). So ist
-            // eine frische Installation immer vollstaendig — unabhaengig
-            // vom Stand von sql/schema.sql.
-            $installLog = [];
-            require_once __DIR__ . '/includes/gramps_import.php';
-            (new GrampsImporter($pdo, false, $installLog))->ensureSchema();
 
             // 3) Administrator-Konto mit den selbst gewaehlten Zugangsdaten anlegen
             //    (kein Standardkonto admin/admin mehr)

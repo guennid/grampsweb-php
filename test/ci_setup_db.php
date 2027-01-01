@@ -16,7 +16,7 @@ if ($dbName === false || trim((string)$dbName) === '') {
     exit(1);
 }
 require __DIR__ . '/../includes/functions.php';
-require __DIR__ . '/../includes/gramps_import.php';
+require __DIR__ . '/../includes/install_lib.php';
 
 // Auf Datenbank-Verfuegbarkeit warten (CI-Service startet evtl. leicht verzoegert)
 $admin = null;
@@ -40,7 +40,7 @@ $pdo = new PDO($dsn, DB_USER, DB_PASS, [
     PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
     PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
 ]);
-test_load_schema($pdo);
+install_apply_schema($pdo, __DIR__ . '/../sql/schema.sql');
 $tables = (int)$pdo->query('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()')->fetchColumn();
 echo "Testdatenbank '$safe' vorbereitet ($tables Tabellen).\n";
-exit($tables === 47 ? 0 : 1);
+exit($tables === 52 ? 0 : 1);

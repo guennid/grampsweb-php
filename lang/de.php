@@ -145,7 +145,7 @@ return [
     'install.title' => 'Installation',
     'install.db_exists' => 'Datenbank `%s` vorhanden.',
     'install.schema_unreadable' => 'sql/schema.sql konnte nicht gelesen werden.',
-    'install.tables_created' => 'Tabellen erstellt (sql/schema.sql).',
+    'install.tables_created' => 'Tabellen erstellt (sql/schema.sql + Laufzeit-/Modul-Schema).',
     'install.user_created' => 'Administrator "%s" mit selbst gewähltem Passwort angelegt.',
     'install.user_exists' => 'Es existiert bereits ein Administratorkonto – es wurde unverändert übernommen.',
     'install.error' => 'Fehler: %s',
@@ -1488,4 +1488,5 @@ return [
     'sys.ws_type_invalid_item' => 'Ungültiges Element',
     'sys.ws_res_forced' => 'erzwungen',
     'sys.ws_res_rejected' => 'abgelehnt',
+    'install.schema_incomplete' => 'Das Datenbankschema ist unvollständig (fehlende Tabellen oder Spalten wie people.name_key). Bitte Schreibrechte und sql/schema.sql prüfen.',
 ];
