@@ -27,9 +27,19 @@ damit es auf jedem beliebigen Webspace oder mit XAMPP/LAMP läuft.
 2. Projektordner (diesen Ordner) nach `C:\xampp\htdocs\grampsweb-php` kopieren.
 3. Ggf. Zugangsdaten in **`config.php`** anpassen (Standard: `root` ohne Passwort).
 4. Im Browser **`http://localhost/grampsweb-php/install.php`** aufrufen.
-   Das Skript legt Datenbank, Tabellen, Beispieldaten und den Benutzer
-   **admin / admin** an.
+   Das Skript legt Datenbank und Tabellen an und fragt dabei nach Benutzername
+   und Passwort für das **Administratorkonto** (ein Standardkonto `admin/admin`
+   wird nicht mehr angelegt). Das Passwort muss die Passwortvorgaben erfüllen
+   (Standard: mind. 12 Zeichen, Groß-/Kleinbuchstaben, Ziffer, Sonderzeichen;
+   im Admin-Bereich änderbar).
 5. Danach **`install.php` löschen** und sich über `login.php` anmelden.
+
+**Sicherheit:** Fehlgeschlagene Anmeldungen werden begrenzt (5 Versuche pro
+IP+Benutzer bzw. 20 pro IP in 15 Minuten, auch für die WebSync-API). Bestehende
+Konten mit dem alten Standardpasswort `admin/admin` sowie vom Administrator
+angelegte/zurückgesetzte Konten müssen ihr Passwort bei der nächsten Anmeldung
+über `password.php` ändern. Neue Registrierungen sind standardmäßig deaktiviert
+(Admin → Einstellungen).
 
 Die Beispieldaten enthalten Personen mit Geburtstagen/-tagen relativ zum
 heutigen Datum, damit der Abschnitt „Jahrestage" auf der Startseite immer

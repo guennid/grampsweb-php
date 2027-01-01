@@ -44,11 +44,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     csrf_check();
     $action = (string)($_POST['action'] ?? '');
 
-    // -------- Einstellungen speichern (Sprache + Groessen) --------
+    // -------- Einstellungen speichern (Sprache, Groessen, Passwortvorgaben) --------
     if ($action === 'settings' && $section === 'einstellungen') {
         $l     = (string)($_POST['default_lang'] ?? '');
         $imgMb = (int)($_POST['max_image_mb'] ?? 0);
         $impMb = (int)($_POST['max_import_mb'] ?? 0);
+        $pwMin = (int)($_POST['pw_min_length'] ?? 0);
 
         $errs = [];
         if (!isset(lang_available()[$l])) {
@@ -60,6 +61,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         if ($impMb < 1 || $impMb > 500) {
             $errs[] = L('admin.err_max_import');
         }
+        if ($pwMin < 8 || $pwMin > 128) {
+            $errs[] = L('admin.err_pw_min');
+        }
         if ($errs !== []) {
             $flashError = implode(' ', $errs);
         } else {
@@ -67,6 +71,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             setting_set('max_image_mb', (string)$imgMb);
             setting_set('max_import_mb', (string)$impMb);
             setting_set('allow_registration', isset($_POST['allow_registration']) ? '1' : '0');
+            setting_set('pw_min_length', (string)$pwMin);
+            setting_set('pw_require_upper', isset($_POST['pw_require_upper']) ? '1' : '0');
+            setting_set('pw_require_lower', isset($_POST['pw_require_lower']) ? '1' : '0');
+            setting_set('pw_require_digit', isset($_POST['pw_require_digit']) ? '1' : '0');
+            setting_set('pw_require_special', isset($_POST['pw_require_special']) ? '1' : '0');
+            setting_set('pw_forbid_username', isset($_POST['pw_forbid_username']) ? '1' : '0');
             $flash = L('admin.settings_saved');
         }
     }
@@ -83,8 +93,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             $role     = (string)($_POST['role'] ?? 'guest');
             if (!preg_match('/^[A-Za-z0-9_.-]{3,50}$/', $username)) {
                 $flashError = L('users.err_username');
-            } elseif (mb_strlen($pass) < 6) {
-                $flashError = L('users.err_password');
+            } elseif (($pwErrs = password_policy_errors($pass, $username)) !== []) {
+                $flashError = implode(' ', $pwErrs);
             } elseif (!isset($roles[$role])) {
                 $flashError = L('users.err_role');
             } else {
@@ -93,9 +103,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 if ($st->fetchColumn()) {
                     $flashError = L('users.err_username_taken');
                 } else {
-                    db()->prepare('INSERT INTO users (username, password_hash, display_name, role) VALUES (?, ?, ?, ?)')
-                        ->execute([$username, password_hash($pass, PASSWORD_DEFAULT), $display !== '' ? $display : $username, $role]);
-                    $flash = L('users.created', $username);
+                    db()->prepare(
+                        'INSERT INTO users (username, password_hash, display_name, role, must_change_password) VALUES (?, ?, ?, ?, 1)'
+                    )->execute([$username, password_hash($pass, PASSWORD_DEFAULT), $display !== '' ? $display : $username, $role]);
+                    $flash = L('users.created', $username) . ' ' . L('users.must_change_set');
                 }
             }
         }
@@ -129,12 +140,20 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         // Kennwort zuruecksetzen
         if ($action === 'password' && $uid > 0) {
             $pass = (string)($_POST['password'] ?? '');
-            if (mb_strlen($pass) < 6) {
-                $flashError = L('users.err_new_password');
+            $st   = db()->prepare('SELECT username FROM users WHERE id = ?');
+            $st->execute([$uid]);
+            $targetName = (string)($st->fetchColumn() ?: '');
+            if ($targetName === '') {
+                $flashError = L('users.err_username');
+            } elseif (($pwErrs = password_policy_errors($pass, $targetName)) !== []) {
+                $flashError = implode(' ', $pwErrs);
             } else {
-                db()->prepare('UPDATE users SET password_hash = ? WHERE id = ?')
-                    ->execute([password_hash($pass, PASSWORD_DEFAULT), $uid]);
-                $flash = L('users.password_reset');
+                // Fremde Konten muessen das vom Admin vergebene Passwort bei
+                // der naechsten Anmeldung aendern; beim eigenen Konto nicht.
+                $mustChange = ($uid === $me) ? 0 : 1;
+                db()->prepare('UPDATE users SET password_hash = ?, must_change_password = ?, password_changed_at = NOW() WHERE id = ?')
+                    ->execute([password_hash($pass, PASSWORD_DEFAULT), $mustChange, $uid]);
+                $flash = L('users.password_reset') . ($mustChange ? ' ' . L('users.must_change_set') : '');
             }
         }
 
@@ -165,8 +184,9 @@ if ($curImgMb < 1 || $curImgMb > 500) { $curImgMb = 8; }
 $curImpMb = (int)setting_get('max_import_mb', '50');
 if ($curImpMb < 1 || $curImpMb > 500) { $curImpMb = 50; }
 
-// Neue Registrierungen erlauben? (Default: ja, wie bisher)
-$curRegAllowed = setting_get('allow_registration', '1') !== '0';
+// Neue Registrierungen erlauben? (Default: nein)
+$curRegAllowed = setting_get('allow_registration', '0') === '1';
+$pwPolicy      = password_policy_settings();
 
 $users = ($section === 'benutzer')
     ? db()->query('SELECT * FROM users ORDER BY role, username')->fetchAll()
@@ -249,6 +269,42 @@ include __DIR__ . '/includes/header.php';
                     <?= e(L('admin.allow_registration_heading')) ?>
                 </label>
                 <p style="margin:4px 0 0;font-size:13px;color:var(--text-dim)"><?= e(L('admin.allow_registration_hint')) ?></p>
+            </div>
+
+            <!-- Option 5: Passwortvorgaben -->
+            <div style="margin-bottom:18px;padding-top:16px;border-top:1px solid var(--border)">
+                <strong><?= e(L('admin.pw_heading')) ?></strong>
+                <p style="margin:4px 0 10px;font-size:13px;color:var(--text-dim)"><?= e(L('admin.pw_hint')) ?></p>
+
+                <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+                    <label for="pw_min_length"><?= e(L('admin.pw_min_length')) ?></label>
+                    <input type="number" id="pw_min_length" name="pw_min_length" value="<?= (int)$pwPolicy['min_length'] ?>"
+                           min="8" max="128" step="1" required
+                           style="padding:8px;width:110px">
+                </div>
+
+                <div style="display:flex;flex-direction:column;gap:8px">
+                    <label style="display:flex;align-items:center;gap:8px">
+                        <input type="checkbox" name="pw_require_upper" value="1" <?= $pwPolicy['require_upper'] ? 'checked' : '' ?>>
+                        <?= e(L('admin.pw_require_upper')) ?>
+                    </label>
+                    <label style="display:flex;align-items:center;gap:8px">
+                        <input type="checkbox" name="pw_require_lower" value="1" <?= $pwPolicy['require_lower'] ? 'checked' : '' ?>>
+                        <?= e(L('admin.pw_require_lower')) ?>
+                    </label>
+                    <label style="display:flex;align-items:center;gap:8px">
+                        <input type="checkbox" name="pw_require_digit" value="1" <?= $pwPolicy['require_digit'] ? 'checked' : '' ?>>
+                        <?= e(L('admin.pw_require_digit')) ?>
+                    </label>
+                    <label style="display:flex;align-items:center;gap:8px">
+                        <input type="checkbox" name="pw_require_special" value="1" <?= $pwPolicy['require_special'] ? 'checked' : '' ?>>
+                        <?= e(L('admin.pw_require_special')) ?>
+                    </label>
+                    <label style="display:flex;align-items:center;gap:8px">
+                        <input type="checkbox" name="pw_forbid_username" value="1" <?= $pwPolicy['forbid_username'] ? 'checked' : '' ?>>
+                        <?= e(L('admin.pw_forbid_username')) ?>
+                    </label>
+                </div>
             </div>
 
             <button type="submit" class="btn"><?= e(L('common.save')) ?></button>

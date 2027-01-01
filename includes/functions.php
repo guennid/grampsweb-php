@@ -4,6 +4,11 @@
  */
 require_once __DIR__ . '/../config.php';
 
+// Login-Bremse: maximale Fehlversuche je Zeitfenster (Minuten)
+const LOGIN_LOCKOUT_MINUTES  = 15;
+const LOGIN_MAX_FAILURES_USER = 5;   // pro IP + Benutzername
+const LOGIN_MAX_FAILURES_IP   = 20;  // pro IP insgesamt
+
 // ---------------------------------------------------------------------------
 // Polyfills: damit der gesamte Code auch unter PHP 7.4 laeuft.
 // Unter PHP >= 8.0 existieren die Funktionen nativ -> No-op.
@@ -94,10 +99,39 @@ function search_like_cond(array $exprs, string $q): array
     return ['(' . implode(' AND ', $conds) . ')', $params];
 }
 
-/** Session starten (einmalig) */
+/** Laeuft die Seite ueber HTTPS? (fuer das Secure-Flag des Session-Cookies) */
+function is_https_request(): bool
+{
+    if (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off') {
+        return true;
+    }
+    if ((int)($_SERVER['SERVER_PORT'] ?? 0) === 443) {
+        return true;
+    }
+    if (!empty($_SERVER['HTTP_X_FORWARDED_PROTO'])
+        && strtolower((string)$_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https') {
+        return true;
+    }
+    return false;
+}
+
+/** Session starten (einmalig) - mit haerteten Cookie-Einstellungen */
 function start_session(): void
 {
     if (session_status() === PHP_SESSION_NONE) {
+        if (!headers_sent()) {
+            ini_set('session.use_strict_mode', '1');
+            ini_set('session.use_only_cookies', '1');
+            ini_set('session.cookie_httponly', '1');
+            session_set_cookie_params([
+                'lifetime' => 0,
+                'path'     => '/',
+                'domain'   => '',
+                'secure'   => is_https_request(),
+                'httponly' => true,
+                'samesite' => 'Lax',
+            ]);
+        }
         session_start();
     }
 }
@@ -116,6 +150,16 @@ function require_login(): void
         header('Location: login.php');
         exit;
     }
+    // Konten mit erzwungenem Passwortwechsel (z. B. altes admin/admin) duerfen
+    // erst nach dem Setzen eines neuen Passworts weiterarbeiten.
+    $u = current_user();
+    if ($u !== null && !empty($u['must_change_password'])) {
+        $script = basename(str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? '')));
+        if ($script !== 'password.php') {
+            header('Location: password.php');
+            exit;
+        }
+    }
 }
 
 /** Angemeldeter Benutzer (oder null) */
@@ -127,11 +171,229 @@ function current_user(): ?array
     }
     static $user = false;
     if ($user === false) {
-        $stmt = db()->prepare('SELECT id, username, display_name, role FROM users WHERE id = ?');
+        users_ensure_security_schema();
+        // SELECT *: funktioniert auch, solange die Sicherheits-Spalten noch nicht angelegt sind.
+        $stmt = db()->prepare('SELECT * FROM users WHERE id = ?');
         $stmt->execute([$_SESSION['user_id']]);
         $user = $stmt->fetch() ?: null;
     }
     return $user;
+}
+
+// ---------- Sicherheit: Benutzer-Schema, Login-Bremse, Passwortregeln ----------
+
+/** Legt die Sicherheits-Spalten der Benutzertabelle bei Bedarf an (einmalig). */
+function users_ensure_security_schema(): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+    try {
+        if (setting_get('users_security_schema', '') === '1') {
+            return;
+        }
+        $cols = [];
+        foreach (db()->query('SHOW COLUMNS FROM users') as $c) {
+            $cols[] = (string)$c['Field'];
+        }
+        if (!in_array('must_change_password', $cols, true)) {
+            db()->exec('ALTER TABLE users ADD COLUMN must_change_password TINYINT(1) NOT NULL DEFAULT 0');
+        }
+        if (!in_array('password_changed_at', $cols, true)) {
+            db()->exec('ALTER TABLE users ADD COLUMN password_changed_at DATETIME NULL DEFAULT NULL');
+        }
+        // Bestandsinstallationen mit dem alten Standardkonto admin/admin:
+        // Passwortwechsel bei der naechsten Anmeldung erzwingen.
+        try {
+            $st = db()->query("SELECT id, password_hash FROM users WHERE username = 'admin'");
+            foreach ($st->fetchAll() as $row) {
+                if (!empty($row['password_hash']) && password_verify('admin', (string)$row['password_hash'])) {
+                    db()->prepare('UPDATE users SET must_change_password = 1 WHERE id = ?')
+                        ->execute([(int)$row['id']]);
+                }
+            }
+        } catch (Throwable $t) {
+            // nicht kritisch
+        }
+        login_throttle_ensure_table();
+        setting_set('users_security_schema', '1');
+    } catch (Throwable $t) {
+        // Spalten fehlen ggf. weiterhin; die Aufrufer nutzen SELECT * und ?? 0.
+    }
+}
+
+/** IP-Adresse des Aufrufers (fuer die Login-Bremse) */
+function client_ip(): string
+{
+    $ip = (string)($_SERVER['REMOTE_ADDR'] ?? '');
+    return $ip !== '' ? substr($ip, 0, 45) : 'unknown';
+}
+
+/** Tabelle fuer fehlgeschlagene Anmeldeversuche bei Bedarf anlegen. */
+function login_throttle_ensure_table(): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+    try {
+        db()->exec(
+            'CREATE TABLE IF NOT EXISTS login_attempts ('
+            . ' id int(10) unsigned NOT NULL AUTO_INCREMENT,'
+            . ' ip varchar(45) NOT NULL,'
+            . ' username varchar(100) NOT NULL DEFAULT \'\','
+            . ' attempted_at datetime NOT NULL,'
+            . ' PRIMARY KEY (id),'
+            . ' KEY idx_ip_time (ip, attempted_at),'
+            . ' KEY idx_user_time (username, attempted_at)'
+            . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+        );
+    } catch (Throwable $t) {
+        // Wenn die Tabelle nicht angelegt werden kann, bleibt nur die Pruefung ohne Bremse.
+    }
+}
+
+/** Normalisierter Benutzerschluessel fuer die Login-Bremse */
+function login_throttle_user(string $username): string
+{
+    return mb_strtolower(trim($username));
+}
+
+/**
+ * Prueft, ob fuer IP/Benutzer aktuell zu viele Fehlversuche vorliegen.
+ * Rueckgabe: verbleibende Sperrzeit in Sekunden oder null (nicht gesperrt).
+ */
+function login_throttle_check(string $ip, string $username): ?int
+{
+    login_throttle_ensure_table();
+    $user  = login_throttle_user($username);
+    $since = date('Y-m-d H:i:s', time() - LOGIN_LOCKOUT_MINUTES * 60);
+    $until = 0;
+    try {
+        if ($user !== '') {
+            $st = db()->prepare(
+                'SELECT COUNT(*) AS c, MAX(attempted_at) AS last FROM login_attempts
+                  WHERE ip = ? AND username = ? AND attempted_at >= ?'
+            );
+            $st->execute([$ip, $user, $since]);
+            $r = $st->fetch();
+            if ($r && (int)$r['c'] >= LOGIN_MAX_FAILURES_USER && !empty($r['last'])) {
+                $until = max($until, strtotime((string)$r['last']) + LOGIN_LOCKOUT_MINUTES * 60);
+            }
+        }
+        $st = db()->prepare(
+            'SELECT COUNT(*) AS c, MAX(attempted_at) AS last FROM login_attempts
+              WHERE ip = ? AND attempted_at >= ?'
+        );
+        $st->execute([$ip, $since]);
+        $r = $st->fetch();
+        if ($r && (int)$r['c'] >= LOGIN_MAX_FAILURES_IP && !empty($r['last'])) {
+            $until = max($until, strtotime((string)$r['last']) + LOGIN_LOCKOUT_MINUTES * 60);
+        }
+    } catch (Throwable $t) {
+        return null;
+    }
+    $wait = $until - time();
+    return $wait > 0 ? $wait : null;
+}
+
+/** Fehlgeschlagenen Anmeldeversuch vermerken */
+function login_throttle_fail(string $ip, string $username): void
+{
+    login_throttle_ensure_table();
+    try {
+        db()->prepare('INSERT INTO login_attempts (ip, username, attempted_at) VALUES (?, ?, ?)')
+            ->execute([$ip, login_throttle_user($username), date('Y-m-d H:i:s')]);
+        // alte Eintraege gelegentlich aufraeumen
+        db()->exec('DELETE FROM login_attempts WHERE attempted_at < ' . (time() - 86400));
+    } catch (Throwable $t) {
+        // nicht kritisch
+    }
+}
+
+/** Nach erfolgreicher Anmeldung die Fehlversuche fuer IP + Benutzer zuruecksetzen */
+function login_throttle_reset(string $ip, string $username): void
+{
+    login_throttle_ensure_table();
+    try {
+        db()->prepare('DELETE FROM login_attempts WHERE ip = ? AND username = ?')
+            ->execute([$ip, login_throttle_user($username)]);
+    } catch (Throwable $t) {
+        // nicht kritisch
+    }
+}
+
+/** Aktuelle Passwortvorgaben aus den Admin-Einstellungen (mit sinnvollen Defaults). */
+function password_policy_settings(): array
+{
+    $min = (int)setting_get('pw_min_length', '12');
+    if ($min < 8 || $min > 128) {
+        $min = 12;
+    }
+    return [
+        'min_length'      => $min,
+        'require_upper'   => setting_get('pw_require_upper', '1') === '1',
+        'require_lower'   => setting_get('pw_require_lower', '1') === '1',
+        'require_digit'   => setting_get('pw_require_digit', '1') === '1',
+        'require_special' => setting_get('pw_require_special', '1') === '1',
+        'forbid_username' => setting_get('pw_forbid_username', '1') === '1',
+    ];
+}
+
+/** Passwortvorgaben als lesbare Liste (fuer Hinweise in Formularen). */
+function password_policy_rules(?array $p = null): array
+{
+    $p = $p ?? password_policy_settings();
+    $rules = [L('pw.rule_length', (string)$p['min_length'])];
+    if ($p['require_upper'])   { $rules[] = L('pw.rule_upper'); }
+    if ($p['require_lower'])   { $rules[] = L('pw.rule_lower'); }
+    if ($p['require_digit'])   { $rules[] = L('pw.rule_digit'); }
+    if ($p['require_special']) { $rules[] = L('pw.rule_special'); }
+    if ($p['forbid_username']) { $rules[] = L('pw.rule_username'); }
+    return $rules;
+}
+
+/**
+ * Prueft ein neues Passwort gegen die konfigurierten Regeln.
+ * Rueckgabe: Liste der verstaendlichen Fehlermeldungen (leer = in Ordnung).
+ */
+function password_policy_errors(string $password, string $username = ''): array
+{
+    $p    = password_policy_settings();
+    $errs = [];
+    $len  = mb_strlen($password);
+    if ($len < $p['min_length']) {
+        $errs[] = L('pw.err_length', (string)$p['min_length']);
+    }
+    if ($len > 200) {
+        $errs[] = L('pw.err_too_long');
+    }
+    if ($p['require_upper'] && !preg_match('/\p{Lu}/u', $password)) {
+        $errs[] = L('pw.err_upper');
+    }
+    if ($p['require_lower'] && !preg_match('/\p{Ll}/u', $password)) {
+        $errs[] = L('pw.err_lower');
+    }
+    if ($p['require_digit'] && !preg_match('/\p{Nd}/u', $password)) {
+        $errs[] = L('pw.err_digit');
+    }
+    if ($p['require_special'] && !preg_match('/[^\p{L}\p{N}]/u', $password)) {
+        $errs[] = L('pw.err_special');
+    }
+    $username = trim($username);
+    if ($p['forbid_username'] && $username !== '' && mb_stripos($password, $username) !== false) {
+        $errs[] = L('pw.err_username');
+    }
+    $common = ['admin', 'administrator', 'passwort', 'password', '123456', '12345678',
+               '123456789', 'qwertz', 'qwerty', 'qwertzuiop', 'letmein', 'willkommen',
+               'geheim', 'abc123', 'iloveyou'];
+    if (in_array(mb_strtolower($password), $common, true)) {
+        $errs[] = L('pw.err_common');
+    }
+    return $errs;
 }
 
 /** HTML-sicher ausgeben */

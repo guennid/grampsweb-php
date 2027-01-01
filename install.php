@@ -3,7 +3,8 @@
  * Installationsassistent: einmal im Browser aufrufen.
  * Schritt 1: Hauptsprache wählen
  * Schritt 2: MySQL-Verbindung konfigurieren, testen und installieren
- *            (legt Datenbank + Tabellen an, Benutzer admin/admin,
+ *            (legt Datenbank + Tabellen an, legt das Administrator-Konto mit
+ *             selbst gewaehltem Benutzernamen/Passwort an - kein admin/admin,
  *             schreibt die Verbindungsdaten in config.db.php)
  *
  * WICHTIG: nach der Installation diese Datei löschen!
@@ -29,6 +30,14 @@ $fPort = trim($posted ? (string)($_POST['db_port'] ?? DB_PORT) : DB_PORT);
 $fName = trim($posted ? (string)($_POST['db_name'] ?? DB_NAME) : DB_NAME);
 $fUser = trim($posted ? (string)($_POST['db_user'] ?? DB_USER) : DB_USER);
 $fPass = $posted ? (string)($_POST['db_pass'] ?? DB_PASS) : DB_PASS;
+
+// Administrator-Konto: Benutzername und Passwort werden bei der Installation
+// selbst festgelegt (kein Standardkonto admin/admin mehr).
+$adminUser  = trim($posted ? (string)($_POST['admin_username'] ?? 'admin') : 'admin');
+$adminPass  = $posted ? (string)($_POST['admin_password'] ?? '') : '';
+$adminPass2 = $posted ? (string)($_POST['admin_password2'] ?? '') : '';
+$pwPolicy   = password_policy_settings();
+$pwRules    = password_policy_rules($pwPolicy);
 
 /** Verbindungsdaten in config.db.php schreiben (Datei anlegen oder aktualisieren) */
 function install_write_config(array $c): bool
@@ -72,6 +81,19 @@ $installed = false;
 
 if ($step === 'config' && $posted && in_array($action, ['test', 'install'], true)) {
     try {
+        // Administrator-Konto pruefen (nur bei der eigentlichen Installation)
+        if ($action === 'install') {
+            if (!preg_match('/^[A-Za-z0-9_.-]{3,50}$/', $adminUser)) {
+                throw new RuntimeException(L('users.err_username'));
+            }
+            if ($adminPass !== $adminPass2) {
+                throw new RuntimeException(L('install.err_admin_pw_mismatch'));
+            }
+            $pwErrs = password_policy_errors($adminPass, $adminUser);
+            if ($pwErrs !== []) {
+                throw new RuntimeException(implode(' ', $pwErrs));
+            }
+        }
         // Verbindung mit den eingegebenen Daten aufbauen
         $pdo = new PDO(
             sprintf('mysql:host=%s;port=%s;charset=%s', $fHost, $fPort, DB_CHARSET),
@@ -115,15 +137,21 @@ if ($step === 'config' && $posted && in_array($action, ['test', 'install'], true
             require_once __DIR__ . '/includes/gramps_import.php';
             (new GrampsImporter($pdo, false, $installLog))->ensureSchema();
 
-            // 3) Standard-Benutzer admin/admin anlegen
-            $stmt = $pdo->prepare('SELECT COUNT(*) c FROM users WHERE username = ?');
-            $stmt->execute(['admin']);
-            if ((int)$stmt->fetch()['c'] === 0) {
+            // 3) Administrator-Konto mit den selbst gewaehlten Zugangsdaten anlegen
+            //    (kein Standardkonto admin/admin mehr)
+            $stmt = $pdo->query("SELECT COUNT(*) FROM users WHERE role = 'admin'");
+            if ((int)$stmt->fetchColumn() === 0) {
+                $stmt = $pdo->prepare('SELECT COUNT(*) FROM users WHERE username = ?');
+                $stmt->execute([$adminUser]);
+                if ((int)$stmt->fetchColumn() > 0) {
+                    throw new RuntimeException(L('users.err_username_taken'));
+                }
                 $stmt = $pdo->prepare(
-                    'INSERT INTO users (username, password_hash, display_name, role) VALUES (?, ?, ?, ?)'
+                    'INSERT INTO users (username, password_hash, display_name, role, must_change_password, password_changed_at)
+                     VALUES (?, ?, ?, ?, 0, NOW())'
                 );
-                $stmt->execute(['admin', password_hash('admin', PASSWORD_DEFAULT), 'Administrator', 'admin']);
-                $messages[] = e(L('install.user_created'));
+                $stmt->execute([$adminUser, password_hash($adminPass, PASSWORD_DEFAULT), $adminUser, 'admin']);
+                $messages[] = e(L('install.user_created', $adminUser));
             } else {
                 $messages[] = e(L('install.user_exists'));
             }
@@ -232,8 +260,30 @@ if ($step === 'config' && $posted && in_array($action, ['test', 'install'], true
                 <label for="db_name"><?= e(L('install.db_name')) ?></label>
                 <input type="text" id="db_name" name="db_name" required value="<?= e($fName) ?>">
             </div>
+
+            <h3 style="margin:18px 0 4px"><?= e(L('install.admin_heading')) ?></h3>
+            <p class="login-hint" style="margin-top:0"><?= e(L('install.admin_hint')) ?></p>
+            <div class="field">
+                <label for="admin_username"><?= e(L('install.admin_username')) ?></label>
+                <input type="text" id="admin_username" name="admin_username" required autocomplete="username"
+                       value="<?= e($adminUser) ?>">
+            </div>
+            <div class="field">
+                <label for="admin_password"><?= e(L('install.admin_password')) ?></label>
+                <input type="password" id="admin_password" name="admin_password" required
+                       minlength="<?= (int)$pwPolicy['min_length'] ?>" autocomplete="new-password">
+            </div>
+            <div class="field">
+                <label for="admin_password2"><?= e(L('install.admin_password2')) ?></label>
+                <input type="password" id="admin_password2" name="admin_password2" required
+                       minlength="<?= (int)$pwPolicy['min_length'] ?>" autocomplete="new-password">
+            </div>
+            <p class="login-hint" style="margin-top:0">
+                <strong><?= e(L('pw.rules_heading')) ?></strong><br>
+                <?= e(implode(' · ', $pwRules)) ?>
+            </p>
             <div style="display:flex;gap:8px;margin-top:8px">
-                <button type="submit" name="action" value="test" class="btn" style="flex:1">
+                <button type="submit" name="action" value="test" class="btn" style="flex:1" formnovalidate>
                     <?= e(L('install.test_connection')) ?>
                 </button>
                 <button type="submit" name="action" value="install" class="btn" style="flex:1">

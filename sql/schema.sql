@@ -719,8 +719,23 @@ CREATE TABLE IF NOT EXISTS `users` (
   `role` enum('admin','editor','guest') NOT NULL DEFAULT 'guest',
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   `lang` varchar(5) DEFAULT NULL,
+  `must_change_password` tinyint(1) NOT NULL DEFAULT 0,
+  `password_changed_at` datetime DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_username` (`username`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- ------------------------------------------------------------
+-- login_attempts (Login-Bremse: fehlgeschlagene Anmeldeversuche)
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `login_attempts` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `ip` varchar(45) NOT NULL,
+  `username` varchar(100) NOT NULL DEFAULT '',
+  `attempted_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_ip_time` (`ip`,`attempted_at`),
+  KEY `idx_user_time` (`username`,`attempted_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 SET FOREIGN_KEY_CHECKS = 1;

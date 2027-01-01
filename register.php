@@ -1,6 +1,6 @@
 <?php
 /**
- * Registrierung neuer Benutzer (oeffentlich, wie in Gramps Web).
+ * Registrierung neuer Benutzer (nur wenn vom Administrator erlaubt).
  * Neue Konten erhalten die Rolle "Gast" (Lesezugriff);
  * Redakteur/Admin wird der Account vom Administrator zugewiesen.
  */
@@ -13,12 +13,15 @@ if (is_logged_in()) {
 }
 
 // Registrierung nur moeglich, wenn der Administrator sie erlaubt hat
-// (Einstellungen; Default: erlaubt).
-$regAllowed = setting_get('allow_registration', '1') === '1';
+// (Einstellungen; Default: deaktiviert).
+$regAllowed = setting_get('allow_registration', '0') === '1';
+$pwPolicy   = password_policy_settings();
+$pwRules    = password_policy_rules($pwPolicy);
 
 $error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $regAllowed) {
+    csrf_check();
     $username = trim((string)($_POST['username'] ?? ''));
     $display  = trim((string)($_POST['display_name'] ?? ''));
     $pass1    = (string)($_POST['password'] ?? '');
@@ -28,8 +31,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $regAllowed) {
         $error = L('register.error_empty');
     } elseif (!preg_match('/^[A-Za-z0-9_.-]{3,50}$/', $username)) {
         $error = L('register.error_username');
-    } elseif (!preg_match('/^.{6,100}$/', $pass1)) {
-        $error = L('register.error_password');
+    } elseif (($pwErrors = password_policy_errors($pass1, $username)) !== []) {
+        $error = implode(' ', $pwErrors);
     } elseif ($pass1 !== $pass2) {
         $error = L('register.error_password_mismatch');
     } else {
@@ -38,8 +41,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $regAllowed) {
         if ($stmt->fetchColumn()) {
             $error = L('register.error_username_taken');
         } else {
-            db()->prepare('INSERT INTO users (username, password_hash, display_name, role) VALUES (?, ?, ?, "guest")')
-                ->execute([$username, password_hash($pass1, PASSWORD_DEFAULT), $display]);
+            users_ensure_security_schema();
+            db()->prepare(
+                'INSERT INTO users (username, password_hash, display_name, role, must_change_password, password_changed_at)
+                 VALUES (?, ?, ?, "guest", 0, NOW())'
+            )->execute([$username, password_hash($pass1, PASSWORD_DEFAULT), $display]);
             session_regenerate_id(true);
             $_SESSION['user_id'] = (int)db()->lastInsertId();
             header('Location: index.php');
@@ -54,7 +60,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $regAllowed) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= e(L('common.register')) ?> &middot; <?= e(SITE_NAME) ?></title>
-<link rel="stylesheet" href="assets/css/style.css?v=<?= filemtime(__DIR__ . '/assets/css/style.css') ?>">
+<link rel="stylesheet" href="assets/css/style.css?v=<?= filemtime(__DIR__ . '/../assets/css/style.css') ?>">
 </head>
 <body class="login-body">
 
@@ -75,9 +81,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $regAllowed) {
     <?php endif; ?>
 
     <form method="post" action="register.php">
+        <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
         <div class="field">
             <label for="username"><?= e(L('common.username')) ?></label>
             <input type="text" id="username" name="username" required autofocus
+                   autocomplete="username"
                    value="<?= e($_POST['username'] ?? '') ?>">
         </div>
         <div class="field">
@@ -87,12 +95,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $regAllowed) {
         </div>
         <div class="field">
             <label for="password"><?= e(L('common.password')) ?></label>
-            <input type="password" id="password" name="password" required>
+            <input type="password" id="password" name="password" required
+                   minlength="<?= (int)$pwPolicy['min_length'] ?>" autocomplete="new-password">
         </div>
         <div class="field">
             <label for="password2"><?= e(L('register.password_repeat')) ?></label>
-            <input type="password" id="password2" name="password2" required>
+            <input type="password" id="password2" name="password2" required
+                   minlength="<?= (int)$pwPolicy['min_length'] ?>" autocomplete="new-password">
         </div>
+        <p class="login-hint" style="margin-top:0">
+            <strong><?= e(L('pw.rules_heading')) ?></strong><br>
+            <?= e(implode(' · ', $pwRules)) ?>
+        </p>
         <button type="submit" class="btn"><?= e(L('common.register')) ?></button>
     </form>
 

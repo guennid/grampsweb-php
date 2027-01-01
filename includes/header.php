@@ -88,6 +88,7 @@ function nav_link(string $href, string $label, string $key, string $active, stri
         </div>
         <div class="sidebar-footer">
             <?= e(L('common.logged_in_as')) ?> <strong><?= e($user['display_name'] ?: $user['username']) ?></strong><br>
+            <a href="password.php"><?= e(L('common.change_password')) ?></a> &middot;
             <a href="logout.php"><?= e(L('common.logout')) ?></a>
         </div>
     </aside>

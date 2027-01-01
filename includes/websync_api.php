@@ -240,13 +240,28 @@ function ws_token(PDO $pdo): void
         ws_out(400, ['error' => 'Benutzername und Passwort erforderlich']);
         return;
     }
-    $st = $pdo->prepare('SELECT id, password_hash FROM users WHERE username = ?');
+    // Gleiche Login-Bremse wie auf der Web-Anmeldung
+    $ip   = client_ip();
+    $wait = login_throttle_check($ip, $username);
+    if ($wait !== null) {
+        header('Retry-After: ' . $wait);
+        ws_out(429, ['error' => 'Zu viele fehlgeschlagene Anmeldeversuche. Bitte spaeter erneut versuchen.']);
+        return;
+    }
+    users_ensure_security_schema();
+    $st = $pdo->prepare('SELECT id, password_hash, role, must_change_password FROM users WHERE username = ?');
     $st->execute([$username]);
     $u = $st->fetch();
     if ($u === false || !password_verify($password, (string)$u['password_hash'])) {
+        login_throttle_fail($ip, $username);
         ws_out(401, ['error' => 'Zugang verweigert']);
         return;
     }
+    if (!empty($u['must_change_password'])) {
+        ws_out(403, ['error' => 'Passwort muss zuerst in der Weboberflaeche geaendert werden']);
+        return;
+    }
+    login_throttle_reset($ip, $username);
     // JWT statt reinem Zufallswert: das Plugin (Gramps 6.0) dekodiert
     // "exp" und "permissions" direkt aus dem Token.
     $token = ws_jwt([
