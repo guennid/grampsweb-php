@@ -13,6 +13,7 @@ Webspace oder mit XAMPP/LAMP läuft.
 | Registrierung (standardmäßig deaktiviert, im Admin-Bereich freischaltbar) | ✅ `register.php` |
 | Startseite (Hauptperson, Jahrestage, zuletzt geändert, Blog, Statistik) | ✅ |
 | Listen mit Suche, Sortierung und Blättern: Personen, Familien, Ereignisse, Orte, Quellen, Zitate, Archive, Notizen, Medien | ✅ `list.php?type=…` |
+| **Erweiterte Suche & globale Suche (Strg+K):** alle 9 Objekttypen, Filter nach Ort, Zeitraum, Tag und Quelle, gespeicherte Suchen je Benutzer | ✅ `search.php`, `search_suggest.php`, `includes/search_lib.php` |
 | Detailseiten für alle 9 Objekttypen inkl. Verknüpfungen, Medien, Quellen, Notizen, Attributen und Tags | ✅ `person.php`, `family.php`, `event.php`, `place.php`, `source.php`, `media.php`, `citation.php`, `repository.php`, `note.php` |
 | Bearbeiten/Anlegen/Löschen aller Objekttypen (nur Redakteure/Admins), Änderungsprotokoll | ✅ `edit.php`, `delete.php`, `includes/crud_form.php` |
 | **Papierkorb** je Benutzer; Admins sehen und verwalten alle Benutzer (Filter, Wiederherstellen, endgültig löschen) | ✅ `trash.php`, `includes/trash_lib.php` |
@@ -57,9 +58,9 @@ Webspace oder mit XAMPP/LAMP läuft.
    (Demo-Personen mit Jahrestagen relativ zu heute). Der Installer lädt diese
    Datei absichtlich **nicht** – eine frische Installation ist leer.
 
-**Schema:** Der Installer spielt `sql/schema.sql` (45 Tabellen) ein und
+**Schema:** Der Installer spielt `sql/schema.sql` (46 Tabellen) ein und
 ergänzt danach über `GrampsImporter::ensureSchema()` alle Laufzeit-Tabellen und
--spalten. Eine frische Installation entspricht damit dem vollständigen
+-spalten (u. a. `saved_searches`). Eine frische Installation entspricht damit dem vollständigen
 Datenbankschema (Tabellen, Spalten und Indizes). `sql/.htaccess` und
 `includes/.htaccess` sperren den direkten Web-Zugriff auf SQL-Skripte bzw.
 Include-Dateien.
@@ -198,6 +199,8 @@ grampsweb-php/
 ├── index.php               # Startseite
 ├── list.php                # Generische Listenseite (?type=people etc.)
 ├── people_search.php       # Autocomplete-Endpunkt für Personensuche
+├── search.php              # Erweiterte Suche (Filter + gespeicherte Suchen)
+├── search_suggest.php      # JSON-Endpunkt der globalen Suche (Strg+K)
 ├── person.php              # Personenprofil (?id=… oder ?gid=…)
 ├── family.php              # Familiendetail
 ├── event.php               # Ereignis-Detail
@@ -252,16 +255,18 @@ grampsweb-php/
 │   ├── websync_api.php     # WebSync-API: Auth, Export, Medien, Transaktionen
 │   ├── header.php / footer.php
 │   ├── users_page.php      # Benutzerverwaltung
+│   ├── search_lib.php      # Suchabfragen, Filter, Typauflösung, Schema
 │   ├── system_status.php   # Admin-Seite Systemstatus/Monitoring
 │   ├── fpdf.php            # PDF-Bibliothek für Berichte
 │   └── .htaccess           # Sperrt direkten Web-Zugriff auf Includes
-├── lang/de.php / lang/en.php  # Sprachdateien (1007 Schlüssel je Sprache)
+├── lang/de.php / lang/en.php  # Sprachdateien (1054 Schlüssel je Sprache)
 ├── assets/css/style.css    # Designsystem (Tokens, moderne Optik, Mobile, A11y)
 ├── assets/js/ui.js         # Mobile-Navigation + Dialog-Fokusfallen
+├── assets/js/search.js     # Globale Suche (Strg+K, Pfeiltasten, Debounce)
 ├── assets/media/           # Hochgeladene/entpackte Medien (+ .gitkeep, .htaccess)
 ├── test/                   # Tests/Testdaten (nur im Repo; test/.htaccess sperrt Webzugriff)
 └── sql/
-    ├── schema.sql          # Vollständiges Datenbankschema (45 Tabellen)
+    ├── schema.sql          # Vollständiges Datenbankschema (46 Tabellen)
     ├── sample_data.sql     # Optionale Beispieldaten (nicht vom Installer geladen)
     └── .htaccess           # Sperrt direkten Web-Zugriff auf SQL-Dateien
 ```
@@ -280,6 +285,32 @@ RewriteRule ^families$      list.php?type=families      [L,QSA]
 ```
 
 anlegen.
+
+## Erweiterte Suche und globale Suche (Strg+K)
+
+- **Globale Suche:** `Strg+K` (bzw. `Cmd+K` am Mac) oder der Suchknopf in der
+  Kopfzeile öffnet einen Dialog über der aktuellen Seite. Bereits ab zwei
+  Zeichen sucht `search_suggest.php` asynchron über alle 9 Objekttypen und
+  zeigt bis zu 4 Treffer je Typ gruppiert an. Pfeiltasten wählen ein Ergebnis,
+  `Enter` öffnet es, `Esc` schließt den Dialog. Über „Erweiterte Suche“ geht es
+  mit dem Begriff direkt in die Vollsuche.
+- **Erweiterte Suche** (`search.php`): durchsucht Personen, Familien, Ereignisse,
+  Orte, Quellen, Zitate, Archive, Notizen und Medien (Textsuche über Namen,
+  Gramps-IDs, Beschreibungen usw. inkl. Umlaut-Varianten) und kombinierbar mit
+  Filtern:
+  - **Ort** (Ortsname/Gramps-ID; für Personen, Familien, Ereignisse und Orte)
+  - **Zeitraum** (Jahr von/bis; für Personen, Familien, Ereignisse, Zitate und
+    Medien)
+  - **Tag** (für alle Objekttypen mit Tags)
+  - **Quelle** (Titel/Autor/Gramps-ID; für alle mit Quellen verknüpften Objekte)
+  In der Gesamtansicht werden bis zu 8 Treffer je Typ angezeigt; bei Auswahl
+  eines Objekttyps werden alle Treffer seitenweise geblättert. Nicht anwendbare
+  Filterkombinationen werden für den jeweiligen Typ mit Hinweis übersprungen.
+- **Gespeicherte Suchen** (Tabelle `saved_searches`): Jede Filterkombination
+  lässt sich im Ergebnisbereich unter einem Namen speichern (gleicher Name
+  überschreibt die eigene Suche), über die Liste „Gespeicherte Suchen“ per Klick
+  wieder laden und löschen. Die Suchen gehören jeweils dem angemeldeten
+  Benutzer; alle Aktionen sind CSRF-geschützt.
 
 ## Bearbeitung der Gramps-Objekte
 

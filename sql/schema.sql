@@ -776,6 +776,20 @@ CREATE TABLE IF NOT EXISTS `merge_log` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- ------------------------------------------------------------
+-- saved_searches (gespeicherte Suchen je Benutzer)
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `saved_searches` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `user_id` int(10) unsigned NOT NULL,
+  `name` varchar(100) NOT NULL,
+  `params` text NOT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_saved_search_user_name` (`user_id`,`name`),
+  KEY `idx_saved_search_user` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- ------------------------------------------------------------
 -- users
 -- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `users` (

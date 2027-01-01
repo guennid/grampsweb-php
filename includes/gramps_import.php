@@ -1536,6 +1536,16 @@ class GrampsImporter
                 KEY idx_trash_type (object_type),
                 KEY idx_trash_deleted (deleted_at)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4',
+            'CREATE TABLE IF NOT EXISTS saved_searches (
+                id         INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                user_id    INT UNSIGNED NOT NULL,
+                name       VARCHAR(100) NOT NULL,
+                params     TEXT NOT NULL,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (id),
+                UNIQUE KEY uq_saved_search_user_name (user_id, name),
+                KEY idx_saved_search_user (user_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4',
             'CREATE TABLE IF NOT EXISTS app_errors (
                 id          INT UNSIGNED NOT NULL AUTO_INCREMENT,
                 created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,

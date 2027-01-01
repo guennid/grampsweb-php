@@ -107,5 +107,11 @@ function nav_link(string $href, string $label, string $key, string $active, stri
             <button type="button" class="menu-toggle" id="menu-toggle" aria-controls="sidebar" aria-expanded="false"
                     aria-label="<?= e(L('nav.open_menu')) ?>"><span aria-hidden="true">&#9776;</span></button>
             <h1><?= e($page_title) ?></h1>
+            <button type="button" class="topbar-search-btn" id="global-search-trigger"
+                    aria-label="<?= e(L('search.trigger')) ?>" aria-haspopup="dialog" aria-controls="global-search">
+                <span aria-hidden="true">&#128269;</span>
+                <span class="topbar-search-label"><?= e(L('search.trigger')) ?></span>
+                <kbd><?= e(L('search.shortcut')) ?></kbd>
+            </button>
         </header>
         <main class="content" id="main-content" tabindex="-1">
