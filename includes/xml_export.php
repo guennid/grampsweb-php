@@ -159,7 +159,10 @@ function grampsweb_export_xml(PDO $db, bool $withMedia = false, $out = null): st
     // ------------------------------------------------------------------
     // ID -> gramps_id und ID -> Handle Zuordnungen (für Referenzen)
     // ------------------------------------------------------------------
-    $gid = [];
+    $gid = [
+        'person' => [], 'family' => [], 'event' => [], 'place' => [],
+        'repository' => [], 'source' => [], 'citation' => [], 'note' => [], 'object' => [],
+    ];
     foreach (['people' => 'person', 'families' => 'family', 'events' => 'event',
               'places' => 'place', 'repositories' => 'repository', 'sources' => 'source',
               'citations' => 'citation', 'notes' => 'note', 'media' => 'object'] as $tbl => $typ) {
@@ -708,7 +711,23 @@ function grampsweb_export_xml(PDO $db, bool $withMedia = false, $out = null): st
             // gehoert (surname_present).
             $snRows = $surnamesByName[(int)$n['id']] ?? [];
             if ($snRows !== []) {
+                // Defensive Bereinigung: exakte Dubletten (z. B. aus alten
+                // Importresten) nicht mehrfach als surname_list exportieren.
+                $seenSn = [];
+                $uniqueSn = [];
                 foreach ($snRows as $sr) {
+                    $snKey = implode("\0", [
+                        (string)($sr['ord'] ?? ''), (string)($sr['surname'] ?? ''),
+                        (string)($sr['prefix'] ?? ''), (string)($sr['connector'] ?? ''),
+                        (int)($sr['is_primary'] ?? 0), (string)($sr['derivation'] ?? ''),
+                    ]);
+                    if (isset($seenSn[$snKey])) {
+                        continue;
+                    }
+                    $seenSn[$snKey] = true;
+                    $uniqueSn[] = $sr;
+                }
+                foreach ($uniqueSn as $sr) {
                     $a = '';
                     if ($sr['prefix'] !== '')      { $a .= ' prefix="' . $x($sr['prefix']) . '"'; }
                     if (!(int)$sr['is_primary'])   { $a .= ' prim="0"'; }

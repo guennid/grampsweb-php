@@ -1015,6 +1015,29 @@ function ws_apply_transactions(PDO $pdo, array $items, array $user): array
  *                          Verknuepfungstabellen INSERT IGNORE + DELETE)
  *   - geloeschte Objekte:  Kaskade (zeilen loeschen) bzw. SET NULL
  */
+/**
+ * Personen-Namenszeilen (person_names) samt Kindern loeschen.
+ * Notwendig, weil der WebSync-Import mit FOREIGN_KEY_CHECKS=0 laeuft und
+ * MySQL dann weder person_name_surnames noch name_citations kaskadiert.
+ */
+function ws_delete_person_names(PDO $pdo, array $personIds): void
+{
+    $personIds = array_values(array_filter(array_map('intval', $personIds)));
+    if (!$personIds) {
+        return;
+    }
+    $in = implode(',', array_fill(0, count($personIds), '?'));
+    $st = $pdo->prepare("SELECT id FROM person_names WHERE person_id IN ($in)");
+    $st->execute($personIds);
+    $nameIds = array_values(array_filter(array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN))));
+    if ($nameIds) {
+        $inN = implode(',', array_fill(0, count($nameIds), '?'));
+        $pdo->prepare("DELETE FROM person_name_surnames WHERE name_id IN ($inN)")->execute($nameIds);
+        $pdo->prepare("DELETE FROM name_citations WHERE name_id IN ($inN)")->execute($nameIds);
+    }
+    $pdo->prepare("DELETE FROM person_names WHERE person_id IN ($in)")->execute($personIds);
+}
+
 function ws_reconcile(PDO $pdo, array $oldIds, array $deleted): void
 {
     // --- neue IDs snapshots (nur betroffene Gramps-IDs) --------------
@@ -1104,9 +1127,14 @@ function ws_reconcile(PDO $pdo, array $oldIds, array $deleted): void
                 if ($newId === null || $newId === $oldId) {
                     continue;
                 }
-                if (in_array($jt, ['person_names', 'place_alt_names'], true)) {
-                    // Der Import hat diese Zeilen fuer die neue ID bereits neu
-                    // angelegt — Altzeilen sind Verwaiste und werden geloescht.
+                if ($jt === 'person_names') {
+                    // Der Import hat die Namenszeilen fuer die neue ID bereits
+                    // neu angelegt; alte Namen samt Surnames/Name-Zitaten
+                    // entfernen (FK-Checks sind waehrend des Syncs aus).
+                    ws_delete_person_names($pdo, [$oldId]);
+                    continue;
+                }
+                if ($jt === 'place_alt_names') {
                     $pdo->prepare("DELETE FROM `$jt` WHERE `$colA` = ?")->execute([$oldId]);
                     continue;
                 }
@@ -1227,6 +1255,11 @@ function ws_reconcile(PDO $pdo, array $oldIds, array $deleted): void
         }
         // Verknuepfungstabellen: Zeilen loeschen (wie ON DELETE CASCADE)
         foreach ($junctions[$t] ?? [] as [$jt, $colA, $colB]) {
+            if ($jt === 'person_names') {
+                // person_names inkl. person_name_surnames/name_citations
+                ws_delete_person_names($pdo, $gids);
+                continue;
+            }
             $pdo->prepare("DELETE FROM `$jt` WHERE `$colA` IN ($in)")->execute($gids);
             if ($colB !== null) {
                 $pdo->prepare("DELETE FROM `$jt` WHERE `$colB` IN ($in)")->execute($gids);

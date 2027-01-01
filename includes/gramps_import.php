@@ -1722,7 +1722,7 @@ class GrampsImporter
     private function wipeData(): void
     {
         $tables = [
-            'person_names', 'place_alt_names', 'attributes', 'urls', 'tag_links',
+            'person_name_surnames', 'person_names', 'place_alt_names', 'attributes', 'urls', 'tag_links',
             'person_citations', 'event_citations', 'note_links', 'person_associations',
             'family_children', 'event_participants', 'event_families', 'families', 'people',
             'events', 'places', 'citations', 'sources', 'repositories', 'notes',
