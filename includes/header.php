@@ -78,6 +78,10 @@ function nav_link(string $href, string $label, string $key, string $active, stri
                 ],
                 'nav.section.manage' => [],
             ];
+            if (!is_privacy_restricted()) {
+                // DNA-Daten sind genetische Daten: nur fuer admin/editor/viewer
+                $navGroups['nav.section.research'][] = ['dna.php', L('nav.dna'), 'dna', '&#129516;'];
+            }
 
             if (!$shareVisitor) {
                 $navGroups['nav.section.overview'][] = ['blog.php', L('nav.blog'), 'blog', '&#128221;'];

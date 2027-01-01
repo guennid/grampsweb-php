@@ -1924,3 +1924,27 @@ a.media-gallery-title:hover { color: var(--primary); }
   .gw-map { height: 56vh; min-height: 340px; }
   .map-filter-field { flex: 1 1 140px; }
 }
+/* DNA-Verwaltung */
+.dna-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0 14px; }
+.form-card select,
+.form-card input[type=number],
+.form-card input[type=url] {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 9px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 14px;
+    font-family: inherit;
+    color: var(--text);
+    background: var(--card-bg);
+}
+.form-card select:focus,
+.form-card input[type=number]:focus,
+.form-card input[type=url]:focus {
+    outline: none;
+    border-color: var(--primary);
+}
+.form-card textarea.dna-notes { min-height: 110px; }
+.dna-common-list { margin: 2px 0 0; padding-left: 16px; font-size: 12px; }
+.dna-common-list li { margin: 2px 0; }

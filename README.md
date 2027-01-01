@@ -41,7 +41,7 @@ Webspace oder mit XAMPP/LAMP läuft.
 | Sprachen Deutsch / Englisch (umschaltbar, Standardsprache im Admin-Bereich) | ✅ `lang/de.php`, `lang/en.php` |
 | **Modernes UI & Barrierefreiheit:** helles Designsystem mit Systemschriften, Sticky-Topbar, mobile Off-Canvas-Navigation, Skip-Link, Fokus-Indikatoren, Dialog-Fokusfallen, Touch-Ziele und `prefers-reduced-motion` | ✅ `assets/css/style.css`, `assets/js/ui.js`, `includes/header.php` |
 | **Interaktive Landkarte:** Orte und Ereignisse mit Koordinaten auf OpenStreetMap (Leaflet + MarkerCluster, lokal eingebunden), Cluster, Filter nach Zeitraum, Ereignis- und Ortstyp, Popups mit Links zu Ort, Ereignis und Personen (DSGVO-gefiltert für Gäste) | ✅ `map.php`, `map_data.php`, `includes/map_lib.php`, `assets/js/map.js` |
-| DNA-Ansicht | ⏳ nicht umgesetzt |
+| **DNA-Verwaltung:** DNA-Tests (Anbieter, Testart, Kit-ID, Testdatum, Link, Notizen) und genetische Matches mit Zuordnung zu Personen im Baum; gemeinsame Vorfahren werden automatisch aus dem Stammbaum berechnet (Verwandtschaftsgrad, Generationenabstand); Match-Liste mit Suche und Filtern nach Test, Zuordnung, cM-Bereich und Sortierung; nur für `admin`/`editor`/`viewer`, für Gäste und Lese-Links gesperrt | ✅ `dna.php`, `dna_test_edit.php`, `dna_matches.php`, `dna_match_edit.php`, `includes/dna_lib.php` |
 
 ## Installation (z. B. mit XAMPP unter Windows)
 
@@ -66,7 +66,7 @@ Webspace oder mit XAMPP/LAMP läuft.
    (Demo-Personen mit Jahrestagen relativ zu heute). Der Installer lädt diese
    Datei absichtlich **nicht** – eine frische Installation ist leer.
 
-**Schema:** Der Installer spielt `sql/schema.sql` (48 Tabellen) ein und
+**Schema:** Der Installer spielt `sql/schema.sql` (50 Tabellen) ein und
 ergänzt danach über `GrampsImporter::ensureSchema()` alle Laufzeit-Tabellen,
 -spalten und Performance-Indizes (u. a. `saved_searches`, `tree_views`,
 `share_links`, die Rolle `viewer` im `users`-Enum, `idx_people_name`,
@@ -127,6 +127,20 @@ Web-Zugriff auf SQL-Skripte bzw. Include-Dateien.
   (`MAP_EVENT_LIMIT`), bei mehr erscheint ein Hinweis auf die Filter. Die
   Kacheln kommen direkt vom OpenStreetMap-Kachelserver; die übrige Anwendung
   bleibt frei von externen Ressourcen.
+- **DNA-Verwaltung:** `dna.php` listet DNA-Tests (Anbieter, Testart, Kit-ID,
+  Testdatum, Ergebnis-Link, Notizen), `dna_matches.php` die genetischen Matches
+  mit Suche und Filtern (Test, Zuordnung, cM-Bereich, Sortierung) sowie
+  Pagination. Tests und Matches werden in `dna_test_edit.php` bzw.
+  `dna_match_edit.php` erfasst und optional per Personen-Picker einer Person im
+  Baum zugeordnet (`dna_tests.person_id`, `dna_matches.person_id`). Für jede
+  Match-Zeile mit beidseitiger Zuordnung berechnet `includes/dna_lib.php` über
+  die Familienbeziehungen (`family_children`/`families`, max. 12 Generationen)
+  die gemeinsamen Vorfahren, den Generationenabstand und eine
+  Verwandtschaftsbezeichnung (z. B. Geschwister, Cousins 1. Grades,
+  Generation(en) entfernt). DNA-Daten sind genetische Daten und damit nur für
+  `admin`, `editor` und `viewer` sichtbar; Gäste und öffentliche Lese-Links
+  haben keinen Zugriff. Tabellen: `dna_tests`, `dna_matches` (Anlage über
+  `sql/schema.sql` und `dna_ensure_schema()`).
 - **Produktionsmodus & Fehlerbehandlung:** `APP_ENV` ist standardmäßig
   `production` (per `GRAMPS_APP_ENV` bzw. Konstante änderbar); dann werden
   `display_errors`/`display_startup_errors` auf `Off` gesetzt und Fehler
@@ -351,6 +365,10 @@ grampsweb-php/
 ├── lifespans.php           # Lebensdauern
 ├── map.php                 # Interaktive Landkarte (Leaflet/OpenStreetMap, Filter)
 ├── map_data.php            # JSON-Marker für die Landkarte
+├── dna.php                 # DNA-Tests (Übersicht und Liste)
+├── dna_test_edit.php       # DNA-Test anlegen/bearbeiten/löschen
+├── dna_matches.php         # Match-Liste mit Suche, Filtern, gemeinsamen Vorfahren
+├── dna_match_edit.php      # Match anlegen/bearbeiten/löschen + Vorfahren
 ├── edit.php                # Objekt anlegen (?type=…)
 ├── delete.php              # Objekt in den Papierkorb verschieben (POST + CSRF)
 ├── trash.php               # Papierkorb (je Benutzer; Admin mit Benutzerfilter)
@@ -395,11 +413,12 @@ grampsweb-php/
 │   ├── search_lib.php      # Suchabfragen, Filter, Typauflösung, Schema
 │   ├── reports_lib.php     # Berichtskatalog, Berichte, HTML-/Druck-/PDF-Ausgabe
 │   ├── map_lib.php         # Kartenfilter, Marker-Daten (DSGVO-gefiltert)
+│   ├── dna_lib.php         # DNA-Schema/Validierung, Match-Suche, gemeinsame Vorfahren
 │   ├── system_status.php   # Admin-Seite Systemstatus/Monitoring
 │   ├── fpdf.php            # PDF-Bibliothek für Berichte
 │   └── .htaccess           # Sperrt direkten Web-Zugriff auf Includes
 ├── logs/                   # Laufzeit-Fehlerlog (error.log + Rotation; .htaccess schützt)
-├── lang/de.php / lang/en.php  # Sprachdateien (1305 Schlüssel je Sprache)
+├── lang/de.php / lang/en.php  # Sprachdateien (1433 Schlüssel je Sprache)
 ├── assets/css/style.css    # Designsystem (Tokens, moderne Optik, Mobile, A11y)
 ├── assets/css/utilities.css # Utility-Klassen (Ersatz statischer Inline-Styles)
 ├── assets/css/tree-print.css / report-print.css (+ -landscape) # Druck-Layouts
@@ -423,12 +442,13 @@ grampsweb-php/
 │   ├── media_gallery_test.php # Thumbnails (GD/Fallback), Galerie-Markup, Dropzone
 │   ├── error_handling_test.php # Produktionsmodus, Logrotation, Fehlerseiten, Hinweise
 │   ├── map_test.php        # Kartenfilter, Marker, DSGVO, Leaflet-Assets/CSP
+│   ├── dna_test.php        # DNA-Tests/Matches, gemeinsame Vorfahren, Filter, Zugriffsschutz
 │   ├── websync_test.php    # WebSync-API End-to-End (HTTP + DB, 113 Pruefungen)
 │   ├── lint.php / run_tests.php / ci_setup_db.php / server_router.php
 │   └── ingalls.gramps / periodical.gramps / ... (Fixtures)
 
 └── sql/
-    ├── schema.sql          # Vollständiges Datenbankschema (48 Tabellen)
+    ├── schema.sql          # Vollständiges Datenbankschema (50 Tabellen)
     ├── sample_data.sql     # Optionale Beispieldaten (nicht vom Installer geladen)
     └── .htaccess           # Sperrt direkten Web-Zugriff auf SQL-Dateien
 ```
@@ -744,7 +764,7 @@ php test/websync_test.php        # WebSync End-to-End gegen laufenden Server
 ```
 
 - **Isolierte Tests:** `import_test.php` (Gramps `.gramps`/`.gpkg`, Ersetzen/Wipe,
-  GEDCOM 5.5.1, Schema mit 48 Tabellen), `media_test.php` (Umlaute/Dateinamen,
+  GEDCOM 5.5.1, Schema mit 50 Tabellen), `media_test.php` (Umlaute/Dateinamen,
   GPKG-Deduplizierung gleicher Bytes, Cleanup mit Dry-Run/Backup/`keep`/Papierkorb-
   Schutz), `crud_test.php` (Validierung, Anlegen/Bearbeiten/Loeschen,
   Referenzaufloesung, `person_names`-Spiegelung, Protokoll, Papierkorb-Restore),
@@ -759,7 +779,10 @@ php test/websync_test.php        # WebSync End-to-End gegen laufenden Server
   Medien, Drag-&-Drop-Markup; mit `php -d extension=gd test/media_gallery_test.php`
   wird der GD-Pfad lokal mitgetestet) sowie `error_handling_test.php`
   (Produktionsmodus/display_errors, DB- und Datei-Logrotation, saubere
-  403/404/500-Seiten, ErrorDocument, Produktionshinweise).
+  403/404/500-Seiten, ErrorDocument, Produktionshinweise), `map_test.php`
+  (Kartenfilter/-marker, DSGVO, Leaflet/CSP) und `dna_test.php` (DNA-Tests und
+  Matches, Validierung, Personenauflösung, gemeinsame Vorfahren, Suche/Filter/
+  Pagination, Zugriffsschutz).
   Sie legen temporaere Datenbanken und Medienordner an und raeumen sie am Ende
   vollstaendig auf; Live-Daten und `assets/media/` werden nie beruehrt.
 - **Testkonfiguration:** Fuer CI/Testlaeufe werden `GRAMPS_TEST_DB_NAME`,
@@ -780,8 +803,8 @@ php test/websync_test.php        # WebSync End-to-End gegen laufenden Server
 1. ~~Gramps-Web-API-Kompatibilität~~ ✅ erledigt (siehe Abschnitt oben)
 2. ~~Druckfunktion für Stammbaum-Diagramme~~ ✅ erledigt (`tree_print.php`)
 3. ~~Medien-Deduplizierung und Aufräumen verwaister Dateien~~ ✅ erledigt
-4. Offene optionale Erweiterungen:
-   - Landkarte und DNA-Ansicht
+4. ~~Landkarte und DNA-Verwaltung~~ ✅ erledigt (`map.php`, `dna.php`)
+5. Offene optionale Erweiterungen:
    - JSON-Lines-Export (`exporters/jsonl/file`)
    - Hintergrund-Task-Verarbeitung für sehr große WebSync-Transaktionen
    - `test/` und `install.php` in Produktivumgebungen absichern bzw. entfernen

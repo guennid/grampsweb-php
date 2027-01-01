@@ -35,9 +35,12 @@ laufenden Betrieb des Gramps-Web-Nachbaus (PHP/MySQL).
 6. Anmelden über `login.php`; unter **Verwaltung → Import/Export** Daten
    importieren.
 
-Das Schema umfasst 48 Tabellen (`sql/schema.sql`); `GrampsImporter::ensureSchema()`
+Das Schema umfasst 50 Tabellen (`sql/schema.sql`); `GrampsImporter::ensureSchema()`
 ergänzt Laufzeit-Tabellen und -Spalten (u. a. `saved_searches`, `tree_views`,
-`app_errors`, `trash`, `merge_log`) automatisch.
+`app_errors`, `trash`, `merge_log`) automatisch. Die DNA-Tabellen (`dna_tests`,
+`dna_matches`) legt `dna_ensure_schema()` beim ersten Aufruf der DNA-Seiten
+auch in bestehenden Installationen an; `person_id` wird beim Löschen einer
+Person auf `NULL` gesetzt (Papierkorb-Restore stellt die Verknüpfung wieder her).
 
 ## 3. Webserver, HTTPS und Sicherheitsheader
 
@@ -66,6 +69,9 @@ ergänzt Laufzeit-Tabellen und -Spalten (u. a. `saved_searches`, `tree_views`,
   oder Imagick nach `.thumbs/` gecacht; ohne Erweiterung wird die Originaldatei
   ausgeliefert. Der Ordner `.thumbs/` wird wie die Medien gesichert und von
   `media_cleanup_orphans()` mit aufgeräumt.
+- **Geschützte Bereiche:** Die DNA-Verwaltung (`dna.php` und Folgeseiten)
+  enthält genetische Daten und ist nur für `admin`, `editor` und `viewer`
+  sichtbar; Gäste und öffentliche Lese-Links haben keinen Zugriff.
 - **Produktionsmodus:** `APP_ENV=production` ist Standard (optional
   `GRAMPS_APP_ENV=development` nur lokal). Damit bleiben `display_errors` und
   `display_startup_errors` aus; Fehler landen zentral in `app_errors` und in

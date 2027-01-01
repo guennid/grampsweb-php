@@ -132,7 +132,7 @@
   Dev-Abhängigkeit `phpstan/phpstan` 1.12 für PHP 7.4/8.2).
 - **Automatisierte Tests** (`test/run_tests.php`):
   - `import_test.php`: Gramps-XML/-GPKG (ingalls/periodical), Ersetzen/Wipe,
-    GEDCOM-5.5.1-Import, Schema (48 Tabellen)
+    GEDCOM-5.5.1-Import, Schema (50 Tabellen)
   - `media_test.php`: Dateinamen/Umlaute, GPKG-Dedup (gleiche Bytes über
     Dateiname und `media.checksum`), Cleanup (Dry-Run, Backup, Löschen, keep,
     Papierkorb-Schutz), `media_delete_file_if_unreferenced`
@@ -155,6 +155,10 @@
   - `map_test.php`: Kartenfilter (Zeitraum, Ereignis-/Ortstyp),
     Koordinatenprüfung, Marker-Daten mit Orts-/Ereignis-/Personenlinks,
     DSGVO-Filter für Gäste, Leaflet-/MarkerCluster-Assets und CSP-Freigabe
+  - `dna_test.php`: DNA-Tests/Matches inkl. Validierung und Personenauflösung,
+    gemeinsame Vorfahren (Geschwister, Cousins, entfernte Grade, direkte
+    Linie, Generationsgrenze), Match-Suche/Filter/Sortierung/Pagination,
+    Rollen-/Datenschutzschutz und CSP-konforme Oberfläche
   - `websync_test.php`: WebSync-API End-to-End (HTTP + DB, räumt `TST-`Objekte
     selbst auf)
   - Die isolierten Tests legen temporäre Datenbanken und Medienordner an

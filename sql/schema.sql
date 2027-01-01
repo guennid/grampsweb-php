@@ -861,4 +861,51 @@ CREATE TABLE IF NOT EXISTS `login_attempts` (
   KEY `idx_user_time` (`username`,`attempted_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- ------------------------------------------------------------
+-- dna_tests (DNA-Tests/Kits; optional einer Person zugeordnet)
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `dna_tests` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `name` varchar(150) NOT NULL,
+  `provider` varchar(30) NOT NULL DEFAULT 'other',
+  `test_type` varchar(20) NOT NULL DEFAULT 'autosomal',
+  `person_id` int(10) unsigned DEFAULT NULL,
+  `kit_id` varchar(100) NOT NULL DEFAULT '',
+  `test_date` date DEFAULT NULL,
+  `result_url` varchar(500) NOT NULL DEFAULT '',
+  `notes` text DEFAULT NULL,
+  `created_by` int(10) unsigned NOT NULL DEFAULT 0,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_dna_tests_person` (`person_id`),
+  KEY `idx_dna_tests_provider` (`provider`),
+  CONSTRAINT `fk_dna_tests_person` FOREIGN KEY (`person_id`) REFERENCES `people` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- ------------------------------------------------------------
+-- dna_matches (genetische Matches je DNA-Test, optional Person im Baum)
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `dna_matches` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `test_id` int(10) unsigned NOT NULL,
+  `name` varchar(150) NOT NULL,
+  `person_id` int(10) unsigned DEFAULT NULL,
+  `shared_cm` decimal(10,2) DEFAULT NULL,
+  `longest_cm` decimal(10,2) DEFAULT NULL,
+  `segments` int(10) unsigned DEFAULT NULL,
+  `relationship` varchar(100) NOT NULL DEFAULT '',
+  `match_url` varchar(500) NOT NULL DEFAULT '',
+  `notes` text DEFAULT NULL,
+  `created_by` int(10) unsigned NOT NULL DEFAULT 0,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_dna_matches_test` (`test_id`),
+  KEY `idx_dna_matches_person` (`person_id`),
+  KEY `idx_dna_matches_cm` (`shared_cm`),
+  CONSTRAINT `fk_dna_matches_test` FOREIGN KEY (`test_id`) REFERENCES `dna_tests` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_dna_matches_person` FOREIGN KEY (`person_id`) REFERENCES `people` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
 SET FOREIGN_KEY_CHECKS = 1;

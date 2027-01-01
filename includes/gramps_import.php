@@ -1800,6 +1800,14 @@ class GrampsImporter
             $this->pdo->exec("TRUNCATE TABLE `$t`");
         }
         $this->pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
+        // Kontakte der DNA-Verwaltung auf geloeschte Personen loesen (Tabellen optional)
+        foreach (['dna_tests', 'dna_matches'] as $dnaTable) {
+            try {
+                $this->pdo->exec("UPDATE `$dnaTable` SET person_id = NULL WHERE person_id IS NOT NULL");
+            } catch (Throwable $e) {
+                // Tabelle existiert in aelteren Installationen noch nicht
+            }
+        }
         $this->freshWipe = true;
         $this->seenGids = [];
         $this->logStep('Vorhandene Daten wurden geloescht.');
