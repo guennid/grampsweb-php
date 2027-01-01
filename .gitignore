@@ -1,4 +1,4 @@
-﻿# Lokale Konfiguration mit Umgebungsdaten (nicht versionieren)
+# Lokale Konfiguration mit Umgebungsdaten (nicht versionieren)
 config.php
 config.db.php
 
@@ -7,3 +7,7 @@ includes/websync_jwt.key
 
 # Python-Testlaufzeit
 __pycache__/
+
+# Medien-Dateien nicht versionieren (nur .gitkeep)
+assets/media/*
+!assets/media/.gitkeep

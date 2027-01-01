@@ -1,135 +1,240 @@
 # Gramps-Web-Nachbau in PHP + MySQL
 
 Ein PHP/MySQL-Nachbau der Weboberfläche von [Gramps Web](https://demo.grampsweb.org/)
-(Startseite + Login + Listen). Bewusst ohne Framework: reines PHP mit PDO,
-damit es auf jedem beliebigen Webspace oder mit XAMPP/LAMP läuft.
+(Startseite, Listen, Detailseiten, Stammbaum, Import/Export und WebSync).
+Bewusst ohne Framework: reines PHP mit PDO, damit es auf jedem beliebigen
+Webspace oder mit XAMPP/LAMP läuft.
 
-## Umgesetzter Umfang (Stand: erste Iteration)
+## Umgesetzter Umfang (Stand: Januar 2027)
 
 | Bereich | Status |
 |---|---|
-| Login / Logout (Sitzung, `password_hash`) | ✅ |
+| Login / Logout / Passwort ändern (Sitzung mit gehärteten Cookies, `password_hash`) | ✅ |
+| Registrierung (standardmäßig deaktiviert, im Admin-Bereich freischaltbar) | ✅ `register.php` |
 | Startseite (Hauptperson, Jahrestage, zuletzt geändert, Blog, Statistik) | ✅ |
-| Listen: Personen, Familien, Ereignisse, Orte, Quellen, Zitate, Archive, Notizen, Medien | ✅ (mit Suche + Blättern) |
-| **Gramps-XML-Import** (.gramps/.gpkg/.xml → Datenbank) | ✅ (siehe unten) |
-| **Personenprofil** (Detailansicht: Ereignisse, Familien, Notizen, Quellen, Medien, Attribute, Tags) | ✅ `person.php?id=…` |
-| **Detailseiten Familie / Ereignis / Ort / Quelle / Medium** | ✅ `family.php`, `event.php`, `place.php`, `source.php`, `media.php` |
-| **Detailseiten Zitat / Archiv / Notiz** | ✅ `citation.php`, `repository.php`, `note.php` |
-| **Blog** (Übersicht, Eintragsseite, Anlegen/Bearbeiten/Löschen für Redakteure) | ✅ `blog.php`, `blog_post.php`, `blog_edit.php` |
-| **Stammbaum** (Ahnenkarte im Stil von Gramps Web: Karten mit Avatar/Foto, `*`/`†`-Datumszeilen, elbow-Verbindungslinien, Eltern untereinander; 2–5 Generationen, Personensuche) | ✅ `tree.php?id=…` |
-| **Bearbeitung** (Anlegen/Ändern/Löschen aller 9 Objekttypen, nur Redakteure) | ✅ `edit.php`, `delete.php` |
-| Zeitleiste, Landkarte, DNA, Berichte, Export, … | ⏳ Platzhalter |
-| **Gramps-WebSync-API** (Desktop-Plugin „Gramps Web Sync", kompatibel zu Gramps 6.0) | ✅ (siehe unten) |
+| Listen mit Suche, Sortierung und Blättern: Personen, Familien, Ereignisse, Orte, Quellen, Zitate, Archive, Notizen, Medien | ✅ `list.php?type=…` |
+| Detailseiten für alle 9 Objekttypen inkl. Verknüpfungen, Medien, Quellen, Notizen, Attributen und Tags | ✅ `person.php`, `family.php`, `event.php`, `place.php`, `source.php`, `media.php`, `citation.php`, `repository.php`, `note.php` |
+| Bearbeiten/Anlegen/Löschen aller Objekttypen (nur Redakteure/Admins), Änderungsprotokoll | ✅ `edit.php`, `delete.php`, `includes/crud_form.php` |
+| Blog (Übersicht, Eintragsseite, Anlegen/Bearbeiten/Löschen für Redakteure) | ✅ `blog.php`, `blog_post.php`, `blog_edit.php` |
+| Verlauf und Änderungsprotokoll | ✅ `verlauf.php`, `revisions.php` |
+| Lesezeichen und Aufgaben | ✅ `bookmarks.php`, `tasks.php` |
+| Berichte: Personen ohne Eltern, Personen über 100 ohne Sterbedatum, doppelte/identische Personen (mit Druck- und PDF-Ausgabe) | ✅ `reports.php` |
+| Stammbaum: Ahnenkarte, Nachkommenbaum, Sanduhr-, Beziehungs- und Fächerdiagramm; 0–10 Generationen; horizontale/vertikale Richtung | ✅ `tree.php` |
+| Zeitleiste und Lebensdauern (kombiniert mit der gewählten Stammbaum-Ansicht) | ✅ `timeline.php`, `lifespans.php` |
+| Druckfunktion für alle Diagramme: A4–A0, Einzelseite (fit) oder Poster-Kacheln, Browserdruck/PDF | ✅ `tree_print.php` |
+| **Gramps-XML-Import** (`.gramps`, `.gpkg`, `.xml`) und **GEDCOM-Import** (`.ged` 5.5.1/7.0) | ✅ (siehe unten) |
+| **Medien-Import mit Deduplizierung** und automatischem Aufräumen verwaister Dateien | ✅ (siehe unten) |
+| **Export:** Gramps XML, GEDCOM 7.0, CSV je Objekttyp, Medien-ZIP | ✅ `exportxml.php`, `export.php`, `exportcsv.php`, `exportmedia.php` |
+| **Gramps-WebSync-API** (Desktop-Plugin „Gramps Web Sync“, kompatibel zu Gramps 6.0) | ✅ (siehe unten) |
+| Administration: Benutzerverwaltung, Standardsprache, Upload-/Importgrenzen, Registrierung, Passwortregeln | ✅ `admin.php` |
+| Sprachen Deutsch / Englisch (umschaltbar, Standardsprache im Admin-Bereich) | ✅ `lang/de.php`, `lang/en.php` |
+| Landkarte, DNA-Ansicht | ⏳ nicht umgesetzt |
 
 ## Installation (z. B. mit XAMPP unter Windows)
 
-1. **Voraussetzungen:** PHP ≥ 8.0 und MySQL/MariaDB (z. B. XAMPP).
+1. **Voraussetzungen:** PHP ≥ 7.4 (Polyfills für PHP 8-Funktionen sind in
+   `includes/functions.php` enthalten; entwickelt und getestet unter PHP 8.2)
+   sowie MySQL/MariaDB (z. B. XAMPP). Benötigte PHP-Erweiterungen:
+   `pdo_mysql`, `zlib`; für `.gpkg`-ZIP-Pakete zusätzlich `zip`, für
+   GEDCOM/XML `xmlreader`.
 2. Projektordner (diesen Ordner) nach `C:\xampp\htdocs\grampsweb-php` kopieren.
 3. Ggf. Zugangsdaten in **`config.php`** anpassen (Standard: `root` ohne Passwort).
 4. Im Browser **`http://localhost/grampsweb-php/install.php`** aufrufen.
-   Das Skript legt Datenbank und Tabellen an und fragt dabei nach Benutzername
-   und Passwort für das **Administratorkonto** (ein Standardkonto `admin/admin`
-   wird nicht mehr angelegt). Das Passwort muss die Passwortvorgaben erfüllen
+   Das Skript legt Datenbank, alle Tabellen und das **Administratorkonto**
+   (Benutzername und Passwort werden selbst gewählt; kein Standardkonto
+   `admin/admin`) an. Das Passwort muss die Passwortvorgaben erfüllen
    (Standard: mind. 12 Zeichen, Groß-/Kleinbuchstaben, Ziffer, Sonderzeichen;
    im Admin-Bereich änderbar).
 5. Danach **`install.php` löschen** und sich über `login.php` anmelden.
+6. Optional: `sql/sample_data.sql` per MySQL-Client/phpMyAdmin einspielen
+   (Demo-Personen mit Jahrestagen relativ zu heute). Der Installer lädt diese
+   Datei absichtlich **nicht** – eine frische Installation ist leer.
 
-**Sicherheit:** Fehlgeschlagene Anmeldungen werden begrenzt (5 Versuche pro
-IP+Benutzer bzw. 20 pro IP in 15 Minuten, auch für die WebSync-API). Bestehende
-Konten mit dem alten Standardpasswort `admin/admin` sowie vom Administrator
-angelegte/zurückgesetzte Konten müssen ihr Passwort bei der nächsten Anmeldung
-über `password.php` ändern. Neue Registrierungen sind standardmäßig deaktiviert
-(Admin → Einstellungen).
+**Schema:** Der Installer spielt `sql/schema.sql` (42 Tabellen) ein und
+ergänzt danach über `GrampsImporter::ensureSchema()` alle Laufzeit-Tabellen und
+-spalten. Eine frische Installation entspricht damit dem vollständigen
+Datenbankschema (Tabellen, Spalten und Indizes). `sql/.htaccess` und
+`includes/.htaccess` sperren den direkten Web-Zugriff auf SQL-Skripte bzw.
+Include-Dateien.
 
-Die Beispieldaten enthalten Personen mit Geburtstagen/-tagen relativ zum
-heutigen Datum, damit der Abschnitt „Jahrestage" auf der Startseite immer
-gefüllt ist.
+**Sicherheit:**
 
-## Gramps-XML-Import
+- Fehlgeschlagene Anmeldungen werden begrenzt (5 Versuche pro IP+Benutzer bzw.
+  20 pro IP in 15 Minuten, auch für die WebSync-API).
+- Bestehende Konten mit dem alten Standardpasswort `admin/admin` sowie vom
+  Administrator angelegte/zurückgesetzte Konten müssen ihr Passwort bei der
+  nächsten Anmeldung über `password.php` ändern.
+- Neue Registrierungen sind standardmäßig deaktiviert (Admin → Einstellungen).
+- Formulare sind CSRF-geschützt; Rollen: `admin`, `editor`, `guest`
+  (Gäste haben nur Lesezugriff).
+- `test/` liegt standardmäßig im Webroot und ist nicht durch `.htaccess`
+  geschützt – in Produktivumgebungen entfernen oder per Webserver sperren.
 
-Nach der Anmeldung den Menüpunkt **Verwaltung → Importieren** öffnen
-(`import.php`, nur für Administratoren) und eine Exportdatei aus Gramps
-(*Artikelbaum → Exportieren → Gramps XML Family Tree*) hochladen.
+## Gramps-XML- und GEDCOM-Import
+
+Nach der Anmeldung den Menüpunkt **Verwaltung → Import/Export** öffnen
+(`importexport.php`; der Import selbst ist Administratoren vorbehalten).
+Große Importe laufen als Hintergrund-Job (`import_jobs`-Tabelle) mit
+Fortschrittsanzeige; auf Hostern ohne Hintergrundprozesse kann
+`php import_worker_cron.php` (z. B. minütlich per Cron) den ältesten
+wartenden Job übernehmen.
 
 **Unterstützte Formate**
 
 - `.gramps` – gzip-komprimiertes Gramps-XML (wird automatisch entpackt)
-- `.gpkg` – Gramps XML Package (ZIP): enthält zusätzlich die Mediendateien,
-  die nach `assets/media/` entpackt und verknüpft werden
+- `.gpkg` – Gramps XML Package (ZIP oder tar/tar.gz): enthält zusätzlich die
+  Mediendateien, die nach `assets/media/` entpackt und verknüpft werden
 - `.xml` – unkomprimiertes Gramps-XML
+- `.ged` – GEDCOM 5.5.1 oder 7.0 (Personen, Familien, Ereignisse, Orte,
+  Quellen, Zitate, Archive, Notizen und Medien)
 
 **Was übernommen wird** (alle Objekte und Querverweise):
 
-- Personen (inkl. aller Namen, Geschlecht, Attributes, URLs, Assoziationen/Zeugen)
+- Personen (inkl. aller Namen, Geschlecht, Attribute, URLs, Assoziationen/Zeugen)
 - Familien (Ehe-Beziehung, Ehedatum, Eltern, Kinder, Familienereignisse)
 - Ereignisse (Typ, Datum inkl. Qualitätsangabe wie *ca./vor/nach*, Beschreibung, Ort)
 - Orte (Typ, Koordinaten, alternative Namen, Einschließungen/Enclosures)
 - Quellen (Titel, Autor, Veröffentlichung, Archiv + Aufrufnummer/Signatur)
 - Zitate (Seite, Datum, Vertrauensstufe, Quellen-/Medienbezug)
 - Archive, Notizen (inkl. Typ und Verknüpfung zu Personen), Medien, Tags
-- Geburts-/Todesdaten werden aus den Geburt-/Todesereignissen abgeleitet
+- Geburts-/Todesdaten werden aus den Geburts-/Todesereignissen abgeleitet
 
 **Optionen im Formular**
 
 - *Vorhandene Objekte ersetzen*: gleiche Gramps-IDs werden neu angelegt
-- *Vorher alle Daten löschen*: komplette Bestandsloschung (Benutzerkonten bleiben erhalten)
+- *Vorher alle Daten löschen*: komplette Bestandslöschung (Benutzerkonten bleiben erhalten)
+
+**Medien: Deduplizierung und Aufräumen**
+
+- Beim Entpacken eines `.gpkg`-Pakets wird jede Mediendatei zuerst in eine
+  temporäre Datei geschrieben und per MD5 verglichen. Gleiche Inhalte werden
+  wiederverwendet – aus demselben Import, über eine vorhandene `media.checksum`
+  oder über gleiche Basisnamen bzw. `_1`, `_2`, …-Kandidaten. Es entstehen
+  keine unnötigen `_n`-Kopien; mehrere `media`-Zeilen dürfen auf dieselbe
+  Datei zeigen.
+- Nach erfolgreichem Import (Ersetzen/Löschen) sowie nach dem Löschen eines
+  Mediums, bei Dateiname-Änderung, beim Upload-Ersetzen und nach
+  WebSync-Transaktionen werden nicht mehr referenzierte Dateien aus
+  `assets/media/` entfernt. Versteckte Dateien (z. B. `.gitkeep`, `.htaccess`)
+  werden nie angefasst; bei Pfadunstimmigkeiten oder DB-Fehlern wird nichts
+  gelöscht.
+- Für manuelle Bereinigung steht `media_cleanup_orphans(PDO $pdo, ?string $dir = null, array $opts = [])`
+  in `includes/functions.php` bereit: `dry_run => true` liefert nur eine Liste,
+  `backup_dir => '…'` verschiebt Waisen kollisionsfrei in einen Sicherungsordner
+  statt sie zu löschen; `keep => [...]` schont zusätzliche Dateinamen.
 
 **Einschränkungen:** LDS-/Steinmetz-Ordinationen werden nicht importiert;
 Zitate, die in Attributen von *Familienereignissen* verschachtelt sind, werden
 übersprungen (bei Personenereignissen werden sie übernommen); Medien aus einem
 einfachen `.gramps`/`.xml`-Export sind nicht enthalten (die Dateien liegen
-nur im `.gpkg`-Paket).
+nur im `.gpkg`-Paket). Beim GEDCOM-Import werden immer neue IDs vergeben
+(die Option „Ersetzen“ wird dort ignoriert).
 
 **Kommandozeilen-Test:** `php test/import_cli.php test/ingalls.gramps [true|false]`
 führt den Import ohne Browser aus und zeigt Statistik + Fehler (zweiter
 Parameter: bestehende Objekte ersetzen ja/nein).
 
-**Bestandsinstallationen:** `import.php` passt das Datenbankschema beim
-ersten Import automatisch an (neue Spalten/Tabellen). Bei einer frischen
-Installation genügt `install.php` – `sql/schema.sql` enthält bereits alles.
+**Bestandsinstallationen:** `ensureSchema()` des Importers passt das
+Datenbankschema beim ersten Import bzw. WebSync-Zugriff automatisch an (neue
+Spalten/Tabellen). Bei einer frischen Installation genügt `install.php` –
+`sql/schema.sql` + `ensureSchema()` decken das vollständige Schema ab.
 
 Zum Testen liegen im Ordner `test/` zwei echte Gramps-Beispieldaten
 (`ingalls.gramps`, `periodical.gramps`).
+
+## Stammbaum und Druck
+
+`tree.php` zeigt fünf Ansichten, jeweils mit 0–10 Generationen (0 = alle
+bekannten), Richtung horizontal/vertikal und Personensuche:
+
+- **Ahnenkarte** (`view=anc`)
+- **Nachkommenbaum** (`view=desc`)
+- **Sanduhr-Diagramm** (`view=hour`)
+- **Beziehungsdiagramm** (`view=rel`)
+- **Fächerdiagramm** (`view=fan`)
+
+Dazu kommen die Tabs **Zeitleiste** (`timeline.php`) und **Lebensdauern**
+(`lifespans.php`), die die sichtbaren Personen der gewählten Ansicht
+auswerten. Unbekannte Vorfahren werden gestrichelt/grau dargestellt.
+
+Der **Drucken**-Knopf öffnet `tree_print.php` mit Vektor-Diagramm (SVG) für
+alle fünf Ansichten:
+
+- Papierformate **A4, A3, A2, A1, A0** (A2–A0 für Plotter bzw. „Als PDF speichern“)
+- **Ein Seite (fit)**: Diagramm maximal in Originalgröße auf ein Blatt eingepasst
+- **Poster**: Kacheln zum Kleben mit einstellbarer Überlappung (0/10/15/20 mm),
+  Maßstab (100/125/150 %) und automatischem oder manuellem Raster
+  (Spalten × Reihen, max. 20 je Richtung), inklusive Klebeplan
+- Schutzgrenzen: höchstens 100 Blätter und 2500 Karten pro Diagramm
+- Druck über den Browserdialog („Tatsächliche Größe / 100 %“) oder als PDF
 
 ## Dateistruktur
 
 ```
 grampsweb-php/
-├── config.php              # Datenbank-Zugang + Einstellungen
+├── config.php              # Einstellungen (DB-Werte in config.db.php)
 ├── install.php             # Einmaliger Installer (danach löschen!)
 ├── login.php / logout.php  # Anmeldung
+├── register.php            # Registrierung (wenn freigeschaltet)
+├── password.php            # Passwort ändern
 ├── index.php               # Startseite
 ├── list.php                # Generische Listenseite (?type=people etc.)
+├── people_search.php       # Autocomplete-Endpunkt für Personensuche
 ├── person.php              # Personenprofil (?id=… oder ?gid=…)
 ├── family.php              # Familiendetail
 ├── event.php               # Ereignis-Detail
 ├── place.php               # Ort-Detail
 ├── source.php              # Quelle-Detail
-├── media.php               # Medium-Detail
+├── media.php               # Medium-Detail (inkl. Datei-Upload/Ersetzen)
 ├── citation.php            # Quellenzitat-Detail
 ├── repository.php          # Archiv-/Repository-Detail
 ├── note.php                # Notiz-Detail
-├── blog.php                # Blog-Übersicht
-├── blog_post.php           # Einzelner Blogeintrag
-├── blog_edit.php           # Eintrag anlegen/bearbeiten/löschen (nur Redakteure)
-├── tree.php                # Stammbaum / Ahnenkarte (?id=…, ?gen=2–5)
-├── edit.php                # Objekt anlegen/bearbeiten (?type=…&id=…)
+├── blog.php / blog_post.php / blog_edit.php
+├── tree.php                # Stammbaum (5 Ansichten, 0–10 Generationen)
+├── tree_print.php          # Druckansicht (fit/Poster, A4–A0)
+├── timeline.php            # Zeitleiste
+├── lifespans.php           # Lebensdauern
+├── edit.php                # Objekt anlegen (?type=…)
 ├── delete.php              # Objekt löschen (POST + CSRF)
-├── import.php              # Gramps-XML-Import (nur Admin)
-├── placeholder.php         # Für noch nicht umgesetzte Menüpunkte
+├── importexport.php        # Import/Export-Hub
+├── import.php / import_status.php / import_tick.php
+├── import_worker.php / import_worker_cron.php
+├── exportxml.php / export.php / exportcsv.php / exportmedia.php
+├── admin.php               # Administration (Einstellungen, Benutzer)
+├── users.php               # Alte Adresse → admin.php
+├── reports.php             # Berichte (Druck/PDF)
+├── tasks.php / bookmarks.php
+├── verlauf.php / revisions.php
+├── lang_switch.php         # Sprachumschaltung
+├── placeholder.php         # Platzhalter (nicht mehr verlinkt)
 ├── api/
 │   └── index.php           # WebSync-API-Router (siehe unten)
 ├── includes/
-│   ├── functions.php       # DB, Session, Hilfsfunktionen, List-Definitionen
+│   ├── functions.php       # DB, Session, Auth, Helfer, Medien-Helfer
 │   ├── detail_helpers.php  # Gemeinsame Helfer für die Detailseiten
 │   ├── crud_config.php     # Feld-Konfiguration für die Objekt-Bearbeitung
-│   ├── gramps_import.php   # Gramps-XML-Parser/-Importer
+│   ├── crud_form.php       # Gemeinsame Bearbeitungs-/Speicherlogik
+│   ├── gramps_import.php   # Gramps-XML-/GPKG-Import inkl. Medien-Dedup
+│   ├── gedcom_import.php   # GEDCOM-5.5.1/7.0-Import
+│   ├── xml_export.php      # Gramps-XML-Export
+│   ├── events_lib.php      # Ereignis-Bibliothek (Geburt/Tod-Ableitung)
+│   ├── tree_lib.php        # Gemeinsame Baum-Datenfunktionen
+│   ├── tree_print_lib.php  # Druck-Layout, Papierformate, Kacheln
+│   ├── tree_scope.php      # Sichtbare Personen je Baum-Ansicht
+│   ├── tree_tabs.php       # Navigations-Tabs im Stammbaum-Bereich
+│   ├── import_form.php / import_job_card.php / import_job_run.php / import_jobs.php
 │   ├── websync_api.php     # WebSync-API: Auth, Export, Medien, Transaktionen
-│   ├── xml_export.php      # Gramps-XML-Export (für exportxml.php + Websync)
-│   ├── header.php          # Seitenleiste + Kopfleiste
-│   └── footer.php
+│   ├── header.php / footer.php
+│   ├── users_page.php      # Benutzerverwaltung
+│   ├── fpdf.php            # PDF-Bibliothek für Berichte
+│   └── .htaccess           # Sperrt direkten Web-Zugriff auf Includes
+├── lang/de.php / lang/en.php  # Sprachdateien (825 Schlüssel je Sprache)
 ├── assets/css/style.css    # Design (an Material Design angelehnt)
-└── sql/schema.sql          # Schema + Beispieldaten
+├── assets/media/           # Hochgeladene/entpackte Medien (+ .gitkeep)
+└── sql/
+    ├── schema.sql          # Vollständiges Datenbankschema (42 Tabellen)
+    ├── sample_data.sql     # Optionale Beispieldaten (nicht vom Installer geladen)
+    └── .htaccess           # Sperrt direkten Web-Zugriff auf SQL-Dateien
 ```
 
 ## Optionally: kurze URLs wie im Original
@@ -159,7 +264,7 @@ Ereignis, Ort, Medium, Zitat, Quelle, Archiv, Notiz) hat oben rechts einen
 im gleichen Design (Karte + Metadata-Tabelle), nicht mehr auf der alten
 einfachen Eingabemaske. Nach dem Speichern kommt man automatisch zurück zur
 Detailseite mit Hinweis „✓ Änderungen gespeichert“. `edit.php` bleibt nur noch
-zum **Anlegen** neuer Objekte übrig (⍴ „＋ Neu“ in den Listen).
+zum **Anlegen** neuer Objekte übrig („＋ Neu“ in den Listen).
 
 - **Anlegen:** Die Gramps-ID wird automatisch vergeben (z. B. `I0042`, `F0007`,
   `E0015`, `P0031`, `S0009`, `C0003`, `R0002`, `N0005`, `O0004`).
@@ -169,10 +274,11 @@ zum **Anlegen** neuer Objekte übrig (⍴ „＋ Neu“ in den Listen).
   beim Speichern wird sie geprüft und aufgelöst.
 - **Löschen:** mit Sicherheitsabfrage; referenzierende Objekte werden über
   foreign keys bereinigt (Kinder-Verbindungen einer Familie entfallen, zugeordnete
-  Personen/Orte werden auf „leer“ gesetzt).
-- **Protokoll:** Jede Änderung (Angelegt/Geändert/Geloescht) landet in der
+  Personen/Orte werden auf „leer“ gesetzt). Nicht mehr referenzierte
+  Mediendateien werden dabei aus `assets/media/` entfernt.
+- **Protokoll:** Jede Änderung (Angelegt/Geändert/Gelöscht) landet in der
   Tabelle `changes` und erscheint damit auch auf der Startseite
-  („Zuletzt geändert“).
+  („Zuletzt geändert“) sowie unter `verlauf.php`/`revisions.php`.
 - **Hauptperson:** wird beim Setzen automatisch von anderen Personen entfernt.
 
 ## Gramps-WebSync-API
@@ -198,9 +304,12 @@ liegt unter `api/index.php` und ist mit dem Plugin-Protokoll kompatibel
 **Plugin-Einrichtung:** In Gramps *Addons → WebSync* die Server-URL eintragen,
 z. B. `https://localhost/grampsweb-php/api/` (bei selbstsigniertem Zertifikat
 zuvor in den Windows-Wurzelspeicher übernehmen, sonst meldet Gramps
-„Verbindung fehlgeschlagen") sowie Benutzername und Passwort. Das Plugin
+„Verbindung fehlgeschlagen“) sowie Benutzername und Passwort. Das Plugin
 misst dann den Bestand ab, lädt den Export, überträgt fehlende Medien und
-wendet Änderungen in beide Richtungen an.
+wendet Änderungen in beide Richtungen an. Nach erfolgreichen Transaktionen
+mit Medienbezug werden nicht mehr referenzierte Dateien aus `assets/media/`
+aufgeräumt; beim Ersetzen einer Mediendatei per Upload wird die alte Datei
+entfernt, sofern sie nicht mehr referenziert ist.
 
 **Hinweise:**
 
@@ -209,20 +318,25 @@ wendet Änderungen in beide Richtungen an.
   30 Tage). Das Signiergeheimnis wird beim ersten Bedarf automatisch in
   `includes/websync_jwt.key` erzeugt und gehört **nicht** in Weitergaben.
 - Rollen: `admin` und `editor` dürfen über die API auch schreiben,
-  alle anderen sind Lesend (Schreibversuche → 403).
+  alle anderen sind lesend (Schreibversuche → 403).
 - **HTTPS:** Die API läuft unter XAMPP standardmäßig auch über HTTP; für
   `https://localhost/...` muss das Apache-Zertifikat gültig sein und im
   Vertrauen des Clients liegen (Python/Gramps prüfen es gegen den
   Windows-Wurzelspeicher).
 - **Tests:**
-  - `php test/websync_test.php` — End-to-End-Prüfungen (HTTP + DB-Zustand)
+  - `php test/websync_test.php` — End-to-End-Prüfungen (HTTP + DB-Zustand,
+    legt Testobjekte mit Präfix `TST-` an und räumt sie am Ende auf)
   - `python test/plugin_sim.py` — simuliert die exakte Anfrage-Reihenfolge
-    des Plugins inklusive TLS-Verifizierung; dazu vorher
-    `php test/tmp_user.php create` (legt einen Testbenutzer an,
-    danach `php test/tmp_user.php delete`)
+    des Plugins inklusive TLS-Verifizierung; erwartet ein Admin-Testkonto
+    `ws_pytest` (Passwort `PyTest!234`) in der Datenbank
 
 ## Nächste Schritte (Vorschlag)
 
 1. ~~Gramps-Web-API-Kompatibilität~~ ✅ erledigt (siehe Abschnitt oben)
-2. optionale Verbesserungen: JSON-Lines-Export (`exporters/jsonl/file`),
-   Hintergrund-Task-Verarbeitung für sehr große Transaktionen
+2. ~~Druckfunktion für Stammbaum-Diagramme~~ ✅ erledigt (`tree_print.php`)
+3. ~~Medien-Deduplizierung und Aufräumen verwaister Dateien~~ ✅ erledigt
+4. Offene optionale Erweiterungen:
+   - Landkarte und DNA-Ansicht
+   - JSON-Lines-Export (`exporters/jsonl/file`)
+   - Hintergrund-Task-Verarbeitung für sehr große WebSync-Transaktionen
+   - `test/` und `install.php` in Produktivumgebungen absichern bzw. entfernen
