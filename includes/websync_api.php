@@ -578,7 +578,7 @@ function ws_media_upload(PDO $pdo, string $handle): void
         $ext = ws_ext_from_mime((string)$m['mime_type']);
         $name = $m['gramps_id'] . ($ext !== '' ? '.' . $ext : '');
     }
-    $name = basename($name);
+    $name = media_sanitize_file_name($name);
     $dir  = media_dir();
     $path = $dir . '/' . $name;
     // Kollisionsvermeidung (nur wenn die Datei bereits einem anderen Medium gehoert)

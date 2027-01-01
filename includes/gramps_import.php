@@ -1132,12 +1132,8 @@ class GrampsImporter
 
     private function sanitizeFileName(string $name): string
     {
-        $name = preg_replace('/[^A-Za-z0-9._-]/', '_', $name);
-        $name = substr((string)$name, 0, 200);
-        // Windows lehnt Namen mit Punkt/Leerzeichen am Ende ab
-        $name = rtrim($name, '. ');
-        $name = ltrim($name, '.');
-        return $name === '' ? 'media' : $name;
+        // Unicode (z. B. Umlaute) erhalten; nur unsichere Zeichen ersetzen
+        return media_sanitize_file_name($name);
     }
 
     /**
@@ -2211,7 +2207,9 @@ class GrampsImporter
         $file     = x_first($obj, 'file');
         $src      = $file !== null ? str_replace('\\', '/', trim(x_attr($file, 'src'))) : '';
         $base     = $src !== '' ? basename($src) : '';
-        $fileName = $base !== '' && isset($this->mediaMap[$base]) ? $this->mediaMap[$base] : ($base !== '' ? $base : null);
+        $fileName = $base !== '' && isset($this->mediaMap[$base])
+            ? $this->mediaMap[$base]
+            : ($base !== '' ? media_sanitize_file_name($base) : null);
         $desc     = $file !== null ? trim(x_attr($file, 'description')) : '';
         $title    = $desc !== '' ? $desc : ($base !== '' ? $base : $gid);
         [$date, $raw] = $this->extractDate($obj);

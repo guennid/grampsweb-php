@@ -787,6 +787,40 @@ function media_path(string $fileName, ?string $dir = null): ?string
 }
 
 /**
+ * Bereinigt einen Mediendateinamen, ohne Unicode-Buchstaben (Umlaute usw.)
+ * zu verlieren. Pfadtrenner und auf Windows ungueltige Zeichen werden
+ * ersetzt; fuehrende Punkte und Endpunkte/Leerzeichen entfernt.
+ */
+function media_sanitize_file_name(string $name): string
+{
+    $name = str_replace('\\', '/', $name);
+    $name = basename($name);
+    $clean = preg_replace('/[\x00-\x1F\x7F<>:"\/\\\\|?*]/u', '_', $name);
+    if ($clean === null) {
+        // ungueltiges UTF-8: byteweise bereinigen
+        $clean = preg_replace('/[\x00-\x1F\x7F<>:"\/\\\\|?*]/', '_', $name);
+    }
+    $name = (string)$clean;
+    $name = trim($name);
+    $name = ltrim($name, '.');
+    $name = rtrim($name, ". \t\n\r\0\x0B");
+    if ($name === '') {
+        return 'media';
+    }
+    // Windows-Geraetenamen vermeiden
+    if (preg_match('/^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)/i', $name)) {
+        $name = '_' . $name;
+    }
+    if (mb_strlen($name) > 200) {
+        $ext = pathinfo($name, PATHINFO_EXTENSION);
+        $extPart = $ext !== '' ? '.' . $ext : '';
+        $base = $ext !== '' ? mb_substr($name, 0, mb_strlen($name) - mb_strlen($extPart)) : $name;
+        $name = mb_substr($base, 0, max(1, 200 - mb_strlen($extPart))) . $extPart;
+    }
+    return $name;
+}
+
+/**
  * URL fuer eine Mediendatei (Auslieferung nur angemeldet ueber media_file.php;
  * assets/media ist per .htaccess gesperrt).
  */
@@ -1034,9 +1068,9 @@ function media_store_upload(array $file): array
         $mime = (string)$info['mime'];
     }
 
-    // Sicherer eindeutiger Dateiname (Sonderzeichen entfernen, Kollision vermeiden)
+    // Sicherer eindeutiger Dateiname (Unicode erhalten, Kollision vermeiden)
     $base = pathinfo((string)$file['name'], PATHINFO_FILENAME);
-    $base = (string)preg_replace('/[^A-Za-z0-9äöüÄÖÜß._\- ]/u', '', $base);
+    $base = media_sanitize_file_name($base);
     $base = trim((string)preg_replace('/\s+/u', '_', trim($base))) ?: 'medium';
     $name = mb_substr($base, 0, 60) . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
 
