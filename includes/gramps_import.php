@@ -1540,6 +1540,30 @@ class GrampsImporter
                 KEY idx_trash_type (object_type),
                 KEY idx_trash_deleted (deleted_at)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4',
+            'CREATE TABLE IF NOT EXISTS merge_log (
+                id                INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                user_id           INT UNSIGNED NOT NULL DEFAULT 0,
+                user_name         VARCHAR(100) NOT NULL DEFAULT \'\',
+                object_type       VARCHAR(20) NOT NULL,
+                target_id         INT UNSIGNED NOT NULL,
+                target_gramps_id  VARCHAR(100) NOT NULL DEFAULT \'\',
+                target_label      VARCHAR(255) NOT NULL DEFAULT \'\',
+                source_id         INT UNSIGNED NOT NULL,
+                source_gramps_id  VARCHAR(100) NOT NULL DEFAULT \'\',
+                source_label      VARCHAR(255) NOT NULL DEFAULT \'\',
+                target_before     MEDIUMTEXT NOT NULL,
+                target_after      MEDIUMTEXT NOT NULL,
+                source_row        MEDIUMTEXT NOT NULL,
+                operations        LONGTEXT NOT NULL,
+                created_at        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                undone_at         DATETIME NULL,
+                undone_by         VARCHAR(100) NOT NULL DEFAULT \'\',
+                PRIMARY KEY (id),
+                KEY idx_merge_user (user_id, created_at),
+                KEY idx_merge_type (object_type),
+                KEY idx_merge_target (object_type, target_id),
+                KEY idx_merge_source (object_type, source_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4',
         ];
         foreach ($ddl2 as $sql) {
             $this->pdo->exec($sql);

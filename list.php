@@ -7,13 +7,20 @@
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/detail_helpers.php';
 require_once __DIR__ . '/includes/crud_config.php';
+require_once __DIR__ . '/includes/trash_lib.php';
 require_login();
 
 $types = list_types();
-$type  = $_GET['type'] ?? 'people';
+$type  = (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST')
+    ? (string)($_POST['type'] ?? 'people')
+    : (string)($_GET['type'] ?? 'people');
 if (!isset($types[$type])) {
-    http_response_code(404);
-    $type = 'people';
+    if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+        $type = 'people';
+    } else {
+        http_response_code(404);
+        $type = 'people';
+    }
 }
 $cfg      = $types[$type];
 $canEdit  = is_editor();
@@ -39,6 +46,126 @@ $offset = ($page - 1) * $per;
 // tabs=0: eigene Personen-Ansicht ohne Reiter-Leiste der anderen Listentypen
 $showTabs = (($_GET['tabs'] ?? '1') !== '0');
 $tabsFlag = $showTabs ? '' : '&tabs=0';
+
+// ---------- Massenbearbeitung (POST) ----------
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') === 'bulk') {
+    require_editor();
+    csrf_check();
+    $redirect = 'list.php?type=' . urlencode($type);
+    $ids = [];
+    foreach ((array)($_POST['ids'] ?? []) as $rawId) {
+        $vid = (int)$rawId;
+        if ($vid > 0) {
+            $ids[$vid] = true;
+        }
+    }
+    $ids = array_keys($ids);
+    $bulkAction = (string)($_POST['bulk_action'] ?? '');
+    if (!$ids) {
+        header('Location: ' . $redirect . '&bulk_err=none');
+        exit;
+    }
+    $ctrl = crud_types()[$type] ?? null;
+    if (!$ctrl) {
+        header('Location: ' . $redirect . '&bulk_err=invalid');
+        exit;
+    }
+    $table = $ctrl['table'];
+    $mergeable = in_array($type, ['people', 'families', 'places'], true);
+    $privTypes = ['families', 'events', 'citations'];
+
+    if ($bulkAction === 'bulk_merge') {
+        if ($mergeable && count($ids) === 2) {
+            header('Location: merge.php?type=' . urlencode($type)
+                . '&target=' . (int)$ids[0] . '&source=' . (int)$ids[1]);
+            exit;
+        }
+        header('Location: ' . $redirect . '&bulk_err=merge_two');
+        exit;
+    }
+
+    $done = 0;
+    try {
+        if ($bulkAction === 'bulk_delete') {
+            foreach ($ids as $id) {
+                if (trash_delete_object(db(), $type, $id, current_user()) > 0) {
+                    $done++;
+                }
+            }
+        } elseif ($bulkAction === 'bulk_tag_add' || $bulkAction === 'bulk_tag_remove') {
+            $tagId = (int)($_POST['tag_id'] ?? 0);
+            $st = db()->prepare('SELECT id FROM tags WHERE id = ?');
+            $st->execute([$tagId]);
+            if ($st->fetchColumn() === false) {
+                header('Location: ' . $redirect . '&bulk_err=tag');
+                exit;
+            }
+            $refType = trash_singular_type($type);
+            foreach ($ids as $id) {
+                $st = db()->prepare('SELECT * FROM `' . $table . '` WHERE id = ?');
+                $st->execute([$id]);
+                $row = $st->fetch();
+                if (!$row) {
+                    continue;
+                }
+                if ($bulkAction === 'bulk_tag_add') {
+                    $st = db()->prepare('INSERT IGNORE INTO tag_links (tag_id, ref_type, ref_id, ord) VALUES (?, ?, ?, NULL)');
+                } else {
+                    $st = db()->prepare('DELETE FROM tag_links WHERE tag_id = ? AND ref_type = ? AND ref_id = ?');
+                }
+                $st->execute([$tagId, $refType, $id]);
+                if ($st->rowCount() > 0) {
+                    crud_log_change($type, $id, crud_label($type, $row), 'Geändert');
+                    $done++;
+                }
+            }
+        } elseif ($bulkAction === 'bulk_priv_on' || $bulkAction === 'bulk_priv_off') {
+            if (!in_array($type, $privTypes, true)) {
+                header('Location: ' . $redirect . '&bulk_err=invalid');
+                exit;
+            }
+            $newPriv = $bulkAction === 'bulk_priv_on' ? 1 : 0;
+            foreach ($ids as $id) {
+                $st = db()->prepare('SELECT * FROM `' . $table . '` WHERE id = ?');
+                $st->execute([$id]);
+                $row = $st->fetch();
+                if (!$row) {
+                    continue;
+                }
+                $st = db()->prepare('UPDATE `' . $table . '` SET `priv` = ? WHERE id = ?');
+                $st->execute([$newPriv, $id]);
+                if ($st->rowCount() > 0) {
+                    crud_log_change($type, $id, crud_label($type, $row), 'Geändert');
+                    $done++;
+                }
+            }
+        } else {
+            header('Location: ' . $redirect . '&bulk_err=invalid');
+            exit;
+        }
+    } catch (Throwable $ex) {
+        $_SESSION['bulk_flash'] = ['type' => 'error', 'text' => L('bulk.err_generic', $ex->getMessage())];
+        header('Location: ' . $redirect . '&bulk_err=generic');
+        exit;
+    }
+    header('Location: ' . $redirect . '&bulk_done=' . $done);
+    exit;
+}
+
+$showBulk  = $canEdit;
+$canMerge  = $canEdit && in_array($type, ['people', 'families', 'places'], true);
+$hasPriv   = in_array($type, ['families', 'events', 'citations'], true);
+$allTags   = [];
+try {
+    $allTags = db()->query('SELECT id, name FROM tags ORDER BY name, id')->fetchAll();
+} catch (Throwable $ex) {
+    $allTags = [];
+}
+$bulkFlash = null;
+if (!empty($_SESSION['bulk_flash']) && is_array($_SESSION['bulk_flash'])) {
+    $bulkFlash = $_SESSION['bulk_flash'];
+    unset($_SESSION['bulk_flash']);
+}
 
 /** Spaltenwerte je Typ bauen */
 function row_cells(string $type, array $r): array
@@ -491,10 +618,79 @@ include __DIR__ . '/includes/header.php';
     <?php endif; ?>
 </div>
 
+<?php if (!empty($_GET['bulk_done'])): ?>
+    <div class="success-box" style="margin-bottom:12px">
+        <?= e(L('bulk.done', number_format((int)$_GET['bulk_done'], 0, ',', '.'))) ?>
+    </div>
+<?php endif; ?>
+<?php if (!empty($_GET['bulk_err'])): ?>
+    <?php
+    $bulkErrKey = [
+        'none'      => 'bulk.err_none',
+        'merge_two' => 'bulk.err_merge_two',
+        'tag'       => 'bulk.err_tag',
+        'invalid'   => 'bulk.err_invalid',
+        'generic'   => 'bulk.err_generic',
+    ][(string)$_GET['bulk_err']] ?? 'bulk.err_invalid';
+    ?>
+    <div class="error-box" style="margin-bottom:12px">
+        <?= e($bulkErrKey === 'bulk.err_generic' && $bulkFlash ? $bulkFlash['text'] : L($bulkErrKey)) ?>
+    </div>
+<?php elseif ($bulkFlash && $bulkFlash['type'] === 'error'): ?>
+    <div class="error-box" style="margin-bottom:12px"><?= e((string)$bulkFlash['text']) ?></div>
+<?php endif; ?>
+
+<?php if ($showBulk): ?>
+<form method="post" action="list.php" id="bulk-form" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 14px"
+      onsubmit="return confirm('<?= e(L('bulk.confirm')) ?>');">
+    <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
+    <input type="hidden" name="type" value="<?= e($type) ?>">
+    <input type="hidden" name="action" value="bulk">
+    <label style="font-size:13px;color:var(--text-dim);display:inline-flex;align-items:center;gap:6px">
+        <input type="checkbox" id="bulk-all"> <?= e(L('bulk.select_all')) ?>
+    </label>
+    <select name="bulk_action" id="bulk-action" style="padding:7px 9px;border:1px solid var(--border);border-radius:8px;background:#fff;font:inherit;font-size:13px">
+        <option value="bulk_delete"><?= e(L('bulk.action_delete')) ?></option>
+        <?php if ($allTags): ?>
+            <option value="bulk_tag_add"><?= e(L('bulk.action_tag_add')) ?></option>
+            <option value="bulk_tag_remove"><?= e(L('bulk.action_tag_remove')) ?></option>
+        <?php endif; ?>
+        <?php if ($hasPriv): ?>
+            <option value="bulk_priv_on"><?= e(L('bulk.action_priv_on')) ?></option>
+            <option value="bulk_priv_off"><?= e(L('bulk.action_priv_off')) ?></option>
+        <?php endif; ?>
+        <?php if ($canMerge): ?>
+            <option value="bulk_merge"><?= e(L('bulk.action_merge')) ?></option>
+        <?php endif; ?>
+    </select>
+    <?php if ($allTags): ?>
+        <select name="tag_id" id="bulk-tag" style="padding:7px 9px;border:1px solid var(--border);border-radius:8px;background:#fff;font:inherit;font-size:13px">
+            <?php foreach ($allTags as $tg): ?>
+                <option value="<?= (int)$tg['id'] ?>"><?= e((string)$tg['name']) ?></option>
+            <?php endforeach; ?>
+        </select>
+    <?php endif; ?>
+    <button type="submit" class="btn btn-sm"><?= e(L('bulk.apply')) ?></button>
+</form>
+<script>
+(function () {
+    var all = document.getElementById('bulk-all');
+    if (all) {
+        all.addEventListener('change', function () {
+            document.querySelectorAll('.bulk-checkbox').forEach(function (cb) {
+                cb.checked = all.checked;
+            });
+        });
+    }
+})();
+</script>
+<?php endif; ?>
+
 <div class="table-wrap">
 <table class="data">
     <thead>
         <tr>
+            <?php if ($showBulk): ?><th style="width:32px"><?= e(L('bulk.col_select')) ?></th><?php endif; ?>
             <?php foreach ($cfg['columns'] as $col => $label): ?>
                 <th>
                 <?php if (isset($sortMap[$col])):
@@ -520,7 +716,7 @@ include __DIR__ . '/includes/header.php';
     </thead>
     <tbody>
         <?php if (!$rows): ?>
-            <tr><td colspan="<?= count($cfg['columns']) + ($showActions ? 1 : 0) ?>" style="color:var(--text-dim)">
+            <tr><td colspan="<?= count($cfg['columns']) + ($showActions ? 1 : 0) + ($showBulk ? 1 : 0) ?>" style="color:var(--text-dim)">
                 <?= e(L('list.empty')) ?>
             </td></tr>
         <?php endif; ?>
@@ -528,6 +724,9 @@ include __DIR__ . '/includes/header.php';
             $cells = row_cells($type, $r);
         ?>
             <tr>
+                <?php if ($showBulk): ?>
+                    <td><input type="checkbox" name="ids[]" value="<?= (int)$r['id'] ?>" class="bulk-checkbox" form="bulk-form"></td>
+                <?php endif; ?>
                 <?php foreach ($cfg['columns'] as $col => $label): ?>
                     <td><?= $cells[$col] ?? '' ?></td>
                 <?php endforeach; ?>

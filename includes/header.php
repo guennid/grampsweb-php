@@ -56,6 +56,7 @@ function nav_link(string $href, string $label, string $key, string $active, stri
             nav_link('bookmarks.php', L('nav.bookmarks'), 'bookmarks', $active, '&#128278;');
             nav_link('tasks.php', L('nav.tasks'), 'tasks',     $active, '&#128203;');
             nav_link('reports.php', L('nav.reports'), 'reports',   $active, '&#128202;');
+            nav_link('duplicates.php', L('nav.duplicates'), 'duplicates', $active, '&#128269;');
             nav_link('importexport.php', L('nav.import_export'), 'importexport', $active, '&#128260;');
             nav_link('trash.php', L('nav.trash'), 'trash', $active, '&#128465;');
             if (($user['role'] ?? '') === 'admin') {

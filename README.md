@@ -16,6 +16,8 @@ Webspace oder mit XAMPP/LAMP läuft.
 | Detailseiten für alle 9 Objekttypen inkl. Verknüpfungen, Medien, Quellen, Notizen, Attributen und Tags | ✅ `person.php`, `family.php`, `event.php`, `place.php`, `source.php`, `media.php`, `citation.php`, `repository.php`, `note.php` |
 | Bearbeiten/Anlegen/Löschen aller Objekttypen (nur Redakteure/Admins), Änderungsprotokoll | ✅ `edit.php`, `delete.php`, `includes/crud_form.php` |
 | **Papierkorb** je Benutzer; Admins sehen und verwalten alle Benutzer (Filter, Wiederherstellen, endgültig löschen) | ✅ `trash.php`, `includes/trash_lib.php` |
+| **Dubletten & Merge** für Personen/Familien/Orte: Vergleich, Feldwahl, Vorschau, vollständiges Rückgängigmachen, Merge-Verlauf | ✅ `duplicates.php`, `merge.php`, `includes/merge_lib.php` |
+| **Massenbearbeitung** in Listen: Löschen in den Papierkorb, Tags, Privat-Status, Zusammenführen | ✅ `list.php` |
 | Blog (Übersicht, Eintragsseite, Anlegen/Bearbeiten/Löschen für Redakteure) | ✅ `blog.php`, `blog_post.php`, `blog_edit.php` |
 | Verlauf und Änderungsprotokoll | ✅ `verlauf.php`, `revisions.php` |
 | Lesezeichen und Aufgaben | ✅ `bookmarks.php`, `tasks.php` |
@@ -51,7 +53,7 @@ Webspace oder mit XAMPP/LAMP läuft.
    (Demo-Personen mit Jahrestagen relativ zu heute). Der Installer lädt diese
    Datei absichtlich **nicht** – eine frische Installation ist leer.
 
-**Schema:** Der Installer spielt `sql/schema.sql` (43 Tabellen) ein und
+**Schema:** Der Installer spielt `sql/schema.sql` (44 Tabellen) ein und
 ergänzt danach über `GrampsImporter::ensureSchema()` alle Laufzeit-Tabellen und
 -spalten. Eine frische Installation entspricht damit dem vollständigen
 Datenbankschema (Tabellen, Spalten und Indizes). `sql/.htaccess` und
@@ -198,6 +200,8 @@ grampsweb-php/
 ├── edit.php                # Objekt anlegen (?type=…)
 ├── delete.php              # Objekt in den Papierkorb verschieben (POST + CSRF)
 ├── trash.php               # Papierkorb (je Benutzer; Admin mit Benutzerfilter)
+├── duplicates.php          # Dublettenzentrale + Merge-Verlauf/Undo
+├── merge.php               # Merge-Assistent (Feldwahl, Vorschau, Bestätigung)
 ├── importexport.php        # Import/Export-Hub
 ├── import.php / import_status.php / import_tick.php
 ├── import_worker.php / import_worker_cron.php
@@ -217,6 +221,7 @@ grampsweb-php/
 │   ├── crud_config.php     # Feld-Konfiguration für die Objekt-Bearbeitung
 │   ├── crud_form.php       # Gemeinsame Bearbeitungs-/Speicherlogik
 │   ├── trash_lib.php       # Papierkorb: Schnappschuss, Wiederherstellen, Leeren
+│   ├── merge_lib.php       # Dublettenfindung, Merge-Plan/-Ausführung, vollständiges Undo
 │   ├── gramps_import.php   # Gramps-XML-/GPKG-Import inkl. Medien-Dedup
 │   ├── gedcom_import.php   # GEDCOM-5.5.1/7.0-Import
 │   ├── xml_export.php      # Gramps-XML-Export
@@ -231,11 +236,11 @@ grampsweb-php/
 │   ├── users_page.php      # Benutzerverwaltung
 │   ├── fpdf.php            # PDF-Bibliothek für Berichte
 │   └── .htaccess           # Sperrt direkten Web-Zugriff auf Includes
-├── lang/de.php / lang/en.php  # Sprachdateien (851 Schlüssel je Sprache)
+├── lang/de.php / lang/en.php  # Sprachdateien (946 Schlüssel je Sprache)
 ├── assets/css/style.css    # Design (an Material Design angelehnt)
 ├── assets/media/           # Hochgeladene/entpackte Medien (+ .gitkeep)
 └── sql/
-    ├── schema.sql          # Vollständiges Datenbankschema (43 Tabellen)
+    ├── schema.sql          # Vollständiges Datenbankschema (44 Tabellen)
     ├── sample_data.sql     # Optionale Beispieldaten (nicht vom Installer geladen)
     └── .htaccess           # Sperrt direkten Web-Zugriff auf SQL-Dateien
 ```
@@ -309,6 +314,42 @@ als Schnappschuss in der Tabelle `trash` abgelegt:
 - **Leeren:** „Papierkorb leeren“ löscht die eigenen Einträge; Admins können
   den gefilterten Benutzer oder mit „Alle Benutzer“ den gesamten Papierkorb
   endgültig leeren.
+
+## Dubletten und Zusammenführen
+
+Die **Dublettenzentrale** (`duplicates.php`) findet mögliche doppelte Personen,
+Familien und Orte (normalisierte Namen, Daten/Orte, Partner/Kinder,
+Alternativnamen, Koordinaten) und sortiert sie nach *identisch / wahrscheinlich /
+möglich* mit Begründung. Redakteure und Admins öffnen von dort oder über die
+Listen-Auswahl den **Merge-Assistenten** (`merge.php`):
+
+- **Feldwahl:** Jedes fachliche Feld ist einzeln wählbar (Vorbelegung: Ziel
+  gewinnt); Beziehungen und lose Verknüpfungen (Ereignisse, Familien, Zitate,
+  Notizen, Medien, Attribute, URLs, Tags, Lesezeichen, Aufgaben, Objrefs) werden
+  vereinigt und Duplikate bereinigt. Bei Personen bleiben abweichende Namen als
+  Alternativnamen erhalten.
+- **Vorschau:** Zeigt vor dem Ausführen die Anzahl umgehängter/entfernter
+  Verknüpfungen, geänderte Felder und Warnungen (z. B. Selbst-Ehe).
+- **Protokoll und Undo:** Jeder Merge landet mit Vorher-/Nachher-Zustand,
+  Quellzeile und Operationsprotokoll in `merge_log`. Über den Merge-Verlauf
+  kann der Ersteller oder ein Admin die Zusammenführung **vollständig
+  rückgängig machen** (Ziel und Quelle samt aller Verknüpfungen exakt wie
+  vorher). Das ist nur möglich, solange das Ziel seit dem Merge unverändert ist
+  und die Quell-IDs frei sind; sonst wird mit klarer Meldung abgebrochen.
+- **WebSync:** Die Quell-Gramps-ID wird aus `sync_handles` entfernt und beim
+  Undo wiederhergestellt; `updated_at` des Ziels wird angepasst.
+
+## Massenbearbeitung
+
+In den Listen (`list.php`) stehen Redakteuren und Admins Auswahl-Checkboxen
+(„Alle auf dieser Seite“) und eine Aktionsleiste zur Verfügung:
+
+- **Löschen (Papierkorb):** verschiebt alle ausgewählten Objekte in den eigenen
+  Papierkorb (einzeln protokolliert, wiederherstellbar).
+- **Tag hinzufügen / entfernen** (für alle Objekttypen mit Tags).
+- **Privat setzen / entfernen** (Familien, Ereignisse, Zitate).
+- **Zusammenführen:** bei genau zwei ausgewählten Personen/Familien/Orten wird
+  direkt der Merge-Assistent geöffnet.
 
 ## Gramps-WebSync-API
 

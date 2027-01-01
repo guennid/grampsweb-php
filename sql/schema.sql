@@ -728,6 +728,34 @@ CREATE TABLE IF NOT EXISTS `trash` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- ------------------------------------------------------------
+-- merge_log (Merge-Protokoll fuer vollstaendiges Rueckgaengigmachen)
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `merge_log` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `user_id` int(10) unsigned NOT NULL DEFAULT 0,
+  `user_name` varchar(100) NOT NULL DEFAULT '',
+  `object_type` varchar(20) NOT NULL,
+  `target_id` int(10) unsigned NOT NULL,
+  `target_gramps_id` varchar(100) NOT NULL DEFAULT '',
+  `target_label` varchar(255) NOT NULL DEFAULT '',
+  `source_id` int(10) unsigned NOT NULL,
+  `source_gramps_id` varchar(100) NOT NULL DEFAULT '',
+  `source_label` varchar(255) NOT NULL DEFAULT '',
+  `target_before` mediumtext NOT NULL,
+  `target_after` mediumtext NOT NULL,
+  `source_row` mediumtext NOT NULL,
+  `operations` longtext NOT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `undone_at` datetime DEFAULT NULL,
+  `undone_by` varchar(100) NOT NULL DEFAULT '',
+  PRIMARY KEY (`id`),
+  KEY `idx_merge_user` (`user_id`,`created_at`),
+  KEY `idx_merge_type` (`object_type`),
+  KEY `idx_merge_target` (`object_type`,`target_id`),
+  KEY `idx_merge_source` (`object_type`,`source_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- ------------------------------------------------------------
 -- users
 -- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `users` (
