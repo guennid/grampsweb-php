@@ -1,18 +1,20 @@
-<?php
+﻿<?php
 /**
  * Stammbaum (Ahnenkarte / Nachkommenbaum)
  * Aufruf: tree.php?id=<person>  oder  tree.php?gid=<Gramps-ID>
- *         tree.php?gen=1..10 oder 0 (Alle — bis zum letzten bekannten
+ *         tree.php?gen=1..10 oder 0 (Alle â€” bis zum letzten bekannten
  *         Ahnen/Nachkommen) (Anzahl Generationen, Standard 4)
  *         tree.php?view=anc|desc|hour|rel|fan (Ahnen, Nachkommen, Sanduhr, Beziehung)
- *         tree.php?dir=h|v (Darstellungsrichtung, nur für anc/desc sinnvoll:
- *         h = links→rechts, v = Ahnenkarte unten→oben bzw. Nachkommen oben→unten)
+ *         tree.php?dir=h|v (Darstellungsrichtung, nur fÃ¼r anc/desc sinnvoll:
+ *         h = linksâ†’rechts, v = Ahnenkarte untenâ†’oben bzw. Nachkommen obenâ†’unten)
  *         tree.php?q=<Suchbegriff> (Personensuche zur Auswahl)
  */
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/detail_helpers.php';
 require_once __DIR__ . '/includes/tree_lib.php';
+require_once __DIR__ . '/includes/tree_view_lib.php';
 require_login();
+tree_view_ensure_schema();
 
 /** Generationen: 1..10 oder 0 = Alle. Bei 0 endet die Rekursion, wenn
  *  keine bekannten Eltern/Kinder mehr folgen ($path verhindert Zyklen). */
@@ -23,17 +25,17 @@ $gen    = $genArg === 0 ? 0 : min(10, max(1, $genArg));
 $viewArg = (string)($_GET['view'] ?? '');
 $treeView = in_array($viewArg, ['desc', 'hour', 'rel', 'fan'], true) ? $viewArg : 'anc';
 
-/** Darstellungsrichtung: 'h' = waagerecht (links → rechts), 'v' = senkrecht.
- *  Sinnvoll nur bei Ahnenkarte ('v' = unten → oben) und Nachkommenbaum
- *  ('v' = oben → unten); alle anderen Ansichten bleiben waagerecht. */
+/** Darstellungsrichtung: 'h' = waagerecht (links â†’ rechts), 'v' = senkrecht.
+ *  Sinnvoll nur bei Ahnenkarte ('v' = unten â†’ oben) und Nachkommenbaum
+ *  ('v' = oben â†’ unten); alle anderen Ansichten bleiben waagerecht. */
 $treeDir = (($_GET['dir'] ?? '') === 'v') ? 'v' : 'h';
 $dirClass = ($treeDir === 'v' && in_array($treeView, ['anc', 'desc'], true))
     ? ($treeView === 'anc' ? ' gw-anc-v' : ' gw-desc-v')
     : '';
 
-/** Personen-Karte im Gramps-Web-Stil: Avatar + Name + * / †-Datumszeilen.
+/** Personen-Karte im Gramps-Web-Stil: Avatar + Name + * / â€ -Datumszeilen.
  *  Klick auf die Karte macht die Person zur Hauptperson der Ahnenkarte
- *  (wie im Original); das kleine Symbol rechts öffnet das Profil. */
+ *  (wie im Original); das kleine Symbol rechts Ã¶ffnet das Profil. */
 function tree_card(PDO $pdo, ?array $p, bool $center, bool $chev, int $gen): string
 {
     global $treeView, $treeDir;
@@ -166,7 +168,7 @@ function tree_desc_box(PDO $pdo, ?array $person, int $depth, int $maxGen, array 
 }
 
 /** Sanduhr-Diagramm, Ahnen-Teil (rekursiv nach oben): liefert die Ahnen
- *  über der Person, deren Karte steht am Ende (zentrale Person). */
+ *  Ã¼ber der Person, deren Karte steht am Ende (zentrale Person). */
 function tree_hour_anc(PDO $pdo, ?array $person, int $depth, int $maxGen, array $path): string
 {
     $pid     = $person ? (int)$person['id'] : 0;
@@ -248,7 +250,7 @@ function tree_hour(PDO $pdo, ?array $person, int $maxGen): string
 /** Beziehungsdiagramm: zentrale Person, Verwandte als Karten um sie herum,
  *  Linien als SVG (grau = Eltern-Kind, rot = Partnerschaft).
  *  Layout: Eltern oben, Geschwister links, Partner rechts,
- *  Kinder unten, Enkel ganz unten, Großeltern oben außen. */
+ *  Kinder unten, Enkel ganz unten, GroÃŸeltern oben auÃŸen. */
 function tree_rel(PDO $pdo, ?array $person, int $gen): string
 {
     if (!$person) {
@@ -256,7 +258,7 @@ function tree_rel(PDO $pdo, ?array $person, int $gen): string
     }
     $cid = (int)$person['id'];
 
-    /** Namen für die Anordnung (alphabetisch) */
+    /** Namen fÃ¼r die Anordnung (alphabetisch) */
     $byName = function (array $ids) use ($pdo): array {
         usort($ids, fn($a, $b) => strcmp(tree_name(tree_person($pdo, $a)), tree_name(tree_person($pdo, $b))));
         return $ids;
@@ -318,7 +320,7 @@ function tree_rel(PDO $pdo, ?array $person, int $gen): string
     }
 
     // ---- Positionen vergeben (kompakt, zeilenweise wie in Gramps Web) ----
-    // Reihen: Großeltern y=90, Eltern y=240, Mitte y=390, Kinder y=560,
+    // Reihen: GroÃŸeltern y=90, Eltern y=240, Mitte y=390, Kinder y=560,
     // Enkel y=710. Paare stehen direkt beieinander.
     $cy = 390;
     $kids = $byName(array_keys($childP));
@@ -342,7 +344,7 @@ function tree_rel(PDO $pdo, ?array $person, int $gen): string
     foreach ($sp as $i => $id) {
         $put($id, $cx + 240, (int)round($cy + ($i - (count($sp) - 1) / 2) * 90));
     }
-    // Eltern oben, als Paar mittig über der Person
+    // Eltern oben, als Paar mittig Ã¼ber der Person
     if ($fatherId && $motherId) {
         $put((int)$fatherId, $cx - 120, 240);
         $put((int)$motherId, $cx + 120, 240);
@@ -355,7 +357,7 @@ function tree_rel(PDO $pdo, ?array $person, int $gen): string
     foreach ($sib as $i => $id) {
         $put($id, $cx - 250 - $i * 230, $cy);
     }
-    // Großeltern ganz oben: Vaterseite links, Mutterseite rechts
+    // GroÃŸeltern ganz oben: Vaterseite links, Mutterseite rechts
     foreach ([[ (int)$fatherId, [$cx - 360, $cx - 140] ], [ (int)$motherId, [$cx + 140, $cx + 360] ]] as [$q, $slots]) {
         if (!$q) { continue; }
         foreach (tree_rel_parent_fams($pdo, $q) as $f) {
@@ -384,12 +386,12 @@ function tree_rel(PDO $pdo, ?array $person, int $gen): string
         }
     }
     // Hinweis: Entfernte Verwandte (z.B. Geschwister der Eltern) werden bewusst
-    // NICHT mehr über einen Hilfring um die Mitte platziert — das führte zu
-    // überlagerten Karten und vielen sich kreuzenden Linien.
+    // NICHT mehr Ã¼ber einen Hilfring um die Mitte platziert â€” das fÃ¼hrte zu
+    // Ã¼berlagerten Karten und vielen sich kreuzenden Linien.
 
     // ---- Verbindungen: orthogonale Linien pro Familie (wie in Gramps Web) ----
     // Vom Mittelpunkt des Elternpaars senkrecht auf einen Quer-Bus, dann
-    // senkrecht auf das jeweilige Kind — keine sich kreuzenden Diagonalen.
+    // senkrecht auf das jeweilige Kind â€” keine sich kreuzenden Diagonalen.
     $svg = '<svg class="gw-relsvg" width="' . $W . '" height="' . $H . '" aria-hidden="true">';
     $bandOff = [];
     foreach ($fams as $f) {
@@ -415,7 +417,7 @@ function tree_rel(PDO $pdo, ?array $person, int $gen): string
         }
         if (!$kidPts) { continue; }
         // Quer-Bus zwischen Elternreihe und Kinderreihe; Familien in derselben
-        // Bandhöhe leicht versetzen, damit sich Linien nicht decken
+        // BandhÃ¶he leicht versetzen, damit sich Linien nicht decken
         $off  = $bandOff[$ay] ?? 0;
         $bandOff[$ay] = $off + 16;
         $by   = (int)round(($ay + $kidPts[0][1]) / 2) + $off;
@@ -436,9 +438,9 @@ function tree_rel(PDO $pdo, ?array $person, int $gen): string
     return '<div class="gw-rel" style="width:' . $W . 'px;height:' . $H . 'px">' . $svg . $nodesHtml . '</div>';
 }
 
-/** Fächerdiagramm (Ahnenfan): zentrale Person in der Mitte, Vorfahren als
- *  Sektoren in konzentrischen Ringen — Vaterseite links, Mutterseite rechts.
- *  Jede Generation verdoppelt die Anzahl der Sektoren; Klick öffnet die Person.
+/** FÃ¤cherdiagramm (Ahnenfan): zentrale Person in der Mitte, Vorfahren als
+ *  Sektoren in konzentrischen Ringen â€” Vaterseite links, Mutterseite rechts.
+ *  Jede Generation verdoppelt die Anzahl der Sektoren; Klick Ã¶ffnet die Person.
  *  Unbekannte Ahnen: grauer Sektor ohne Link (wie in Gramps Web). */
 function tree_fan(PDO $pdo, ?array $person, int $gen): string
 {
@@ -448,7 +450,7 @@ function tree_fan(PDO $pdo, ?array $person, int $gen): string
     $cid = (int)$person['id'];
     if ($gen === 0) {
         // "Alle": So viele Ringe, wie mindestens einen bekannten Ahnen
-        // enthalten — geometrisch begrenzt auf 10 (360° / 2^G Sektoren).
+        // enthalten â€” geometrisch begrenzt auf 10 (360Â° / 2^G Sektoren).
         $gen = 0;
         $cur = [$cid];
         while ($gen < 10) {
@@ -487,7 +489,7 @@ function tree_fan(PDO $pdo, ?array $person, int $gen): string
         return [round($cx - $r * sin($rad)), round($cy - $r * cos($rad))];
     };
 
-    /** Namen auf die Sektorenbreite kürzen */
+    /** Namen auf die Sektorenbreite kÃ¼rzen */
     $cut = function (string $s, int $n): string {
         $s = trim($s);
         if (function_exists('mb_strlen') && mb_strlen($s) > $n) {
@@ -496,7 +498,7 @@ function tree_fan(PDO $pdo, ?array $person, int $gen): string
         return strlen($s) > $n ? substr($s, 0, $n - 1) . '...' : $s;
     };
 
-    /** Sektor für einen Ahnen-Slot: $g = Generation (1..), $k = Slot-Index,
+    /** Sektor fÃ¼r einen Ahnen-Slot: $g = Generation (1..), $k = Slot-Index,
      *  $pid = Person oder null (unbekannt). */
     $wedge = function (int $g, int $k, ?int $pid) use ($R0, $RW, $pdo, $pt, $cut, $gen): string {
         $span = 360 / (2 ** $g);
@@ -516,7 +518,7 @@ function tree_fan(PDO $pdo, ?array $person, int $gen): string
            . 'Z';
 
         $p = $pid ? tree_person($pdo, $pid) : null;
-        // Beschriftung längs der Winkelhalbierenden (gedreht, nicht kopfüber)
+        // Beschriftung lÃ¤ngs der Winkelhalbierenden (gedreht, nicht kopfÃ¼ber)
         $am = ($a1 + $a2) / 2;
         [$tx, $ty] = $pt($am, ($rIn + $rOut) / 2);
         $rad = $am * M_PI / 180.0;
@@ -528,7 +530,7 @@ function tree_fan(PDO $pdo, ?array $person, int $gen): string
         }
         if ($p) {
             $label = $cut(tree_name($p), 9);
-            $info  = tree_name($p) . ' · ' . tree_lifespan($p) . ' — ' . L('tree.generation', (string)$g);
+            $info  = tree_name($p) . ' Â· ' . tree_lifespan($p) . ' â€” ' . L('tree.generation', (string)$g);
             $href  = 'tree.php?id=' . $pid . '&gen=' . $gen . '&view=fan';
             $cls   = 'seg-known';
             $fs    = $g <= 1 ? 13 : ($g <= 2 ? 12 : 11);
@@ -548,7 +550,7 @@ function tree_fan(PDO $pdo, ?array $person, int $gen): string
         return $href ? '<a href="' . e($href) . '">' . $inner . '</a>' : $inner;
     };
 
-    // Hintergrund + Sektoren Generation für Generation
+    // Hintergrund + Sektoren Generation fÃ¼r Generation
     $svg = '<svg class="gw-fan" width="' . $S . '" height="' . $S . '" role="img" aria-label="' . e(L('tree.fan_chart')) . '">'
          . '<circle cx="' . $cx . '" cy="' . $cy . '" r="' . ($maxR + 10) . '" fill="#fafbfc"/>';
     $cur = [$cid];
@@ -601,9 +603,9 @@ if (!$person) {
     }
 }
 
-// ---------------- Verlauf: "eine Stufe höher" ----------------
+// ---------------- Verlauf: "eine Stufe hÃ¶her" ----------------
 // Merkt sich die zuletzt angeklickten Hauptpersonen in der Session, damit man
-// mehrere Schritte zurück springen kann (wie der Zurück-Knopf im Original).
+// mehrere Schritte zurÃ¼ck springen kann (wie der ZurÃ¼ck-Knopf im Original).
 if (!empty($_GET['back']) && !empty($_SESSION['tree_hist'])) {
     $prevId = (int)array_pop($_SESSION['tree_hist']);
     $prev   = tree_person(db(), $prevId);
@@ -630,6 +632,72 @@ $searchResults = [];
 if (!empty($_GET['q'])) {
     $searchResults = tree_search(db(), (string)$_GET['q'], 20);
 }
+
+// ---------------- Gespeicherte Ansichten (speichern / loeschen) ----------------
+$pdo = db();
+$uid = (int)(current_user()['id'] ?? 0);
+
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+    csrf_check();
+    $action = (string)($_POST['action'] ?? '');
+    $isDelete = ($action === 'delete_view');
+    $retSrc = $isDelete
+        ? ['id' => $_POST['r_id'] ?? 0, 'view' => $_POST['r_view'] ?? 'anc',
+           'gen' => $_POST['r_gen'] ?? 4, 'dir' => $_POST['r_dir'] ?? 'h']
+        : $_POST;
+    $baseParams = tree_view_clean_params($retSrc);
+    $baseQs = tree_view_query($baseParams);
+    $redirect = 'tree.php' . ($baseQs !== '' ? '?' . $baseQs : '');
+    try {
+        if ($action === 'save_view') {
+            $name = trim((string)($_POST['view_name'] ?? ''));
+            if ($name === '') {
+                throw new RuntimeException(L('tree.view_err_name'));
+            }
+            if (mb_strlen($name) > 100) {
+                $name = mb_substr($name, 0, 100);
+            }
+            $params = tree_view_build_params($_POST);
+            $qs = tree_view_query($params);
+            $st = $pdo->prepare(
+                'INSERT INTO tree_views (user_id, name, params, created_at)
+                 VALUES (?, ?, ?, NOW())
+                 ON DUPLICATE KEY UPDATE params = VALUES(params), created_at = NOW()'
+            );
+            $st->execute([$uid, $name, $qs]);
+            $_SESSION['tree_flash'] = ['type' => 'ok', 'text' => L('tree.view_saved', $name)];
+            $redirect = 'tree.php' . ($qs !== '' ? '?' . $qs : '');
+        } elseif ($action === 'delete_view') {
+            $vid = (int)($_POST['id'] ?? 0);
+            $st = $pdo->prepare('DELETE FROM tree_views WHERE id = ? AND user_id = ?');
+            $st->execute([$vid, $uid]);
+            $_SESSION['tree_flash'] = $st->rowCount() > 0
+                ? ['type' => 'ok', 'text' => L('tree.view_deleted')]
+                : ['type' => 'error', 'text' => L('tree.view_err_not_found')];
+        } else {
+            throw new RuntimeException(L('tree.view_err_action'));
+        }
+    } catch (RuntimeException $ex) {
+        $_SESSION['tree_flash'] = ['type' => 'error', 'text' => $ex->getMessage()];
+    } catch (Throwable $ex) {
+        if (function_exists('app_log')) {
+            app_log('error', 'tree', 'Gespeicherte Baum-Ansicht fehlgeschlagen: ' . $ex->getMessage(), ['action' => $action], $ex);
+        }
+        $_SESSION['tree_flash'] = ['type' => 'error', 'text' => L('tree.view_err_generic')];
+    }
+    header('Location: ' . $redirect);
+    exit;
+}
+
+$viewFlash = null;
+if (!empty($_SESSION['tree_flash']) && is_array($_SESSION['tree_flash'])) {
+    $viewFlash = $_SESSION['tree_flash'];
+    unset($_SESSION['tree_flash']);
+}
+$savedViews = tree_views_list($pdo, $uid);
+$initZoom = tree_view_clamp_zoom($_GET['zoom'] ?? null);
+$initCx   = tree_view_parse_coord($_GET['cx'] ?? null);
+$initCy   = tree_view_parse_coord($_GET['cy'] ?? null);
 
 $page_title = L('nav.tree');
 $active     = 'tree';
@@ -707,6 +775,12 @@ include __DIR__ . '/includes/header.php';
         include __DIR__ . '/includes/tree_tabs.php';
         ?>
 
+        <?php if ($viewFlash): ?>
+            <div class="<?= $viewFlash['type'] === 'ok' ? 'success-box' : 'error-box' ?>" style="margin-bottom:12px">
+                <?= e((string)$viewFlash['text']) ?>
+            </div>
+        <?php endif; ?>
+
         <div class="gw-toolbar">
             <div class="gw-avatar gw-avatar-lg">
                 <?php if ($cPhoto !== null): ?>
@@ -729,16 +803,85 @@ include __DIR__ . '/includes/header.php';
             </div>
         <?php endif; ?>
 
-        <div class="gw-scroll<?= $dirClass ?>">
-            <?php
-            switch ($treeView) {
-                case 'desc': echo tree_desc_box(db(), $person, 1, $gen, []); break;
-                case 'hour': echo tree_hour(db(), $person, $gen); break;
-                case 'rel':  echo tree_rel(db(), $person, $gen); break;
-                case 'fan':  echo tree_fan(db(), $person, $gen); break;
-                default:     echo tree_box(db(), $person, 1, $gen, []); break;
-            }
-            ?>
+        <div class="gw-viewer" id="gw-viewer"
+             data-tree-key="tree-<?= (int)$person['id'] ?>-<?= e($treeView) ?>-<?= (int)$gen ?>-<?= e($treeDir) ?>"
+             data-init-zoom="<?= $initZoom !== null ? e((string)$initZoom) : '' ?>"
+             data-init-cx="<?= $initCx !== null ? e((string)$initCx) : '' ?>"
+             data-init-cy="<?= $initCy !== null ? e((string)$initCy) : '' ?>">
+            <div class="gw-viewbar" role="toolbar" aria-label="<?= e(L('tree.viewer_toolbar')) ?>">
+                <div class="gw-viewbtns">
+                    <button type="button" class="gw-vbtn" id="gw-zoom-out" aria-label="<?= e(L('tree.zoom_out')) ?>" title="<?= e(L('tree.zoom_out')) ?>">&minus;</button>
+                    <button type="button" class="gw-vbtn gw-vzoom" id="gw-zoom-reset" aria-label="<?= e(L('tree.zoom_reset')) ?>" title="<?= e(L('tree.zoom_reset')) ?>">100%</button>
+                    <button type="button" class="gw-vbtn" id="gw-zoom-in" aria-label="<?= e(L('tree.zoom_in')) ?>" title="<?= e(L('tree.zoom_in')) ?>">+</button>
+                    <button type="button" class="gw-vbtn" id="gw-fit" title="<?= e(L('tree.fit')) ?>"><?= e(L('tree.fit')) ?></button>
+                    <button type="button" class="gw-vbtn" id="gw-fullscreen" aria-pressed="false"
+                            data-label-enter="<?= e(L('tree.fullscreen')) ?>" data-label-exit="<?= e(L('tree.fullscreen_exit')) ?>"
+                            title="<?= e(L('tree.fullscreen')) ?>">&#x26F6; <span><?= e(L('tree.fullscreen')) ?></span></button>
+                    <button type="button" class="gw-vbtn" id="gw-minimap-toggle" aria-pressed="true"
+                            data-label-hide="<?= e(L('tree.minimap_hide')) ?>" data-label-show="<?= e(L('tree.minimap_show')) ?>"
+                            title="<?= e(L('tree.minimap_hide')) ?>"><?= e(L('tree.minimap')) ?></button>
+                </div>
+                <form method="post" action="tree.php" class="gw-saveview" id="gw-saveview-form">
+                    <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
+                    <input type="hidden" name="action" value="save_view">
+                    <input type="hidden" name="id" value="<?= (int)$person['id'] ?>">
+                    <input type="hidden" name="view" value="<?= e($treeView) ?>">
+                    <input type="hidden" name="gen" value="<?= (int)$gen ?>">
+                    <input type="hidden" name="dir" value="<?= e($treeDir) ?>">
+                    <input type="hidden" name="zoom" id="gw-save-zoom" value="">
+                    <input type="hidden" name="cx" id="gw-save-cx" value="">
+                    <input type="hidden" name="cy" id="gw-save-cy" value="">
+                    <label for="gw-save-view-name" class="sr-only"><?= e(L('tree.save_view_label')) ?></label>
+                    <input type="text" id="gw-save-view-name" name="view_name" maxlength="100" required
+                           placeholder="<?= e(L('tree.save_view_placeholder')) ?>">
+                    <button type="submit" class="btn btn-sm"><?= e(L('tree.save_view_button')) ?></button>
+                </form>
+            </div>
+            <?php if ($savedViews): ?>
+            <div class="gw-views" aria-label="<?= e(L('tree.saved_views')) ?>">
+                <span class="gw-views-label"><?= e(L('tree.saved_views')) ?>:</span>
+                <?php foreach ($savedViews as $sv): ?>
+                    <span class="gw-viewchip-wrap">
+                        <a class="gw-viewchip" href="tree.php?<?= e((string)$sv['params']) ?>"
+                           title="<?= e(L('tree.load_view', (string)$sv['name'])) ?>"><?= e((string)$sv['name']) ?></a>
+                        <form method="post" action="tree.php" style="display:inline"
+                              onsubmit="return confirm('<?= e(L('tree.view_delete_confirm')) ?>');">
+                            <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
+                            <input type="hidden" name="action" value="delete_view">
+                            <input type="hidden" name="id" value="<?= (int)$sv['id'] ?>">
+                            <input type="hidden" name="r_id" value="<?= (int)$person['id'] ?>">
+                            <input type="hidden" name="r_view" value="<?= e($treeView) ?>">
+                            <input type="hidden" name="r_gen" value="<?= (int)$gen ?>">
+                            <input type="hidden" name="r_dir" value="<?= e($treeDir) ?>">
+                            <button type="submit" class="gw-viewdel" aria-label="<?= e(L('tree.view_delete_button')) ?>"
+                                    title="<?= e(L('tree.view_delete_button')) ?>">&times;</button>
+                        </form>
+                    </span>
+                <?php endforeach; ?>
+            </div>
+            <?php endif; ?>
+            <div class="gw-stage">
+                <div class="gw-scroll<?= $dirClass ?>" id="gw-scroll" tabindex="0" role="application"
+                     aria-label="<?= e(L('tree.viewer_label')) ?>">
+                    <div class="gw-canvas" id="gw-canvas">
+                        <div class="gw-content" id="gw-content">
+                            <?php
+                            switch ($treeView) {
+                                case 'desc': echo tree_desc_box(db(), $person, 1, $gen, []); break;
+                                case 'hour': echo tree_hour(db(), $person, $gen); break;
+                                case 'rel':  echo tree_rel(db(), $person, $gen); break;
+                                case 'fan':  echo tree_fan(db(), $person, $gen); break;
+                                default:     echo tree_box(db(), $person, 1, $gen, []); break;
+                            }
+                            ?>
+                        </div>
+                    </div>
+                </div>
+                <div class="gw-minimap" id="gw-minimap" role="group" aria-label="<?= e(L('tree.minimap_aria')) ?>">
+                    <canvas id="gw-minimap-canvas" width="180" height="120" aria-hidden="true"></canvas>
+                </div>
+            </div>
+            <p class="gw-viewhint"><?= e(L('tree.controls_hint')) ?></p>
         </div>
 
         <p style="margin:14px 0 0;font-size:12px;color:var(--text-dim)">
@@ -751,14 +894,14 @@ include __DIR__ . '/includes/header.php';
             <?php elseif ($treeView === 'hour'): ?>
             &nbsp; <?= e(L('tree.legend_hour')) ?>
             <?php elseif ($treeView === 'rel'): ?>
-            &nbsp; <?= e(L('tree.legend_rel')) ?> — <span style="color:#9e9e9e"><?= e(L('tree.legend_gray_line')) ?></span> = <?= e(L('tree.legend_parent_child')) ?>, <span style="color:#c62828"><?= e(L('tree.legend_red_line')) ?></span> = <?= e(L('tree.legend_partnership')) ?>
+            &nbsp; <?= e(L('tree.legend_rel')) ?> â€” <span style="color:#9e9e9e"><?= e(L('tree.legend_gray_line')) ?></span> = <?= e(L('tree.legend_parent_child')) ?>, <span style="color:#c62828"><?= e(L('tree.legend_red_line')) ?></span> = <?= e(L('tree.legend_partnership')) ?>
             <?php elseif ($treeView === 'fan'): ?>
             &nbsp; <?= e(L('tree.legend_fan')) ?>
             <?php else: ?>
             &nbsp; &rsaquo; = <?= e(L('tree.legend_more_ancestors')) ?>
             <?php endif; ?>
-            — <?= e(L('tree.legend_click_hint')) ?>
-            — <?= e(L('tree.legend_drag_hint')) ?>
+            â€” <?= e(L('tree.legend_click_hint')) ?>
+            â€” <?= e(L('tree.legend_drag_hint')) ?>
         </p>
     </div>
 <?php else: ?>
@@ -788,40 +931,4 @@ include __DIR__ . '/includes/header.php';
     </div>
 <?php endif; ?>
 
-<script>
-/* Baum per Maus verschieben: Maustaste gedrueckt halten und ziehen.
-   Ein Klick ohne Bewegung bleibt ein normaler Linksklick auf die Karten. */
-(function () {
-    var sc = document.querySelector('.gw-scroll');
-    if (!sc) return;
-    var active = false, moved = false, sx = 0, sy = 0, sl = 0, st = 0;
-    sc.addEventListener('pointerdown', function (e) {
-        if (e.pointerType !== 'mouse' || e.button !== 0) return;
-        active = true; moved = false;
-        sx = e.clientX; sy = e.clientY; sl = sc.scrollLeft; st = sc.scrollTop;
-        e.preventDefault();
-    });
-    document.addEventListener('pointermove', function (e) {
-        if (!active) return;
-        var dx = e.clientX - sx, dy = e.clientY - sy;
-        if (!moved && Math.abs(dx) + Math.abs(dy) > 4) { moved = true; sc.classList.add('grabbing'); }
-        if (moved) { e.preventDefault(); sc.scrollLeft = sl - dx; sc.scrollTop = st - dy; }
-    });
-    function end() { active = false; sc.classList.remove('grabbing'); }
-    document.addEventListener('pointerup', end);
-    document.addEventListener('pointercancel', end);
-    /* Nach dem Ziehen keinen Link ausloesen */
-    sc.addEventListener('click', function (e) {
-        if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; }
-    }, true);
-
-    /* Diagramme sind oft breiter als der Viewport: beim Laden die Hauptperson
-       horizontal zentrieren, damit nicht links leerer Raum steht. */
-    var main = sc.querySelector('.gw-relnode') || sc.querySelector('.hg > .hg-node > .hg-here');
-    if (main && sc.scrollWidth > sc.clientWidth) {
-        var want = main.getBoundingClientRect().left + sc.scrollLeft - (sc.clientWidth - main.offsetWidth) / 2;
-        sc.scrollLeft = Math.max(0, Math.round(want));
-    }
-})();
-</script>
 <?php include __DIR__ . '/includes/footer.php'; ?>

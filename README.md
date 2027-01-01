@@ -24,6 +24,7 @@ Webspace oder mit XAMPP/LAMP läuft.
 | Lesezeichen und Aufgaben | ✅ `bookmarks.php`, `tasks.php` |
 | Berichte: Personen ohne Eltern, Personen über 100 ohne Sterbedatum, doppelte/identische Personen (mit Druck- und PDF-Ausgabe) | ✅ `reports.php` |
 | Stammbaum: Ahnenkarte, Nachkommenbaum, Sanduhr-, Beziehungs- und Fächerdiagramm; 0–10 Generationen; horizontale/vertikale Richtung | ✅ `tree.php` |
+| **Interaktive Stammbaum-Bedienung:** Zoom/Pan per Maus, Touch und Tastatur, Vollbildmodus, Mini-Karte, gespeicherte Ansichten je Benutzer und letzte Position | ✅ `tree.php`, `assets/js/tree.js`, `includes/tree_view_lib.php` |
 | Zeitleiste und Lebensdauern (kombiniert mit der gewählten Stammbaum-Ansicht) | ✅ `timeline.php`, `lifespans.php` |
 | Druckfunktion für alle Diagramme: A4–A0, Einzelseite (fit) oder Poster-Kacheln, Browserdruck/PDF | ✅ `tree_print.php` |
 | **Gramps-XML-Import** (`.gramps`, `.gpkg`, `.xml`) und **GEDCOM-Import** (`.ged` 5.5.1/7.0) | ✅ (siehe unten) |
@@ -58,9 +59,9 @@ Webspace oder mit XAMPP/LAMP läuft.
    (Demo-Personen mit Jahrestagen relativ zu heute). Der Installer lädt diese
    Datei absichtlich **nicht** – eine frische Installation ist leer.
 
-**Schema:** Der Installer spielt `sql/schema.sql` (46 Tabellen) ein und
+**Schema:** Der Installer spielt `sql/schema.sql` (47 Tabellen) ein und
 ergänzt danach über `GrampsImporter::ensureSchema()` alle Laufzeit-Tabellen und
--spalten (u. a. `saved_searches`). Eine frische Installation entspricht damit dem vollständigen
+-spalten (u. a. `saved_searches`, `tree_views`). Eine frische Installation entspricht damit dem vollständigen
 Datenbankschema (Tabellen, Spalten und Indizes). `sql/.htaccess` und
 `includes/.htaccess` sperren den direkten Web-Zugriff auf SQL-Skripte bzw.
 Include-Dateien.
@@ -187,6 +188,32 @@ alle fünf Ansichten:
 - Schutzgrenzen: höchstens 100 Blätter und 2500 Karten pro Diagramm
 - Druck über den Browserdialog („Tatsächliche Größe / 100 %“) oder als PDF
 
+### Interaktive Bedienung
+
+Die Bildschirm-Ansicht (`tree.php`) bietet eine eigene Steuerleiste über dem
+Diagramm:
+
+- **Zoom und Verschieben:** Ziehen mit der Maus oder einem Finger verschiebt
+  den Baum; `Strg`/`Cmd` + Mausrad, zwei Finger (Pinch) oder die Schaltflächen
+  `−`/`+` zoomen (20 % bis 300 %). Die Prozentanzeige setzt auf 100 % zurück,
+  **Einpassen** zeigt das ganze Diagramm im Ausschnitt. Mit fokussiertem
+  Diagramm verschieben Pfeiltasten, `+`/`−` zoomen, `0` setzt zurück, `F`
+  schaltet den Vollbildmodus und `M` die Mini-Karte um.
+- **Vollbildmodus:** über die Vollbild-API des Browsers (mit Fallback als
+  bildschirmfüllende Ansicht, falls die API nicht verfügbar oder erlaubt ist);
+  `Esc` beendet den Modus.
+- **Mini-Karte:** zeigt die gesamte Baumstruktur mit Markierung des sichtbaren
+  Ausschnitts; Klicken oder Ziehen auf der Mini-Karte verschiebt den Baum.
+  Sie lässt sich ein- und ausblenden.
+- **Letzte Position:** Zoom und Mittelpunkt werden je Baum (Person, Ansicht,
+  Generationen, Richtung) im `localStorage` gespeichert und beim nächsten
+  Aufruf wiederhergestellt.
+- **Gespeicherte Ansichten:** Die aktuelle Kombination aus Person, Ansicht,
+  Generationen, Richtung, Zoom und Position lässt sich in der Steuerleiste
+  unter einem Namen speichern (Tabelle `tree_views`, je Benutzer; gleicher Name
+  überschreibt). Gespeicherte Ansichten erscheinen als Chips über dem Diagramm,
+  werden per Klick geladen und lassen sich mit `×` löschen (CSRF-geschützt).
+
 ## Dateistruktur
 
 ```
@@ -248,6 +275,7 @@ grampsweb-php/
 │   ├── xml_export.php      # Gramps-XML-Export
 │   ├── events_lib.php      # Ereignis-Bibliothek (Geburt/Tod-Ableitung)
 │   ├── tree_lib.php        # Gemeinsame Baum-Datenfunktionen
+│   ├── tree_view_lib.php   # Gespeicherte Baum-Ansichten, Zoom-/Positionshelfer
 │   ├── tree_print_lib.php  # Druck-Layout, Papierformate, Kacheln
 │   ├── tree_scope.php      # Sichtbare Personen je Baum-Ansicht
 │   ├── tree_tabs.php       # Navigations-Tabs im Stammbaum-Bereich
@@ -259,14 +287,15 @@ grampsweb-php/
 │   ├── system_status.php   # Admin-Seite Systemstatus/Monitoring
 │   ├── fpdf.php            # PDF-Bibliothek für Berichte
 │   └── .htaccess           # Sperrt direkten Web-Zugriff auf Includes
-├── lang/de.php / lang/en.php  # Sprachdateien (1054 Schlüssel je Sprache)
+├── lang/de.php / lang/en.php  # Sprachdateien (1080 Schlüssel je Sprache)
 ├── assets/css/style.css    # Designsystem (Tokens, moderne Optik, Mobile, A11y)
 ├── assets/js/ui.js         # Mobile-Navigation + Dialog-Fokusfallen
 ├── assets/js/search.js     # Globale Suche (Strg+K, Pfeiltasten, Debounce)
+├── assets/js/tree.js       # Baum-Zoom/Pan, Vollbild, Mini-Karte, Position
 ├── assets/media/           # Hochgeladene/entpackte Medien (+ .gitkeep, .htaccess)
 ├── test/                   # Tests/Testdaten (nur im Repo; test/.htaccess sperrt Webzugriff)
 └── sql/
-    ├── schema.sql          # Vollständiges Datenbankschema (46 Tabellen)
+    ├── schema.sql          # Vollständiges Datenbankschema (47 Tabellen)
     ├── sample_data.sql     # Optionale Beispieldaten (nicht vom Installer geladen)
     └── .htaccess           # Sperrt direkten Web-Zugriff auf SQL-Dateien
 ```

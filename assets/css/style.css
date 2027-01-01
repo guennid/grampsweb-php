@@ -1,4 +1,4 @@
-/* ============================================================
+﻿/* ============================================================
    Gramps-Web-Nachbau - Stylesheet
    Modernes Designsystem: Systemschriften, Teal-Akzent, helle
    Seitenleiste, Design-Tokens, Fokus-Indikatoren, Mobile-Drawer.
@@ -566,11 +566,57 @@ table.profile-meta.form-table .hint {
 }
 
 /* ---------- Stammbaum (im Stil von Gramps Web) ---------- */
-/* Begrenzter Viewport, damit der Baum per Maus in alle Richtungen
-   verschoben werden kann (siehe Pan-Skript in tree.php) */
-.gw-scroll { overflow: auto; max-height: 78vh; padding: 10px; cursor: grab; } /* Padding haelt den 2px-Markierungsring der Hauptperson komplett sichtbar */
+/* Interaktiver Stammbaum: Zoom/Pan, Vollbild, Minikarte, gespeicherte Ansichten.
+   Der Baum liegt in einem eigenen Viewport; transformiert wird die Canvas-Ebene. */
+.gw-viewer { min-width: 0; }
+.gw-viewbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.gw-viewbtns { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.gw-vbtn { min-height: 34px; padding: 4px 10px; border: 1px solid var(--border); border-radius: 8px; background: #fff; color: var(--text); font: inherit; font-size: 12px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+.gw-vbtn:hover { background: #f1f5f4; border-color: var(--border-strong); }
+.gw-vbtn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.gw-vbtn[aria-pressed="true"] { background: var(--primary-soft); border-color: var(--primary); color: var(--primary-dark); font-weight: 600; }
+.gw-vzoom { min-width: 56px; font-variant-numeric: tabular-nums; }
+.gw-saveview { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 0; }
+.gw-saveview input[type=text] { padding: 6px 9px; border: 1px solid var(--border); border-radius: 8px; font: inherit; font-size: 13px; width: 190px; max-width: 100%; background: #fff; color: var(--text); }
+.gw-saveview input[type=text]:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.gw-views { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 10px; font-size: 12px; }
+.gw-views-label { color: var(--text-dim); font-weight: 600; }
+.gw-viewchip-wrap { display: inline-flex; align-items: stretch; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; background: #fff; }
+.gw-viewchip { padding: 3px 10px; font-size: 12px; color: var(--primary-dark); text-decoration: none; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gw-viewchip:hover { background: var(--primary-soft); text-decoration: none; }
+.gw-viewdel { border: none; background: #f7faf9; color: var(--text-dim); cursor: pointer; padding: 0 9px; font-size: 15px; line-height: 1; border-left: 1px solid var(--border); }
+.gw-viewdel:hover { background: #fdecea; color: var(--danger); }
+.gw-viewdel:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.gw-stage { position: relative; }
+.gw-scroll { position: relative; overflow: hidden; max-height: 78vh; padding: 0; cursor: grab; touch-action: none; background: #fbfcfc; border: 1px solid var(--border); border-radius: 10px; }
 .gw-scroll.grabbing { cursor: grabbing; }
 .gw-scroll.grabbing * { cursor: grabbing !important; -webkit-user-select: none; user-select: none; }
+.gw-scroll { line-height: 0; }
+.gw-content { line-height: 1.5; }
+.gw-canvas { display: inline-block; vertical-align: top; transform-origin: 0 0; will-change: transform; }
+.gw-content { display: inline-block; vertical-align: top; padding: 24px; }
+.gw-content .gw-fan { max-width: none; }
+.gw-minimap { position: absolute; right: 12px; bottom: 12px; width: 180px; height: 120px; max-width: 38%; background: #fff; border: 1px solid var(--border-strong); border-radius: 8px; box-shadow: var(--shadow-card); overflow: hidden; z-index: 2; }
+.gw-minimap.gw-hidden { display: none; }
+.gw-minimap canvas { display: block; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
+.gw-viewhint { margin: 8px 0 0; font-size: 12px; color: var(--text-dim); }
+.gw-viewer:fullscreen { background: var(--card-bg); padding: 14px; width: 100vw; height: 100vh; display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
+.gw-viewer:fullscreen .gw-stage { flex: 1 1 auto; min-height: 0; }
+.gw-viewer:fullscreen .gw-scroll { height: 100%; max-height: none; }
+.gw-viewer:fullscreen .gw-viewhint { margin-top: 4px; }
+.gw-viewer:-webkit-full-screen { background: var(--card-bg); padding: 14px; width: 100vw; height: 100vh; display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
+.gw-viewer:-webkit-full-screen .gw-stage { flex: 1 1 auto; min-height: 0; }
+.gw-viewer:-webkit-full-screen .gw-scroll { height: 100%; max-height: none; }
+.gw-viewer.gw-fs-fallback { position: fixed; inset: 0; z-index: 1000; background: var(--card-bg); padding: 14px; width: 100vw; height: 100vh; display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
+.gw-viewer.gw-fs-fallback .gw-stage { flex: 1 1 auto; min-height: 0; }
+.gw-viewer.gw-fs-fallback .gw-scroll { height: 100%; max-height: none; }
+.gw-viewer.gw-fs-fallback .gw-viewhint { margin-top: 4px; }
+html.gw-fs-lock { overflow: hidden; }
+@media (max-width: 600px) {
+    .gw-saveview { width: 100%; }
+    .gw-saveview input[type=text] { flex: 1 1 140px; width: auto; }
+    .gw-minimap { width: 140px; height: 94px; right: 8px; bottom: 8px; }
+}
 
 /* Register-Leiste der Diagrammtypen (wie im Original) */
 .gw-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
@@ -623,7 +669,7 @@ a.gw-tab.active:hover { color: #fff; border-color: var(--primary); }
 .gw-hname a:hover { color: var(--primary); }
 .gw-hid { font-size: 12px; color: var(--text-dim); }
 
-/* Zurück-Navigation ("eine Stufe höher") */
+/* ZurÃ¼ck-Navigation ("eine Stufe hÃ¶her") */
 .gw-backbar { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; }
 .gw-backinfo { font-size: 12px; color: var(--text-dim); }
 
@@ -645,7 +691,7 @@ a.gw-tab.active:hover { color: #fff; border-color: var(--primary); }
 }
 .gw-cardinfo { min-width: 0; }
 .gw-name { font-weight: 600; font-size: 13px; line-height: 1.3; color: var(--text); }
-/* Karte als Ganzes verlinkt auf tree.php?id=… (Hauptperson wechseln) */
+/* Karte als Ganzes verlinkt auf tree.php?id=â€¦ (Hauptperson wechseln) */
 .gw-main {
     display: flex;
     align-items: center;
@@ -671,8 +717,8 @@ a.gw-tab.active:hover { color: #fff; border-color: var(--primary); }
 .gw-dates { font-size: 11px; color: var(--text-dim); line-height: 1.4; }
 .gw-chev { margin-left: auto; padding-left: 6px; color: #bdbdbd; font-size: 15px; }
 
-/* Verbindungen: Stub zur Karte, senkrechter Stamm, Äste zu den Eltern.
-   Die Äste münden mit gerundeter Biegung in den Stamm. Die Längen sind
+/* Verbindungen: Stub zur Karte, senkrechter Stamm, Ã„ste zu den Eltern.
+   Die Ã„ste mÃ¼nden mit gerundeter Biegung in den Stamm. Die LÃ¤ngen sind
    bewusst knapp gehalten (24px Stub + 16px Ast); der Bogen nutzt den
    Radius var(--gw-r). */
 .gw-branch {
@@ -743,19 +789,19 @@ a.gw-tab.active:hover { color: #fff; border-color: var(--primary); }
 .gw-parent:only-child::after  { display: none; }
 
 /* ---------- Stammbaum senkrecht (dir=v) ---------------------------------
-   Gespiegelte Geometrie der waagerechten Regeln oben: Der Stamm läuft jetzt
-   waagerecht, die Äste senkrecht auf die Karten zu. Ast- und Bogenenden
-   überlappen sich wieder um 2px, damit keine Haarline-Lücke entsteht.
+   Gespiegelte Geometrie der waagerechten Regeln oben: Der Stamm lÃ¤uft jetzt
+   waagerecht, die Ã„ste senkrecht auf die Karten zu. Ast- und Bogenenden
+   Ã¼berlappen sich wieder um 2px, damit keine Haarline-LÃ¼cke entsteht.
    .gw-desc-v: Hauptperson oben, Kinder darunter (erstes Kind links)
-   .gw-anc-v:  Hauptperson unten, Ahnen darüber (Vater links, Mutter rechts)
-   align-items hält die Karten aller Geschwister auf einer gemeinsamen Linie:
+   .gw-anc-v:  Hauptperson unten, Ahnen darÃ¼ber (Vater links, Mutter rechts)
+   align-items hÃ¤lt die Karten aller Geschwister auf einer gemeinsamen Linie:
    oben (desc) bzw. unten (anc), direkt an den Ast-Linien. */
 .gw-desc-v .gw-node,
 .gw-anc-v .gw-node { flex-direction: column; align-items: center; }
 .gw-anc-v .gw-node { flex-direction: column-reverse; }
 /* Personenblock (desc): Person + Partner nebeneinander statt untereinander */
 .gw-desc-v .gw-couple { flex-direction: row; align-items: center; }
-/* Äste als waagerechte Reihe unter/über dem Stamm */
+/* Ã„ste als waagerechte Reihe unter/Ã¼ber dem Stamm */
 .gw-desc-v .gw-branch,
 .gw-anc-v .gw-branch {
     flex-direction: row;
@@ -772,7 +818,7 @@ a.gw-tab.active:hover { color: #fff; border-color: var(--primary); }
     margin-bottom: 24px;
     padding-bottom: var(--gw-pad);
 }
-/* Stub von der Hauptperson zum Stamm (24px-Freistraße, in der Kartenmitte) */
+/* Stub von der Hauptperson zum Stamm (24px-FreistraÃŸe, in der Kartenmitte) */
 .gw-desc-v .gw-branch::before {
     left: 50%;
     top: -24px;
@@ -791,7 +837,7 @@ a.gw-tab.active:hover { color: #fff; border-color: var(--primary); }
     border-top: 0;
     border-left: 1.5px solid #cfcfcf;
 }
-/* Äste: senkrechte Stiele von der Stamm-Linie zur Karte — Default gerader Stiel */
+/* Ã„ste: senkrechte Stiele von der Stamm-Linie zur Karte â€” Default gerader Stiel */
 .gw-desc-v .gw-parent::before {
     left: 50%;
     top: calc(-1 * var(--gw-pad));
@@ -812,8 +858,8 @@ a.gw-tab.active:hover { color: #fff; border-color: var(--primary); }
     border-left: 1.5px solid #cfcfcf;
     border-radius: 0;
 }
-/* Biegungen: Erstes (linkes) Kind — Bogen am rechten/stammseitigen Ende.
-   Desc: Stamm liegt ÜBER der Karte, Bogen biegt vom Stamm nach unten in den
+/* Biegungen: Erstes (linkes) Kind â€” Bogen am rechten/stammseitigen Ende.
+   Desc: Stamm liegt ÃœBER der Karte, Bogen biegt vom Stamm nach unten in den
    Ast; anc: Stamm UNTER der Karte, Bogen vom Stamm nach oben... (gespiegelt) */
 .gw-desc-v .gw-parent:first-child::before {
     left: 50%;
@@ -862,8 +908,8 @@ a.gw-tab.active:hover { color: #fff; border-color: var(--primary); }
     border-left: 1.5px solid #cfcfcf;
     border-radius: 0;
 }
-/* Stammstück: waagerechte Linie, gekürzt an den Bögen (erstes/letztes Kind),
-   überlappend um 2px; bei einem einzigen Kind entfällt der Stamm komplett */
+/* StammstÃ¼ck: waagerechte Linie, gekÃ¼rzt an den BÃ¶gen (erstes/letztes Kind),
+   Ã¼berlappend um 2px; bei einem einzigen Kind entfÃ¤llt der Stamm komplett */
 .gw-desc-v .gw-parent::after {
     left: 0;
     right: calc(-1 * var(--gw-gap));
@@ -996,7 +1042,7 @@ a.gw-tab.active:hover { color: #fff; border-color: var(--primary); }
 .hg-couple > :nth-child(3) { left: calc(100% + 288px); }
 .hg-couple > :nth-child(4) { left: calc(100% + 548px); }
 /* Stumpf von der Querlinie runter auf die Kindeskarte (nicht auf die Mitte
-   des Paares – sonst zeigt die Linie zwischen Kind und Partner) */
+   des Paares â€“ sonst zeigt die Linie zwischen Kind und Partner) */
 .hg-couple > :first-child { position: relative; }
 .hg-couple > :first-child::before {
     content: '';
@@ -1073,7 +1119,7 @@ a.gw-tab.active:hover { color: #fff; border-color: var(--primary); }
 /* Kompaktere Karten im Beziehungsdiagramm (mehr Platz, weniger Linienkreuzung) */
 .gw-rel .gw-card { min-width: 150px; max-width: 205px; }
 .gw-rel .gw-name { font-size: 12px; }
-/* Fächerdiagramm: Ahnen-Sektoren um die zentrale Person (wie Gramps Web) */
+/* FÃ¤cherdiagramm: Ahnen-Sektoren um die zentrale Person (wie Gramps Web) */
 .gw-fan { display: block; margin: 0 auto; max-width: 100%; height: auto; }
 .gw-fan .seg { stroke: #fff; stroke-width: 2; }
 .gw-fan .seg-known { fill: #dbe7f3; cursor: pointer; }
@@ -1144,7 +1190,7 @@ dialog.crud-dialog .form-row { display:flex; gap:12px; }
 dialog.crud-dialog .form-row > span { flex:1; }
 dialog.crud-dialog input, dialog.crud-dialog select, dialog.crud-dialog textarea { padding:7px 9px; border:1px solid var(--border, #ccc); border-radius:8px; font:inherit; }
 
-/* ---- Änderungsprotokoll ---- */
+/* ---- Ã„nderungsprotokoll ---- */
 ul.chg-list { list-style:none; margin:0; padding:0; }
 ul.chg-list li.chg-day { font-size:12px; font-weight:600; color:var(--text-dim); text-transform:uppercase; letter-spacing:.4px; padding:12px 2px 4px; border-bottom:1px solid var(--border, #e0e0e0); margin-bottom:2px; }
 ul.chg-list li.chg-item { display:flex; align-items:center; gap:10px; padding:7px 2px; border-bottom:1px solid #f0f0f0; font-size:14px; }
@@ -1160,7 +1206,7 @@ ul.chg-list li.chg-item:last-child { border-bottom:none; }
 .user-create-form input[type=text], .user-create-form input[type=password], .user-create-form select { padding:7px 9px; border:1px solid var(--border); border-radius:8px; font:inherit; width:100%; max-width:220px; }
 .user-create-form label { font-size:13px; color:var(--text-dim); }
 
-/* ---- Passwort ändern ---- */
+/* ---- Passwort Ã¤ndern ---- */
 .pw-card { max-width: 560px; }
 .pw-intro { margin: 0 0 18px; font-size: 13px; color: var(--text-dim); line-height: 1.5; }
 .pw-form { display: flex; flex-direction: column; gap: 16px; }
@@ -1655,7 +1701,8 @@ dialog.crud-dialog::backdrop {
 /* Groessere Touch-Ziele auf Touch-Geraeten */
 @media (pointer: coarse) {
     .btn, .btn-sm, .gw-tab, .pagination a, .pagination span,
-    .menu-toggle, .sidebar-close, .sidebar nav a {
+    .menu-toggle, .sidebar-close, .sidebar nav a,
+    .gw-vbtn, .gw-viewdel {
         min-height: 44px;
     }
     .btn-icon { width: 44px; min-width: 44px; height: 44px; }
