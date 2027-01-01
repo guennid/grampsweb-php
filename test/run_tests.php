@@ -29,6 +29,7 @@ $isolated = [
     'WebSync-Queue-Test' => 'websync_queue_test.php',
     'Dubletten-Test' => 'duplicates_test.php',
     'Installer-Test' => 'install_test.php',
+    'Sprach-Test' => 'lang_test.php',
 ];
 $runWebsync = getenv('GRAMPS_TEST_BASE') !== false && getenv('GRAMPS_TEST_BASE') !== ''
     || in_array('--all', $argv ?? [], true);

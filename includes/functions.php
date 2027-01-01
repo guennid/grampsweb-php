@@ -874,15 +874,247 @@ function e(?string $s): string
 /** Verfügbare Sprachen: code => Anzeigename */
 function lang_available(): array
 {
-    return ['de' => 'Deutsch', 'en' => 'English'];
+    return [
+        'de' => 'Deutsch',
+        'en' => 'English',
+        'it' => 'Italiano',
+        'fr' => 'Français',
+        'es' => 'Español',
+    ];
 }
 
 /** Dateiname der Länderflagge (ohne Pfad) für eine Sprache, '' falls keine Datei existiert */
 function lang_flag_file(string $code): string
 {
-    $map = ['de' => 'de', 'en' => 'gb'];
+    $map = ['de' => 'de', 'en' => 'gb', 'it' => 'it', 'fr' => 'fr', 'es' => 'es'];
     $name = $map[$code] ?? $code;
     return is_file(__DIR__ . '/../assets/img/flags/' . $name . '.svg') ? $name . '.svg' : '';
+}
+
+/** Datumsformat (PHP date()) je Sprache. */
+function lang_date_format(?string $lang = null): string
+{
+    $lang = $lang ?? current_lang();
+    $map = ['de' => 'd.m.Y', 'en' => 'Y-m-d', 'it' => 'd/m/Y', 'fr' => 'd/m/Y', 'es' => 'd/m/Y'];
+    return $map[$lang] ?? 'd.m.Y';
+}
+
+/** Datum+Uhrzeit-Format (PHP date()) je Sprache. */
+function lang_datetime_format(?string $lang = null): string
+{
+    $lang = $lang ?? current_lang();
+    return lang_date_format($lang) . ' H:i';
+}
+
+/** Lokalisierte Monatsnamen (1 = Januar ... 12 = Dezember). */
+function lang_month_names(?string $lang = null): array
+{
+    $lang = $lang ?? current_lang();
+    $months = [
+        'de' => ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'],
+        'en' => ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+        'it' => ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'],
+        'fr' => ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'],
+        'es' => ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'],
+    ];
+    return $months[$lang] ?? $months['de'];
+}
+
+/** Lokalisierte Wochentagsnamen (1 = Montag ... 7 = Sonntag). */
+function lang_weekday_names(?string $lang = null): array
+{
+    $lang = $lang ?? current_lang();
+    $days = [
+        'de' => ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'],
+        'en' => ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
+        'it' => ['lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato', 'domenica'],
+        'fr' => ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'],
+        'es' => ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'],
+    ];
+    return $days[$lang] ?? $days['de'];
+}
+
+/** Langes, lokalisiertes Datum (z. B. "15. Januar 2027" / "January 15, 2027" / "15 gennaio 2027" / "15 de enero de 2027"). */
+function fmt_date_long(?string $d, bool $withWeekday = false, ?string $lang = null): string
+{
+    if (!$d || $d === '0000-00-00') {
+        return '';
+    }
+    $ts = strtotime($d);
+    if (!$ts) {
+        return $d;
+    }
+    $lang = $lang ?? current_lang();
+    $day = (int)date('j', $ts);
+    $month = lang_month_names($lang)[(int)date('n', $ts) - 1] ?? date('F', $ts);
+    $year = date('Y', $ts);
+    switch ($lang) {
+        case 'en':
+            $out = $month . ' ' . $day . ', ' . $year;
+            break;
+        case 'de':
+            $out = $day . '. ' . $month . ' ' . $year;
+            break;
+        case 'es':
+            $out = $day . ' de ' . $month . ' de ' . $year;
+            break;
+        case 'it':
+        case 'fr':
+        default:
+            $out = $day . ' ' . $month . ' ' . $year;
+            break;
+    }
+    if ($withWeekday) {
+        $wd = (int)date('N', $ts) - 1;
+        $dayName = lang_weekday_names($lang)[$wd] ?? '';
+        if ($dayName !== '') {
+            $out = $dayName . ($lang === 'de' ? ', ' : ($lang === 'en' ? ', ' : ' ')) . $out;
+        }
+    }
+    return $out;
+}
+
+/** Lokalisierte Datum+Uhrzeit-Ausgabe. */
+function fmt_datetime(?string $dt, bool $seconds = false, ?string $lang = null): string
+{
+    if (!$dt) {
+        return '';
+    }
+    $ts = strtotime($dt);
+    if (!$ts) {
+        return $dt;
+    }
+    $lang = $lang ?? current_lang();
+    return date(lang_datetime_format($lang) . ($seconds ? ':s' : ''), $ts);
+}
+
+/** Basis-Schluessel mit Pluralformen (.one/.other). */
+function lang_plural_bases(): array
+{
+    return [
+        'time.minutes_ago', 'time.hours_ago', 'time.days_ago',
+        'dna.results_found', 'dna.segments_count', 'dna.common_found', 'dna.common_more', 'dna.linked_count',
+        'search.group_count', 'list.count', 'list.count_for', 'reports.result_count',
+    ];
+}
+
+/** Pluralform je Sprache: "one"/"other" (Franzoesisch: 0 und 1 sind Einzahl). */
+function lang_plural_category(string $lang, int $count): string
+{
+    if ($lang === 'fr') {
+        return ($count === 0 || $count === 1) ? 'one' : 'other';
+    }
+    return $count === 1 ? 'one' : 'other';
+}
+
+/**
+ * Uebersetzten Plural holen: sucht key.one/key.other passend zur Sprache,
+ * faellt auf key.other, den Basisschluessel und Deutsch zurueck.
+ */
+function Lp(string $key, int $count, string ...$args): string
+{
+    return LpLang(current_lang(), $key, $count, ...$args);
+}
+
+/** Plural fuer eine explizit angegebene Sprache (fuer Tests/Tools). */
+function LpLang(string $lang, string $key, int $count, string ...$args): string
+{
+    $form = lang_plural_category($lang, $count);
+    $dict = lang_dict($lang);
+    $de = lang_dict('de');
+    $candidates = [$key . '.' . $form, $key . '.other', $key];
+    $s = null;
+    foreach ($candidates as $cand) {
+        if (isset($dict[$cand])) {
+            $s = (string)$dict[$cand];
+            break;
+        }
+    }
+    if ($s === null) {
+        foreach ($candidates as $cand) {
+            if (isset($de[$cand])) {
+                $s = (string)$de[$cand];
+                break;
+            }
+        }
+    }
+    if ($s === null) {
+        $s = $key;
+    }
+    $fmtArgs = $args !== [] ? $args : [(string)$count];
+    return vsprintf($s, $fmtArgs);
+}
+
+/** Platzhalter (%s, %d) einer Zeichenkette sortiert zurueckgeben. */
+function lang_placeholder_tokens(string $s): array
+{
+    preg_match_all('/%(?:\d+\$)?[sd]/', $s, $m);
+    $tokens = $m[0] ?? [];
+    sort($tokens);
+    return $tokens;
+}
+
+/**
+ * Uebersetzungspruefung: Abdeckung, fehlende Schluessel, Platzhalterfehler
+ * und fehlende Pluralformen je Sprache (Basis: Deutsch).
+ */
+function lang_audit(): array
+{
+    $base = lang_dict('de');
+    $bases = lang_plural_bases();
+    $out = [
+        'base_count'    => count($base),
+        'plural_bases'  => $bases,
+        'languages'     => [],
+        'ok'            => true,
+    ];
+    foreach (lang_available() as $code => $name) {
+        $dict = lang_dict($code);
+        $missing = array_values(array_diff(array_keys($base), array_keys($dict)));
+        $extra = array_values(array_diff(array_keys($dict), array_keys($base)));
+        $empty = [];
+        $phIssues = [];
+        foreach ($base as $k => $v) {
+            if (!isset($dict[$k])) {
+                continue;
+            }
+            $tr = (string)$dict[$k];
+            if (trim($tr) === '') {
+                $empty[] = $k;
+            }
+            $expected = lang_placeholder_tokens((string)$v);
+            $actual = lang_placeholder_tokens($tr);
+            if ($expected !== $actual) {
+                $phIssues[$k] = ['expected' => $expected, 'actual' => $actual];
+            }
+        }
+        $missingPlurals = [];
+        foreach ($bases as $b) {
+            foreach (['one', 'other'] as $form) {
+                if (!isset($dict[$b . '.' . $form])) {
+                    $missingPlurals[] = $b . '.' . $form;
+                }
+            }
+        }
+        $ok = !$missing && !$extra && !$empty && !$phIssues && !$missingPlurals;
+        $out['languages'][$code] = [
+            'name'             => $name,
+            'code'             => $code,
+            'keys'             => count($dict),
+            'missing'          => $missing,
+            'extra'            => $extra,
+            'empty'            => $empty,
+            'placeholder_issues' => $phIssues,
+            'missing_plurals'  => array_values(array_unique($missingPlurals)),
+            'date_format'      => lang_date_format($code),
+            'plural_rule'      => lang_plural_category($code, 0) === 'one' ? 'fr' : 'one_other',
+            'ok'               => $ok,
+        ];
+        if (!$ok) {
+            $out['ok'] = false;
+        }
+    }
+    return $out;
 }
 
 /** Aktuelle Sprache:
@@ -1001,10 +1233,10 @@ function lang_dict(string $l): array
 }
 
 /** Übersetzten Text holen; %s-Platzhalter werden mit den Argumenten gefüllt.
- *  Fehlt der Schlüssel, wird Deutsch versucht, dann der Schlüssel selbst. */
+ *  Fehlt der Schlüssel, wird zuerst Englisch, dann Deutsch versucht, danach der Schlüssel selbst. */
 function L(string $key, string ...$args): string
 {
-    $s = lang_dict(current_lang())[$key] ?? lang_dict('de')[$key] ?? $key;
+    $s = lang_dict(current_lang())[$key] ?? lang_dict('en')[$key] ?? lang_dict('de')[$key] ?? $key;
     return $args ? vsprintf($s, $args) : $s;
 }
 
@@ -1055,13 +1287,14 @@ function csrf_check(): void
 }
 
 /** Datum in Landesschreibweise formatieren, leer wenn null */
-function fmt_date(?string $d): string
+function fmt_date(?string $d, ?string $lang = null): string
 {
     if (!$d || $d === '0000-00-00') {
         return '';
     }
     $ts = strtotime($d);
-    return $ts ? date(L('fmt.date'), $ts) : $d;
+    $lang = $lang ?? current_lang();
+    return $ts ? date(lang_date_format($lang), $ts) : $d;
 }
 
 /** Relative Zeit ("vor 2 Stunden") */
@@ -1070,10 +1303,19 @@ function fmt_ago(string $datetime): string
     $ts   = strtotime($datetime);
     $diff = time() - $ts;
     if ($diff < 60)     return L('time.now');
-    if ($diff < 3600)   return L('time.minutes_ago', (string)floor($diff / 60));
-    if ($diff < 86400)  return L('time.hours_ago', (string)floor($diff / 3600));
-    if ($diff < 604800) return L('time.days_ago', (string)floor($diff / 86400));
-    return date(L('fmt.date'), $ts);
+    if ($diff < 3600) {
+        $n = (int)floor($diff / 60);
+        return Lp('time.minutes_ago', $n, (string)$n);
+    }
+    if ($diff < 86400) {
+        $n = (int)floor($diff / 3600);
+        return Lp('time.hours_ago', $n, (string)$n);
+    }
+    if ($diff < 604800) {
+        $n = (int)floor($diff / 86400);
+        return Lp('time.days_ago', $n, (string)$n);
+    }
+    return date(lang_date_format(current_lang()), $ts);
 }
 
 /** Konfiguration aller Listen-Typen (Reihenfolge = Navigation) */

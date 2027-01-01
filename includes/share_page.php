@@ -77,10 +77,10 @@ $defaultExpires = date('Y-m-d\TH:i', time() + 7 * 86400);
                 <tr>
                     <td><strong><?= e($s['label']) ?></strong></td>
                     <td><?= e($owner !== '' ? $owner : '#' . (int)$s['created_by']) ?></td>
-                    <td><?= e(date('d.m.Y H:i', strtotime((string)$s['expires_at']))) ?></td>
+                    <td><?= e(fmt_datetime((string)$s['expires_at'])) ?></td>
                     <td class="<?= $statusCls ?>"><?= e(L($statusKey)) ?></td>
                     <td class="u-font-size-13px u-color-text-dim">
-                        <?= $s['last_used_at'] ? e(date('d.m.Y H:i', strtotime((string)$s['last_used_at']))) : '&ndash;' ?>
+                        <?= $s['last_used_at'] ? e(fmt_datetime((string)$s['last_used_at'])) : '&ndash;' ?>
                     </td>
                     <td>
                         <div class="u-display-flex u-gap-6px u-align-items-center">

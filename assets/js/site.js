@@ -12,7 +12,7 @@
 (function () {
     'use strict';
 
-    var FLAGS = { de: 'de', en: 'gb' };
+    var FLAGS = { de: 'de', en: 'gb', it: 'it', fr: 'fr', es: 'es' };
 
     function ready(fn) {
         if (document.readyState === 'loading') {

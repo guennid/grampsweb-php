@@ -323,7 +323,7 @@ function report_doc(string $title, string $subtitle, array $blocks, array $opts 
     return [
         'title' => $title,
         'subtitle' => $subtitle,
-        'meta' => $opts['meta'] ?? [L('reports.created_on', date('d.m.Y'))],
+        'meta' => $opts['meta'] ?? [L('reports.created_on', fmt_date(date('Y-m-d')))],
         'landscape' => !empty($opts['landscape']),
         'no_header' => !empty($opts['no_header']),
         'blocks' => $blocks,
@@ -959,7 +959,7 @@ function report_build_cover(array $q): array
         'title' => $title,
         'subtitle' => $subtitle,
         'author' => $author,
-        'date' => date('d.m.Y'),
+        'date' => fmt_date(date('Y-m-d')),
         'note' => $note,
     ]];
     return report_doc(L('reports.cover'), '', $blocks, ['no_header' => true]);

@@ -718,9 +718,9 @@ include __DIR__ . '/includes/header.php';
 
 <p class="u-color-text-dim u-margin-top-0">
     <?php if ($q !== ''): ?>
-        <?= e(L('list.count_for', number_format($total, 0, ',', '.'), $q)) ?>
+        <?= e(Lp('list.count_for', (int)$total, number_format($total, 0, ',', '.'), $q)) ?>
     <?php else: ?>
-        <?= e(L('list.count', number_format($total, 0, ',', '.'))) ?>
+        <?= e(Lp('list.count', (int)$total, number_format($total, 0, ',', '.'))) ?>
     <?php endif; ?>
 </p>
 

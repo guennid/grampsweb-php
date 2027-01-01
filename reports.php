@@ -371,7 +371,7 @@ if ($isPrint || $isPdf) {
         $pdf->SetFont('Helvetica', '', 9);
         $pdf->MultiCell(0, 5, $repDesc);
         $pdf->Ln(1);
-        $pdf->Cell(0, 6, L('reports.result_count', (string)count($rows)), 0, 1);
+        $pdf->Cell(0, 6, Lp('reports.result_count', count($rows), (string)count($rows)), 0, 1);
         $pdf->Ln(3);
         $pdf->SetFillColor(230, 230, 230);
         $pdf->SetFont('Helvetica', 'B', 9);
@@ -411,7 +411,7 @@ if ($isPrint || $isPdf) {
 <body data-auto-print="1">
 <h1><?= e($repTitle) ?></h1>
 <p class="desc"><?= e($repDesc) ?></p>
-<p><?= e(L('reports.result_count', (string)count($rows))) ?></p>
+<p><?= e(Lp('reports.result_count', count($rows), (string)count($rows))) ?></p>
 <table>
     <thead><tr><?php foreach ($headers as $h): ?><th><?= e($h) ?></th><?php endforeach; ?></tr></thead>
     <tbody>
@@ -505,7 +505,7 @@ include __DIR__ . '/includes/header.php';
     <div class="card">
         <h3 class="u-margin-top-0"><?= e(L('reports.no_parents')) ?></h3>
         <p class="u-margin-0-0-12px u-color-text-dim u-font-size-13px"><?= e(L('reports.no_parents_desc')) ?></p>
-        <p class="u-margin-0-0-12px"><?= e(L('reports.result_count', number_format(count($noParents), 0, ',', '.'))) ?></p>
+        <p class="u-margin-0-0-12px"><?= e(Lp('reports.result_count', count($noParents), number_format(count($noParents), 0, ',', '.'))) ?></p>
         <p class="u-margin-0-0-12px">
             <a class="btn" href="<?= e($exportQs . '&print=1') ?>"><?= e(L('reports.print')) ?></a>
             <a class="btn" href="<?= e($exportQs . '&pdf=1') ?>"><?= e(L('reports.pdf')) ?></a>
@@ -544,7 +544,7 @@ include __DIR__ . '/includes/header.php';
     <div class="card">
         <h3 class="u-margin-top-0"><?= e(L('reports.old_no_death')) ?></h3>
         <p class="u-margin-0-0-12px u-color-text-dim u-font-size-13px"><?= e(L('reports.old_no_death_desc')) ?></p>
-        <p class="u-margin-0-0-12px"><?= e(L('reports.result_count', number_format(count($oldNoDeath), 0, ',', '.'))) ?></p>
+        <p class="u-margin-0-0-12px"><?= e(Lp('reports.result_count', count($oldNoDeath), number_format(count($oldNoDeath), 0, ',', '.'))) ?></p>
         <p class="u-margin-0-0-12px">
             <a class="btn" href="<?= e($exportQs . '&print=1') ?>"><?= e(L('reports.print')) ?></a>
             <a class="btn" href="<?= e($exportQs . '&pdf=1') ?>"><?= e(L('reports.pdf')) ?></a>

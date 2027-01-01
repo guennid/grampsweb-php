@@ -204,7 +204,7 @@ include __DIR__ . '/includes/header.php';
                 <div class="search-group">
                     <h4 class="search-group-title">
                         <?= e($g['label']) ?>
-                        <span><?= e(L('search.group_count', number_format((int)$g['count'], 0, ',', '.'))) ?></span>
+                        <span><?= e(Lp('search.group_count', (int)$g['count'], number_format((int)$g['count'], 0, ',', '.'))) ?></span>
                     </h4>
                     <?php if (!$g['items']): ?>
                         <p class="u-margin-0-0-8px u-color-text-dim u-font-size-13px">
@@ -251,7 +251,7 @@ include __DIR__ . '/includes/header.php';
             <?php foreach ($savedSearches as $s): ?>
                 <li>
                     <a href="search.php?<?= e((string)$s['params']) ?>"><?= e((string)$s['name']) ?></a>
-                    <span class="search-result-meta">· <?= e(date('d.m.Y H:i', strtotime((string)$s['created_at']))) ?></span>
+                    <span class="search-result-meta">· <?= e(fmt_datetime((string)$s['created_at'])) ?></span>
                     <form class="u-display-inline" method="post" action="search.php"
                           data-confirm="<?= e(L('search.delete_confirm')) ?>">
                         <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">

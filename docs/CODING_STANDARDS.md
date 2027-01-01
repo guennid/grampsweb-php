@@ -98,11 +98,27 @@
 
 ## 4. Internationalisierung
 
-- Jeder neue UI-Text in **beiden** Sprachdateien `lang/de.php` und
-  `lang/en.php`; UTF-8 ohne BOM, CRLF-Zeilenenden, identische Schlüssel in
-  gleicher Reihenfolge.
-- Ausgabe im PHP-Code über `L('schluessel', ...)`; Platzhalter mit `%s` und
-  `vsprintf`-sicheren Argumenten.
+- Jeder neue UI-Text in **allen fünf** Sprachdateien `lang/de.php`,
+  `lang/en.php`, `lang/it.php`, `lang/fr.php` und `lang/es.php`; UTF-8 ohne BOM,
+  CRLF-Zeilenenden, identische Schlüssel in gleicher Reihenfolge (1503 Schlüssel).
+- Ausgabe im PHP-Code über `L('schluessel', ...)`; Platzhalter mit `%s`/`%d` und
+  `vsprintf`-sicheren Argumenten. Platzhalter und HTML-Auszeichnungen
+  (`<strong>`, `<code>`, `&rarr;` …) müssen in allen Übersetzungen unverändert
+  erhalten bleiben. Fallback-Kette in `L()`: aktuelle Sprache → Englisch →
+  Deutsch → Schlüssel.
+- **Pluralformen:** `Lp('basis', $anzahl, ...)` mit Schlüsseln `basis.one` und
+  `basis.other` verwenden (nicht selbst „1/2“-Texte zusammenbauen). Regeln über
+  `lang_plural_category()`: Deutsch/Englisch/Italienisch/Spanisch trennen bei 1,
+  Französisch behandelt 0 und 1 als Einzahl. Neue Pluralbasen in
+  `lang_plural_bases()` und in allen fünf Sprachdateien ergänzen.
+- **Datums-/Zeitausgabe:** keine hartkodierten Formate wie `date('d.m.Y')` in
+  Templates; stattdessen `fmt_date()`, `fmt_datetime()`, `fmt_date_long()`
+  (bzw. `lang_date_format()`/`lang_datetime_format()`) und Monats-/Wochentagsnamen
+  aus `lang_month_names()`/`lang_weekday_names()` nutzen. Neue Formate nur
+  zentral in `lang_date_format()` ergänzen.
+- **Prüfung:** `lang_audit()` bzw. `test/lang_test.php` prüft Parität, leere
+  Schlüssel, Platzhalter und Pluralformen; Admin-Übersicht:
+  `admin.php?section=sprachen` (`includes/lang_page.php`).
 - Keine fest codierten deutschen Texte in neuen Templates (außer technische
   Bezeichner/SQL).
 
@@ -170,6 +186,11 @@
     warteschlange mit Chunks, Fortschritt und Wiederaufnahme
   - `websync_test.php`: WebSync-API End-to-End (HTTP + DB inkl. JSONL, Konflikte,
     Hintergrund-Aufgaben und Resume, räumt `TST-`Objekte selbst auf)
+  - `lang_test.php`: fünf Sprachen (DE/EN/IT/FR/ES), Schlüsselparität,
+    Platzhalter-/HTML-Prüfung, Pluralformen inkl. französischer 0/1-Regel,
+    Datums-/Monats-/Wochentagsformate, (`fmt_date`, `fmt_datetime`,
+    `fmt_date_long`), `lang_audit()`, Admin-Reiter „Übersetzungen“, Flaggen und
+    UTF-8/CRLF-Prüfung
   - Die isolierten Tests legen temporäre Datenbanken und Medienordner an
     (Umgebungsvariablen `GRAMPS_TEST_DB_*` und `GRAMPS_TEST_MEDIA_DIR`) und
     löschen sie am Ende wieder; sie berühren nie den Live-Bestand.

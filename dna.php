@@ -136,7 +136,7 @@ include __DIR__ . '/includes/header.php';
                         <td>
                             <a href="dna_matches.php?test_id=<?= $tid ?>"><?= $matchCount ?></a>
                             <?php if ($linkedCount > 0): ?>
-                                <span class="u-font-size-12px u-color-text-dim">(<?= e(L('dna.linked_count', (string)$linkedCount)) ?>)</span>
+                                <span class="u-font-size-12px u-color-text-dim">(<?= e(Lp('dna.linked_count', $linkedCount, (string)$linkedCount)) ?>)</span>
                             <?php endif; ?>
                         </td>
                         <?php if (is_editor()): ?>

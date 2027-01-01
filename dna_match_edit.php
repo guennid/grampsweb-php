@@ -222,7 +222,7 @@ include __DIR__ . '/includes/header.php';
             <p class="u-margin-0-0-8px u-font-size-14px">
                 <strong><?= e((string)$common['relationship']) ?></strong>
                 <span class="u-color-text-dim u-font-size-13px">
-                    &middot; <?= e(L('dna.common_found', (string)$common['common_count'])) ?>
+                    &middot; <?= e(Lp('dna.common_found', (int)$common['common_count'], (string)$common['common_count'])) ?>
                 </span>
             </p>
             <ul class="dna-common-list">
@@ -245,7 +245,7 @@ include __DIR__ . '/includes/header.php';
             </ul>
             <?php if ((int)$common['common_count'] > $shown): ?>
                 <p class="u-margin-6px-0-0 u-font-size-12px u-color-text-dim">
-                    <?= e(L('dna.common_more', (string)((int)$common['common_count'] - $shown))) ?>
+                    <?= e(Lp('dna.common_more', (int)$common['common_count'] - $shown, (string)((int)$common['common_count'] - $shown))) ?>
                 </p>
             <?php endif; ?>
         <?php endif; ?>

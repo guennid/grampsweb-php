@@ -203,7 +203,7 @@ include __DIR__ . '/includes/header.php';
                             $elabel = (string)$en['gramps_id'];
                         }
                         $ts = strtotime((string)$en['deleted_at']);
-                        $exact = $ts ? date('d.m.Y H:i', $ts) : (string)$en['deleted_at'];
+                        $exact = $ts ? fmt_datetime(date('Y-m-d H:i:s', $ts)) : (string)$en['deleted_at'];
                     ?>
                         <tr>
                             <td><?= e($tlabel) ?></td>

@@ -22,7 +22,7 @@ if ((current_user()['role'] ?? '') !== 'admin') {
 
 $section = (string)($_GET['section'] ?? 'einstellungen');
 if ($section === 'sprache') { $section = 'einstellungen'; } // Alt-Link abfangen
-if (!in_array($section, ['einstellungen', 'benutzer', 'freigaben', 'system'], true)) {
+if (!in_array($section, ['einstellungen', 'benutzer', 'freigaben', 'sprachen', 'system'], true)) {
     $section = 'einstellungen';
 }
 share_ensure_schema();
@@ -290,13 +290,15 @@ include __DIR__ . '/includes/header.php';
 ?>
 
 <!-- ---------- Reiter ---------- -->
-<div class="u-display-flex u-gap-8px u-margin-0-0-16px">
+<div class="u-display-flex u-flex-wrap-wrap u-gap-8px u-margin-0-0-16px">
     <a class="btn <?= $section === 'einstellungen' ? '' : 'btn-outline' ?>"
        href="admin.php?section=einstellungen"><?= e(L('admin.tab_settings')) ?></a>
     <a class="btn <?= $section === 'benutzer' ? '' : 'btn-outline' ?>"
        href="admin.php?section=benutzer"><?= e(L('admin.tab_users')) ?></a>
     <a class="btn <?= $section === 'freigaben' ? '' : 'btn-outline' ?>"
        href="admin.php?section=freigaben"><?= e(L('admin.tab_shares')) ?></a>
+    <a class="btn <?= $section === 'sprachen' ? '' : 'btn-outline' ?>"
+       href="admin.php?section=sprachen"><?= e(L('admin.tab_languages')) ?></a>
     <a class="btn <?= $section === 'system' ? '' : 'btn-outline' ?>"
        href="admin.php?section=system"><?= e(L('admin.tab_system')) ?></a>
 </div>
@@ -411,6 +413,8 @@ include __DIR__ . '/includes/header.php';
     <?php include __DIR__ . '/includes/users_page.php'; ?>
 <?php elseif ($section === 'freigaben'): ?>
     <?php include __DIR__ . '/includes/share_page.php'; ?>
+<?php elseif ($section === 'sprachen'): ?>
+    <?php include __DIR__ . '/includes/lang_page.php'; ?>
 <?php else: ?>
     <?php include __DIR__ . '/includes/system_status.php'; ?>
 <?php endif; ?>

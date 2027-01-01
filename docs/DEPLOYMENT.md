@@ -177,8 +177,20 @@ beim Import und beim Bearbeiten von Personen).
   Öffentliche Lese-Links werden unter **Administration → Freigaben** mit
   Ablaufdatum erstellt, nur als SHA-256-Hash gespeichert und können jederzeit
   widerrufen werden; sie sind wie Gäste schreibgeschützt und maskiert.
-- **Sprachen:** Deutsch/Englisch; Standardsprache im Admin-Bereich. Neue
-  UI-Texte immer in `lang/de.php` und `lang/en.php` pflegen.
+- **Sprachen:** Deutsch, Englisch, Italienisch, Französisch und Spanisch;
+  Standardsprache im Admin-Bereich (`admin.php?section=einstellungen`) wählbar.
+  Neue UI-Texte immer in allen fünf Sprachdateien (`lang/de.php`, `lang/en.php`,
+  `lang/it.php`, `lang/fr.php`, `lang/es.php`) pflegen; Platzhalter (`%s`/`%d`)
+  und HTML-Auszeichnungen unverändert übernehmen. Die Admin-Übersicht
+  **Administration → Übersetzungen** (`admin.php?section=sprachen`) prüft
+  Abdeckung, fehlende/überzählige Schlüssel, Platzhalter, Pluralformen sowie
+  Datums-/Pluralregeln je Sprache; `php test/lang_test.php` automatisiert dies.
+  Datums- und Pluralformate werden zentral in `includes/functions.php`
+  (`fmt_date`, `fmt_datetime`, `fmt_date_long`, `Lp`) verwaltet.
+- **Übersetzungen aktualisieren:** Nach dem Bearbeiten einer Sprachdatei
+  `php -l lang/<code>.php` und `php test/lang_test.php` ausführen und die
+  Datei in die Live-Webroot synchronisieren. Fehlende Schlüssel werden zur
+  Laufzeit über Englisch/Deutsch aufgefangen; die Admin-Seite zeigt sie an.
 
 ## 8. Fehlersuche WebSync
 

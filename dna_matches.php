@@ -118,7 +118,7 @@ include __DIR__ . '/includes/header.php';
 
 <div class="card">
     <p class="u-margin-0-0-10px u-font-size-13px u-color-text-dim">
-        <?= e(L('dna.results_found', (string)$result['total'])) ?>
+        <?= e(Lp('dna.results_found', (int)$result['total'], (string)$result['total'])) ?>
     </p>
 
     <?php if (!$result['rows']): ?>
@@ -192,7 +192,7 @@ include __DIR__ . '/includes/header.php';
                             <?php if ($m['shared_cm'] !== null): ?>
                                 <strong><?= e(dna_format_cm($m['shared_cm'])) ?> cM</strong>
                                 <?php if ($m['segments'] !== null): ?>
-                                    <br><span class="u-font-size-12px u-color-text-dim"><?= e(L('dna.segments_count', (string)(int)$m['segments'])) ?></span>
+                                    <br><span class="u-font-size-12px u-color-text-dim"><?= e(Lp('dna.segments_count', (int)$m['segments'], (string)(int)$m['segments'])) ?></span>
                                 <?php endif; ?>
                                 <?php if ($m['longest_cm'] !== null): ?>
                                     <br><span class="u-font-size-12px u-color-text-dim"><?= e(L('dna.longest_cm', dna_format_cm($m['longest_cm']))) ?></span>
@@ -229,7 +229,7 @@ include __DIR__ . '/includes/header.php';
                                     echo '</ul>';
                                     $remaining = (int)$common['common_count'] - $shown;
                                     if ($remaining > 0) {
-                                        echo '<span class="u-font-size-12px u-color-text-dim">' . e(L('dna.common_more', (string)$remaining)) . '</span>';
+                                        echo '<span class="u-font-size-12px u-color-text-dim">' . e(Lp('dna.common_more', (int)$remaining, (string)$remaining)) . '</span>';
                                     }
                                 }
                             }

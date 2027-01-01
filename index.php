@@ -199,7 +199,7 @@ include __DIR__ . '/includes/header.php';
                     <a href="blog_post.php?id=<?= (int)$latest_post['id'] ?>"><?= e($latest_post['title']) ?></a>
                 </p>
                 <p class="u-margin-4px-0-0 u-font-size-12px u-color-text-dim">
-                    <?= e(date(L('index.date_long'), strtotime($latest_post['published_at']))) ?>
+                    <?= e(fmt_date_long((string)$latest_post['published_at'])) ?>
                 </p>
             <?php else: ?>
                 <p class="u-color-text-dim"><?= e(L('index.no_blog')) ?></p>

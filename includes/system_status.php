@@ -29,7 +29,7 @@ $typeLabels = [
 ];
 $fmtTime = static function (string $dt): string {
     $ts = strtotime($dt);
-    return $ts ? date('d.m.Y H:i:s', $ts) : $dt;
+    return $ts ? fmt_datetime($dt, true) : $dt;
 };
 ?>
 

@@ -142,7 +142,7 @@ function nav_link(string $href, string $label, string $key, string $active, stri
                 &#128274; <strong><?= e(L('privacy.share_access')) ?></strong><br>
                 <?php $shareLink = share_link_current(); ?>
                 <?php if ($shareLink !== null): ?>
-                    <?= e(L('privacy.share_valid_until', date('d.m.Y H:i', strtotime((string)$shareLink['expires_at'])))) ?><br>
+                    <?= e(L('privacy.share_valid_until', fmt_datetime((string)$shareLink['expires_at']))) ?><br>
                 <?php endif; ?>
                 <a href="login.php"><?= e(L('common.login')) ?></a>
             <?php endif; ?>
@@ -165,7 +165,7 @@ function nav_link(string $href, string $label, string $key, string $active, stri
         <main class="content" id="main-content" tabindex="-1">
         <?php if ($user === null && ($shareLinkBanner = share_link_current()) !== null): ?>
             <div class="card u-margin-bottom-12px u-font-size-13px privacy-share-banner">
-                &#128274; <?= e(L('privacy.share_banner', date('d.m.Y H:i', strtotime((string)$shareLinkBanner['expires_at'])))) ?>
+                &#128274; <?= e(L('privacy.share_banner', fmt_datetime((string)$shareLinkBanner['expires_at']))) ?>
             </div>
         <?php elseif ($user !== null && is_privacy_restricted()): ?>
             <div class="card u-margin-bottom-12px u-font-size-13px privacy-share-banner">

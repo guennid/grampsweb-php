@@ -110,7 +110,7 @@ $pwPolicy   = $pwPolicy ?? password_policy_settings();
                         <?php endif; ?>
                     </form>
                 </td>
-                <td class="u-font-size-13px u-color-text-dim"><?= e(date('d.m.Y', strtotime($u['created_at']))) ?></td>
+                <td class="u-font-size-13px u-color-text-dim"><?= e(fmt_date((string)$u['created_at'])) ?></td>
                 <td>
                     <div class="u-display-flex u-gap-6px u-align-items-center">
                         <form class="u-display-flex u-gap-6px" method="post" action="admin.php?section=benutzer">

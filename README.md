@@ -38,7 +38,8 @@ Webspace oder mit XAMPP/LAMP läuft.
 | **Monitoring & Systemstatus:** zentrales Fehlerlog, PHP/Extensions, DB-Größe, Import-Worker/Cron-Status, Medien-Waisen prüfen/aufräumen (optional mit Backup), Health-Endpunkt | ✅ `admin.php?section=system`, `health.php`, `includes/monitoring_lib.php` |
 | **Fehlerbehandlung & Produktionsmodus:** `display_errors` in Produktion aus, zentrales Fehlerlog (DB + rotierende Datei), saubere 403/404/500-Seiten, HTTPS-/Installer-Hinweise im Systemstatus und Installer | ✅ `error.php`, `.htaccess`, `includes/monitoring_lib.php`, `config.php` |
 | **Automatisierte Tests & CI:** `php -l` über alle Dateien, PHPStan (Level 3), isolierte Tests für Import (Gramps/GEDCOM), Medien-Dedup/Cleanup, CRUD/Papierkorb und WebSync; GitHub-Actions-Matrix PHP 7.4/8.2 mit MariaDB | ✅ `test/`, `composer.json`, `phpstan.neon`, `.github/workflows/ci.yml` |
-| Sprachen Deutsch / Englisch (umschaltbar, Standardsprache im Admin-Bereich) | ✅ `lang/de.php`, `lang/en.php` |
+| **Sprachen Deutsch / Englisch / Italienisch / Französisch / Spanisch** (umschaltbar, Standardsprache im Admin-Bereich); sprachabhängige Datums- und Pluralformate | ✅ `lang/de.php`, `lang/en.php`, `lang/it.php`, `lang/fr.php`, `lang/es.php`, `includes/functions.php` |
+| **Übersetzungsverwaltung:** Admin-Reiter „Übersetzungen“ mit Schlüsselabdeckung, fehlenden/überzähligen Schlüsseln, Platzhalter- und Pluralprüfung je Sprache; `lang_audit()` | ✅ `admin.php?section=sprachen`, `includes/lang_page.php` |
 | **Modernes UI & Barrierefreiheit:** helles Designsystem mit Systemschriften, Sticky-Topbar, mobile Off-Canvas-Navigation, Skip-Link, Fokus-Indikatoren, Dialog-Fokusfallen, Touch-Ziele und `prefers-reduced-motion` | ✅ `assets/css/style.css`, `assets/js/ui.js`, `includes/header.php` |
 | **Interaktive Landkarte:** Orte und Ereignisse mit Koordinaten auf OpenStreetMap (Leaflet + MarkerCluster, lokal eingebunden), Cluster, Filter nach Zeitraum, Ereignis- und Ortstyp, Popups mit Links zu Ort, Ereignis und Personen (DSGVO-gefiltert für Gäste) | ✅ `map.php`, `map_data.php`, `includes/map_lib.php`, `assets/js/map.js` |
 | **DNA-Verwaltung:** DNA-Tests (Anbieter, Testart, Kit-ID, Testdatum, Link, Notizen) und genetische Matches mit Zuordnung zu Personen im Baum; gemeinsame Vorfahren werden automatisch aus dem Stammbaum berechnet (Verwandtschaftsgrad, Generationenabstand); Match-Liste mit Suche und Filtern nach Test, Zuordnung, cM-Bereich und Sortierung; nur für `admin`/`editor`/`viewer`, für Gäste und Lese-Links gesperrt | ✅ `dna.php`, `dna_test_edit.php`, `dna_matches.php`, `dna_match_edit.php`, `includes/dna_lib.php` |
@@ -382,7 +383,7 @@ grampsweb-php/
 ├── import.php / import_status.php / import_tick.php
 ├── import_worker.php / import_worker_cron.php
 ├── exportxml.php / export.php / exportcsv.php / exportmedia.php
-├── admin.php               # Administration (Einstellungen, Benutzer, Freigaben, Systemstatus)
+├── admin.php               # Administration (Einstellungen, Benutzer, Freigaben, Übersetzungen, Systemstatus)
 ├── health.php              # Health-Endpunkt (JSON, 200/503, ohne Login)
 ├── users.php               # Alte Adresse → admin.php
 ├── reports.php             # Berichte (Druck/PDF)
@@ -421,11 +422,13 @@ grampsweb-php/
 │   ├── reports_lib.php     # Berichtskatalog, Berichte, HTML-/Druck-/PDF-Ausgabe
 │   ├── map_lib.php         # Kartenfilter, Marker-Daten (DSGVO-gefiltert)
 │   ├── dna_lib.php         # DNA-Schema/Validierung, Match-Suche, gemeinsame Vorfahren
+│   ├── lang_page.php       # Admin-Seite Übersetzungen (Abdeckung, Platzhalter, Datums-/Pluralregeln)
 │   ├── system_status.php   # Admin-Seite Systemstatus/Monitoring
 │   ├── fpdf.php            # PDF-Bibliothek für Berichte
 │   └── .htaccess           # Sperrt direkten Web-Zugriff auf Includes
 ├── logs/                   # Laufzeit-Fehlerlog (error.log + Rotation; .htaccess schützt)
-├── lang/de.php / lang/en.php  # Sprachdateien (1458 Schlüssel je Sprache)
+├── lang/                   # Sprachdateien de/en/it/fr/es (1503 Schlüssel je Sprache, UTF-8 ohne BOM, CRLF)
+├── assets/img/flags/       # Sprachflaggen (de, gb, it, fr, es)
 ├── assets/css/style.css    # Designsystem (Tokens, moderne Optik, Mobile, A11y)
 ├── assets/css/utilities.css # Utility-Klassen (Ersatz statischer Inline-Styles)
 ├── assets/css/tree-print.css / report-print.css (+ -landscape) # Druck-Layouts
@@ -454,6 +457,7 @@ grampsweb-php/
 │   ├── websync_queue_test.php # WebSync JSONL, Konfliktprotokoll, Queue/Resume (isoliert)
 │   ├── duplicates_test.php    # name_key-Migration, Dubletten-Pagination, Merge/Undo
 │   ├── install_test.php       # Installer-Schema (52 Tabellen), Upgrade/Migration, name_key
+│   ├── lang_test.php          # Sprachen/Parität, Platzhalter, Pluralformen, Datumsformate, Admin-Werkzeug
 │   ├── lint.php / run_tests.php / ci_setup_db.php / server_router.php
 │   └── ingalls.gramps / periodical.gramps / ... (Fixtures)
 
@@ -810,6 +814,40 @@ entfernt, sofern sie nicht mehr referenziert ist.
   Logordners und zeigt das Ergebnis im Systemstatus. `install.php` selbst
   warnt bei bereits abgeschlossener Installation und bei HTTP-Betrieb.
 
+## Mehrsprachigkeit und Übersetzungen
+
+- **Sprachen:** Deutsch (`de`), Englisch (`en`), Italienisch (`it`), Französisch (`fr`)
+  und Spanisch (`es`); umschaltbar über den Sprachumschalter im Kopfbereich
+  (`lang_switch.php`, Session/Cookie sowie dauerhaft am Benutzerkonto), die
+  Standardsprache wird im Admin-Bereich festgelegt. Jede Sprachdatei enthält
+  dieselben 1503 Schlüssel (UTF-8 ohne BOM, CRLF).
+- **Fallback:** `L()` sucht den Schlüssel in der aktuellen Sprache, danach auf
+  Englisch, dann auf Deutsch und gibt zuletzt den Schlüssel selbst aus. Fehlende
+  Übersetzungen fallen nicht auf leere Texte zurück.
+- **Pluralformen:** `Lp('schluessel', $anzahl, ...)` wählt zwischen
+  `schluessel.one` und `schluessel.other` (Deutsch/Englisch/Italienisch/Spanisch:
+  Einzahl nur bei 1; Französisch: 0 und 1 sind Einzahl). Gepflegte Pluralbasen:
+  Zeitangaben (`time.*_ago`), DNA-Treffer/Segmente/Vorfahren, Suchtreffer,
+  Listenzähler und Berichtszähler.
+- **Datums- und Zeitformate:** `fmt_date()`/`fmt_datetime()` nutzen je Sprache
+  `lang_date_format()` (DE `d.m.Y`, EN `Y-m-d`, IT/FR/ES `d/m/Y`);
+  `fmt_date_long()` liefert lange Datumsangaben mit lokalisierten Monats- und
+  Wochentagsnamen (z. B. „15. Januar 2027“, „January 15, 2027“,
+  „15 gennaio 2027“, „15 janvier 2027“, „15 de enero de 2027“). Weitere
+  Helfer: `lang_month_names()`, `lang_weekday_names()`, `lang_datetime_format()`.
+- **Werkzeug für Übersetzungen:** `lang_audit()` prüft je Sprache fehlende,
+  überzählige und leere Schlüssel, Platzhalterabweichungen (`%s`/`%d`) sowie
+  fehlende Pluralformen. Die Admin-Seite **Administration → Übersetzungen**
+  (`admin.php?section=sprachen`, `includes/lang_page.php`) zeigt eine Übersicht
+  mit Schlüsselzahl, Datumsformat, Pluralregel und Beispieldaten sowie die
+  konkreten Fehlerschlüssel. `test/lang_test.php` automatisiert dieselben
+  Prüfungen inkl. Parität, HTML-Auszeichnungen, Datumsformaten und Pluralregeln.
+- **Neue UI-Texte:** Schlüssel zuerst in `lang/de.php` und `lang/en.php`
+  ergänzen, danach in `lang/it.php`, `lang/fr.php` und `lang/es.php` nachtragen;
+  `%s`/`%d`-Platzhalter und HTML-Auszeichnungen (`<strong>`, `<code>`, …)
+  unverändert übernehmen. Neue Schlüssel für die Admin-Übersicht werden in
+  allen fünf Dateien gepflegt.
+
 ## Tests und CI
 
 Die automatisierte Testsuite liegt unter `test/` (nur im Git-Repo, nicht in der
@@ -844,9 +882,11 @@ php test/websync_test.php        # WebSync End-to-End gegen laufenden Server
   `duplicates_test.php` (name_key-Migration/Index, Pflege bei CRUD/Import/Merge/Undo,
   paginierte Person-/Familien-/Orts-Dubletten), `install_test.php` (frische Installation
   mit 52 Tabellen, Upgrade älterer Stände, name_key-Backfill), `map_test.php`
-  (Kartenfilter/-marker, DSGVO, Leaflet/CSP) und `dna_test.php` (DNA-Tests und
+  (Kartenfilter/-marker, DSGVO, Leaflet/CSP), `dna_test.php` (DNA-Tests und
   Matches, Validierung, Personenauflösung, gemeinsame Vorfahren, Suche/Filter/
-  Pagination, Zugriffsschutz).
+  Pagination, Zugriffsschutz) und `lang_test.php` (fünf Sprachen mit Parität,
+  Platzhalter-/HTML-Prüfung, Pluralformen inkl. französischer 0/1-Regel,
+  Datums-/Monatsformate, Admin-Werkzeug, Flaggen, UTF-8/CRLF).
   Sie legen temporaere Datenbanken und Medienordner an und raeumen sie am Ende
   vollstaendig auf; Live-Daten und `assets/media/` werden nie beruehrt.
 - **Testkonfiguration:** Fuer CI/Testlaeufe werden `GRAMPS_TEST_DB_NAME`,
