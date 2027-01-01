@@ -353,11 +353,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ref_action'] ?? '') !== ''
     }
 }
 
-// Alle Personen fuer die Auswahl-Listen (Partner, Kind, Verbindung)
-$allPeople = db()->query(
-    "SELECT id, gramps_id, prefix, given_name, surname FROM people ORDER BY surname, given_name, prefix"
-)->fetchAll();
-
 /** Anzeigename: bevorzugt primärer Name aus person_names, sonst people-Spalten */
 function person_name(array $p): string
 {
@@ -677,16 +672,6 @@ include __DIR__ . '/includes/header.php';
                 <p style="margin:0 0 10px;color:#c62828;font-size:14px"><?= e($relError) ?></p>
             <?php endif; ?>
 
-            <?php if (is_editor()): ?>
-                <datalist id="people-search-dl">
-                    <?php foreach ($allPeople as $p): ?>
-                        <?php // value = reine Gramps-ID (zuverlaessig aufloesbar),
-                              //angezeigt wird "ID · Name" ?>
-                        <option value="<?= e((string)$p['gramps_id']) ?>"><?= e($p['gramps_id'] . ' · ' . trim($p['prefix'] . ' ' . $p['given_name'] . ' ' . $p['surname'])) ?></option>
-                    <?php endforeach; ?>
-                </datalist>
-            <?php endif; ?>
-
             <?php if ($ownFamilies): ?>
                 <h4 style="margin:8px 0 6px;font-size:14px"><?= e(L('person.own_families')) ?></h4>
                 <?php foreach ($ownFamilies as $f):
@@ -744,7 +729,7 @@ include __DIR__ . '/includes/header.php';
                                 <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                                 <input type="hidden" name="rel_action" value="add_child">
                                 <input type="hidden" name="family_id" value="<?= (int)$f['id'] ?>">
-                                <input type="text" name="child_id" list="people-search-dl"
+                                <input type="text" name="child_id" data-people-picker="1"
                                        style="max-width:280px" autocomplete="off"
                                        placeholder="<?= e(L('person.search_child')) ?>">
                                 <button class="btn btn-sm"><?= e(L('family.add_child_btn')) ?></button>
@@ -1119,7 +1104,7 @@ function openDlg(id) {
         <input type="hidden" name="rel_action" value="new_family">
         <h3><?= e(L('family.new_title')) ?></h3>
         <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
-            <input type="text" name="partner_id" list="people-search-dl"
+            <input type="text" name="partner_id" data-people-picker="1"
                    style="max-width:280px" autocomplete="off"
                    placeholder="<?= e(L('person.search_partner')) ?>">
             <input type="text" name="rel_type" placeholder="<?= e(L('person.rel_type_placeholder')) ?>" style="max-width:170px">
@@ -1141,9 +1126,9 @@ function openDlg(id) {
         <input type="hidden" name="rel_action" value="new_parents">
         <h3><?= e(L('person.new_parents')) ?></h3>
         <div style="display:flex;flex-direction:column;gap:8px">
-            <input type="text" name="father_id" list="people-search-dl" autocomplete="off"
+            <input type="text" name="father_id" data-people-picker="1" autocomplete="off"
                    style="max-width:280px" placeholder="<?= e(L('person.father')) ?> *">
-            <input type="text" name="mother_id" list="people-search-dl" autocomplete="off"
+            <input type="text" name="mother_id" data-people-picker="1" autocomplete="off"
                    style="max-width:280px" placeholder="<?= e(L('person.mother')) ?>">
             <label style="font-size:13px;display:flex;gap:6px;align-items:center">
                 <input type="checkbox" name="replace_parents" value="1">
@@ -1166,7 +1151,7 @@ function openDlg(id) {
         <input type="hidden" name="rel_action" value="new_assoc">
         <h3><?= e(L('person.new_assoc_title')) ?></h3>
         <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
-            <input type="text" name="other_id" list="people-search-dl"
+            <input type="text" name="other_id" data-people-picker="1"
                    style="max-width:280px" autocomplete="off"
                    placeholder="<?= e(L('person.search_person')) ?>">
             <input type="text" name="assoc_type" placeholder="<?= e(L('person.assoc_type_placeholder')) ?>" style="max-width:200px">

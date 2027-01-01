@@ -389,6 +389,7 @@ return [
     'index.anniversaries' => 'Anniversaries',
     'index.years_ago' => '%s years ago',
     'index.no_anniversaries' => 'There are no anniversaries in the database today.',
+    'index.anniversaries_more' => '… and %s more',
     'index.recent_changes' => 'Recently changed objects',
     'index.changed_by' => 'by',
     'index.no_changes' => 'No changes logged yet.',

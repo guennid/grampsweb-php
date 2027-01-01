@@ -161,7 +161,7 @@ $queries = [
     // vorkommen muss - siehe search_like_cond() in functions.php
     'people' => [
         'sql'    => 'SELECT * FROM people',
-        'exprs'  => ['CONCAT_WS(" ", given_name, surname, gramps_id)'],
+        'exprs'  => ['given_name', 'surname', 'gramps_id'],
         'order'  => 'surname, given_name',
     ],
     'families' => [
@@ -174,43 +174,43 @@ $queries = [
                      FROM families f
                      LEFT JOIN people h ON h.id = f.husband_id
                      LEFT JOIN people w ON w.id = f.wife_id',
-        'exprs'  => ['CONCAT_WS(" ", h.given_name, h.surname, w.given_name, w.surname, f.gramps_id)'],
+        'exprs'  => ['h.given_name', 'h.surname', 'w.given_name', 'w.surname', 'f.gramps_id'],
         'order'  => 'f.gramps_id',
     ],
     'events' => [
         'sql'    => 'SELECT ev.*, p.name AS place_name
                      FROM events ev
                      LEFT JOIN places p ON p.id = ev.place_id',
-        'exprs'  => ['CONCAT_WS(" ", ev.description, ev.event_type, ev.gramps_id)'],
+        'exprs'  => ['ev.description', 'ev.event_type', 'ev.gramps_id'],
         'order'  => 'ev.date_val',
     ],
     'places' => [
         'sql'    => 'SELECT * FROM places',
-        'exprs'  => ['CONCAT_WS(" ", name, gramps_id)'],
+        'exprs'  => ['name', 'gramps_id'],
         'order'  => 'name',
     ],
     'sources' => [
         'sql'    => 'SELECT * FROM sources',
-        'exprs'  => ['CONCAT_WS(" ", title, author, gramps_id)'],
+        'exprs'  => ['title', 'author', 'gramps_id'],
         'order'  => 'gramps_id',
     ],
     'citations' => [
         'sql'    => 'SELECT c.*, s.title AS source_title
                      FROM citations c
                      LEFT JOIN sources s ON s.id = c.source_id',
-        'exprs'  => ['CONCAT_WS(" ", c.text, c.page, c.gramps_id)'],
+        'exprs'  => ['c.text', 'c.page', 'c.gramps_id'],
         'order'  => 'c.gramps_id',
     ],
     'repositories' => [
         'sql'    => 'SELECT * FROM repositories',
-        'exprs'  => ['CONCAT_WS(" ", name, gramps_id)'],
+        'exprs'  => ['name', 'gramps_id'],
         'order'  => 'name',
     ],
     'notes' => [
         'sql'    => 'SELECT n.*, CONCAT(p.given_name," ",p.surname) AS person_name
                      FROM notes n
                      LEFT JOIN people p ON p.id = n.person_id',
-        'exprs'  => ['CONCAT_WS(" ", n.text, n.gramps_id)'],
+        'exprs'  => ['n.text', 'n.gramps_id'],
         'order'  => 'n.gramps_id',
     ],
     'media' => [
@@ -219,7 +219,7 @@ $queries = [
                         p.id AS person_pk
                      FROM media m
                      LEFT JOIN people p ON p.id = m.person_id',
-        'exprs'  => ['CONCAT_WS(" ", m.title, m.description, m.gramps_id)'],
+        'exprs'  => ['m.title', 'm.description', 'm.gramps_id'],
         'order'  => 'm.gramps_id',
     ],
 ];
@@ -232,8 +232,9 @@ $sortMaps = [
         'sex'       => 'sex',
         'birth'     => 'birth_date',
         'death'     => 'death_date',
-        'parents'   => '(SELECT COUNT(*) FROM family_children fc2 WHERE fc2.child_id = people.id)',
-        'children'  => '(SELECT COUNT(*) FROM family_children fc2 JOIN families f2 ON f2.id = fc2.family_id WHERE f2.husband_id = people.id OR f2.wife_id = people.id)',
+        // Sortier-Werte werden als LEFT-JOIN-Aggregat berechnet (siehe unten)
+        'parents'   => 'sort_parents',
+        'children'  => 'sort_children',
     ],
     'families' => [
         'gramps_id' => 'f.gramps_id',
@@ -288,6 +289,46 @@ $sortMaps = [
 ];
 
 $plan     = $queries[$type];
+$sortMap  = $sortMaps[$type] ?? [];
+$sort     = (string)($_GET['sort'] ?? '');
+$dir      = (($_GET['dir'] ?? '') === 'desc') ? 'desc' : 'asc';
+if ($sort !== '' && !isset($sortMap[$sort])) {
+    $sort = '';
+}
+
+// Performance: Statt einer korrelierten Subquery je Person (bei 37k Personen
+// + 27k Familienkindern Minuten) wird die Anzahl einmal aggregiert und als
+// abgeleitete Tabelle gejoint. Ergebnis ist identisch (Anzahl Kinder ueber
+// alle Familien, in denen die Person Ehepartner ist; Anzahl Eltern).
+if ($type === 'people' && $sort === 'children') {
+    $plan['sql'] = 'SELECT p.*, COALESCE(cc.cnt, 0) AS sort_children
+                      FROM people p
+                      LEFT JOIN (
+                          SELECT pid, SUM(cnt) AS cnt FROM (
+                              SELECT f.husband_id AS pid, COUNT(*) AS cnt
+                                FROM families f
+                                JOIN family_children fc ON fc.family_id = f.id
+                               WHERE f.husband_id IS NOT NULL
+                               GROUP BY f.husband_id
+                              UNION ALL
+                              SELECT f.wife_id AS pid, COUNT(*) AS cnt
+                                FROM families f
+                                JOIN family_children fc ON fc.family_id = f.id
+                               WHERE f.wife_id IS NOT NULL
+                                 AND (f.husband_id IS NULL OR f.husband_id <> f.wife_id)
+                               GROUP BY f.wife_id
+                          ) u GROUP BY pid
+                      ) cc ON cc.pid = p.id';
+} elseif ($type === 'people' && $sort === 'parents') {
+    $plan['sql'] = 'SELECT p.*, COALESCE(pc.cnt, 0) AS sort_parents
+                      FROM people p
+                      LEFT JOIN (
+                          SELECT child_id AS pid, COUNT(*) AS cnt
+                            FROM family_children
+                           GROUP BY child_id
+                      ) pc ON pc.pid = p.id';
+}
+
 $where    = '';
 $params   = [];
 if ($q !== '') {
@@ -296,7 +337,7 @@ if ($q !== '') {
         // (person_names), damit z.B. auch "Guenter Michael Denz" findet,
         // wer im Datenbestand als "Guent(er) …" bzw. "Guenter …" gespeichert ist
         [$c1, $p1] = search_like_cond($plan['exprs'], $q);
-        [$c2, $p2] = search_like_cond(['CONCAT_WS(" ", pn.prefix, pn.given_names, pn.surname)'], $q);
+        [$c2, $p2] = search_like_cond(['pn.prefix', 'pn.given_names', 'pn.surname'], $q);
         $where  = ' WHERE ' . $c1 . ' OR id IN (SELECT person_id FROM person_names pn WHERE ' . $c2 . ')';
         $params = array_merge($p1, $p2);
     } else {
@@ -306,15 +347,18 @@ if ($q !== '') {
 }
 
 // Sortierung aus der URL (nur erlaubte Spalten, Richtung nur asc/desc)
-$sortMap = $sortMaps[$type] ?? [];
-$sort    = (string)($_GET['sort'] ?? '');
-$dir     = (($_GET['dir'] ?? '') === 'desc') ? 'desc' : 'asc';
 if ($sort !== '' && isset($sortMap[$sort])) {
     $d       = $dir === 'desc' ? 'DESC' : 'ASC';
     $orderBy = implode(', ', array_map(
         static fn(string $p): string => trim($p) . ' ' . $d,
         explode(',', $sortMap[$sort])
     ));
+    // Bei Personen mit Sortierung nach Anzahl Kindern/Eltern zusaetzlich
+    // stabil nach Name/ID sortieren (sonst ist die Reihenfolge bei
+    // Gleichstand zwischen den Seiten nicht deterministisch).
+    if ($type === 'people' && ($sort === 'children' || $sort === 'parents')) {
+        $orderBy .= ', p.surname ' . $d . ', p.given_name ' . $d . ', p.id ' . $d;
+    }
 } else {
     $sort    = '';
     $orderBy = $plan['order'];

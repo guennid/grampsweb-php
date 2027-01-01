@@ -187,11 +187,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['fevt_action'] ?? '') !== '
     }
 }
 
-// Alle Personen fuer die Auswahl-Listen
-$allPeople = db()->query(
-    "SELECT id, gramps_id, prefix, given_name, surname FROM people ORDER BY surname, given_name, prefix"
-)->fetchAll();
-
 // Notizen
 $stmt = db()->prepare(
     'SELECT n.* FROM note_links nl JOIN notes n ON n.id = nl.note_id
@@ -334,13 +329,6 @@ include __DIR__ . '/includes/header.php';
         <?php endif; ?>
 
         <?php if (is_editor()): ?>
-            <datalist id="people-search-dl">
-                <?php foreach ($allPeople as $p): ?>
-                    <?php // value = reine Gramps-ID (zuverlaessig aufloesbar),
-                          //angezeigt wird "ID · Name" ?>
-                    <option value="<?= e((string)$p['gramps_id']) ?>"><?= e($p['gramps_id'] . ' · ' . trim($p['prefix'] . ' ' . $p['given_name'] . ' ' . $p['surname'])) ?></option>
-                <?php endforeach; ?>
-            </datalist>
             <div class="card">
                 <h3><?= e(L('family.partners_title')) ?></h3>
                 <?php foreach (['husband' => [L('family.husband_slot'), $family['husband_id']], 'wife' => [L('family.wife_slot'), $family['wife_id']]] as $slot => [$label, $curId]):
@@ -360,7 +348,7 @@ include __DIR__ . '/includes/header.php';
                             <?= e($label) ?><?= $curId ? ' (' . e(L('family.current', $curName)) . ')' : ':' ?>
                         </label>
                         <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
-                            <input type="text" name="person_id" list="people-search-dl"
+                            <input type="text" name="person_id" data-people-picker="1"
                                    style="max-width:280px" autocomplete="off"
                                    placeholder="<?= e(L('common.search_name')) ?>">
                             <button class="btn btn-sm"><?= e(L('family.set_partner')) ?></button>
@@ -413,7 +401,7 @@ include __DIR__ . '/includes/header.php';
                         <?= e(L('family.add_child')) ?>
                     </label>
                     <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
-                        <input type="text" name="child_id" list="people-search-dl"
+                        <input type="text" name="child_id" data-people-picker="1"
                                style="max-width:280px" autocomplete="off"
                                placeholder="<?= e(L('common.search_name')) ?>">
                         <button class="btn btn-sm"><?= e(L('family.add_child_btn')) ?></button>

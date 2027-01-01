@@ -675,14 +675,6 @@ function ws_apply_transactions(PDO $pdo, array $items, array $user): array
     $map = ws_class_map();
     $errors = [];
 
-    // --- ID-Schnappschuss vor der Aenderung -------------------------
-    $oldIds = [];
-    foreach ($map as $info) {
-        foreach ($pdo->query('SELECT gramps_id, id FROM `' . $info['table'] . '`') as $r) {
-            $oldIds[$info['table']][$r['gramps_id']] = (int)$r['id'];
-        }
-    }
-
     // --- Ereignisse aus dem Batch vorab erfassen (fuer Familien-Heirat) --
     $batchEvents = [];
     foreach ($items as $item) {
@@ -710,6 +702,7 @@ function ws_apply_transactions(PDO $pdo, array $items, array $user): array
     $buckets = [];        // Section-Name =>Xml[]
     $deletes = [];        // Tabelle => gramps_id[]
     $handlePairs = [];    // [handle, gramps_id, ref_type]
+    $affectedGids = [];   // Tabelle => [gramps_id => true] (nur Batch-Objekte)
 
     foreach ($items as $i => $item) {
         if (!is_array($item)) {
@@ -760,6 +753,7 @@ function ws_apply_transactions(PDO $pdo, array $items, array $user): array
             $handle = '_' . $gid;
         }
         $handlePairs[] = [$handle, $gid, $info['ref']];
+        $affectedGids[$info['table']][$gid] = true;
 
         if ($type === 'delete') {
             $deletes[$info['table']][] = $gid;
@@ -779,6 +773,19 @@ function ws_apply_transactions(PDO $pdo, array $items, array $user): array
 
     if (empty($buckets) && empty($deletes) && empty($handlePairs)) {
         return ['ok' => true, 'applied' => 0, 'errors' => []];
+    }
+
+    // --- ID-Schnappschuss vor der Aenderung -------------------------
+    // Performance: Nur die Gramps-IDs des Batches nachschlagen statt alle
+    // Objekte aller Tabellen in PHP zu laden (vorher 37k Personen + 128k
+    // Ereignisse + ... pro Sync-Transaktion). ws_reconcile braucht alt->neu
+    // ausschliesslich fuer die tatsaechlich geaenderten/geloeschten Objekte.
+    $oldIds = [];
+    foreach ($affectedGids as $table => $set) {
+        $snap = ws_ids_snapshot($pdo, $table, array_keys($set));
+        if ($snap) {
+            $oldIds[$table] = $snap;
+        }
     }
 
     // --- Temporaere XML-Datei schreiben ------------------------------
@@ -994,12 +1001,10 @@ function ws_apply_transactions(PDO $pdo, array $items, array $user): array
  */
 function ws_reconcile(PDO $pdo, array $oldIds, array $deleted): void
 {
-    // --- neue IDs snapshots -----------------------------------------
+    // --- neue IDs snapshots (nur betroffene Gramps-IDs) --------------
     $newIds = [];
-    foreach (array_keys($oldIds) as $t) {
-        foreach ($pdo->query('SELECT gramps_id, id FROM `' . $t . '`') as $r) {
-            $newIds[$t][$r['gramps_id']] = (int)$r['id'];
-        }
+    foreach ($oldIds as $t => $olds) {
+        $newIds[$t] = ws_ids_snapshot($pdo, $t, array_keys($olds));
     }
 
     // Einfach-Fremdtoechter: [Quelltabelle, Zieltabelle, Spalte]
@@ -1220,6 +1225,26 @@ function ws_reconcile(PDO $pdo, array $oldIds, array $deleted): void
             }
         }
     }
+}
+
+/**
+ * Gramps-ID => interne ID fuer die uebergebenen IDs einer Tabelle.
+ * Leere Liste oder leeres Ergebnis liefert [].
+ */
+function ws_ids_snapshot(PDO $pdo, string $table, array $gids): array
+{
+    $gids = array_values(array_unique(array_map('strval', $gids)));
+    if (empty($gids)) {
+        return [];
+    }
+    $in = implode(',', array_fill(0, count($gids), '?'));
+    $st = $pdo->prepare('SELECT gramps_id, id FROM `' . $table . '` WHERE gramps_id IN (' . $in . ')');
+    $st->execute($gids);
+    $out = [];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $out[(string)$r['gramps_id']] = (int)$r['id'];
+    }
+    return $out;
 }
 
 /** Spaltennamen einer Tabelle (fuer INSERT-SELECT-Reparatur) */

@@ -391,6 +391,7 @@ return [
     'index.anniversaries' => 'Jahrestage',
     'index.years_ago' => 'vor %s Jahren',
     'index.no_anniversaries' => 'Heute sind keine Jahrestage in der Datenbank.',
+    'index.anniversaries_more' => '… und %s weitere',
     'index.recent_changes' => 'Zuletzt geänderte Objekte',
     'index.changed_by' => 'von',
     'index.no_changes' => 'Noch keine Änderungen protokolliert.',

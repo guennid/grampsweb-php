@@ -95,7 +95,7 @@ function tree_name(?array $p): string
  */
 function tree_search(PDO $pdo, string $q, int $limit = 20): array
 {
-    [$cond, $params] = search_like_cond(['CONCAT_WS(" ", pn.prefix, pn.given_names, pn.surname)'], $q);
+    [$cond, $params] = search_like_cond(['pn.prefix', 'pn.given_names', 'pn.surname'], $q);
     if ($cond === '') {
         return [];
     }

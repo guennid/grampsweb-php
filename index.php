@@ -14,17 +14,30 @@ $main = db()->query(
    ?? db()->query('SELECT * FROM people ORDER BY id LIMIT 1')->fetch();
 
 // --- Jahrestage: heute Geburtstag oder Todestag ---------------------
-$today_md = date('m-d');
-$stmt = db()->prepare(
-    "SELECT given_name, surname, prefix,
-            birth_date, death_date, birth_place, death_place
-       FROM people
-      WHERE (birth_date IS NOT NULL AND DATE_FORMAT(birth_date,'%m-%d') = ?)
-         OR (death_date IS NOT NULL AND DATE_FORMAT(death_date,'%m-%d') = ?)
-      ORDER BY birth_date"
-);
-$stmt->execute([$today_md, $today_md]);
-$anniversaries = $stmt->fetchAll();
+// Performance: MONTH()/DAY() statt DATE_FORMAT() pro Zeile und Ausgabe
+// auf die ersten 100 Eintraege begrenzt (am 01.01. sind es ~9.700).
+$today_md    = date('m-d');
+$today_month = (int)date('n');
+$today_day   = (int)date('j');
+$anniv_where = "(birth_date IS NOT NULL AND MONTH(birth_date) = ? AND DAY(birth_date) = ?)
+             OR (death_date IS NOT NULL AND MONTH(death_date) = ? AND DAY(death_date) = ?)";
+$anniv_limit = 100;
+$stmt = db()->prepare('SELECT COUNT(*) FROM people WHERE ' . $anniv_where);
+$stmt->execute([$today_month, $today_day, $today_month, $today_day]);
+$anniv_total = (int)$stmt->fetchColumn();
+$anniversaries = [];
+if ($anniv_total > 0) {
+    $stmt = db()->prepare(
+        'SELECT given_name, surname, prefix,
+                birth_date, death_date, birth_place, death_place
+           FROM people
+          WHERE ' . $anniv_where . '
+          ORDER BY birth_date
+          LIMIT ' . $anniv_limit
+    );
+    $stmt->execute([$today_month, $today_day, $today_month, $today_day]);
+    $anniversaries = $stmt->fetchAll();
+}
 
 // --- Zuletzt geaenderte Objekte -------------------------------------
 $recent = db()->query(
@@ -109,6 +122,11 @@ include __DIR__ . '/includes/header.php';
                 </li>
             <?php endforeach; ?>
             </ul>
+            <?php if ($anniv_total > count($anniversaries)): ?>
+                <p class="item-sub" style="margin:8px 0 0">
+                    <?= e(L('index.anniversaries_more', number_format($anniv_total - count($anniversaries), 0, ',', '.'))) ?>
+                </p>
+            <?php endif; ?>
         <?php else: ?>
             <p style="color:var(--text-dim)"><?= e(L('index.no_anniversaries')) ?></p>
         <?php endif; ?>
