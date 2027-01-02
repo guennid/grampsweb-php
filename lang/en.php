@@ -1962,4 +1962,13 @@ return [
     'quality.orphan_detail_total' => '%s orphaned link(s)',
     'quality.orphan_detail_condition' => 'The columns show the link rows whose target object no longer exists.',
     'quality.orphan_detail_invalid' => 'Unknown link group.',
+    'map.person_filter' => 'Person / family tree',
+    'map.person_filter_placeholder' => 'Gramps ID or name (empty = all)',
+    'map.tree_scope' => 'Tree scope',
+    'map.tree_scope_hour' => 'Ancestors + descendants',
+    'map.tree_scope_anc' => 'Ancestors only',
+    'map.tree_scope_desc' => 'Descendants only',
+    'map.tree_scope_rel' => 'Close family',
+    'map.person_not_found' => 'The selected person was not found or is not visible; please check your input.',
+    'map.tree_filter_info' => 'Family tree of %s: %s people (filter active)',
 ];

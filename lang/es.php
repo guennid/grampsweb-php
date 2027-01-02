@@ -1937,4 +1937,13 @@ return [
     'quality.orphan_detail_total' => '%s vínculo(s) huérfano(s)',
     'quality.orphan_detail_condition' => 'Las columnas muestran las filas de vínculo cuyo objeto de destino ya no existe.',
     'quality.orphan_detail_invalid' => 'Grupo de vínculos desconocido.',
+    'map.person_filter' => 'Persona / árbol genealógico',
+    'map.person_filter_placeholder' => 'ID de Gramps o nombre (vacío = todos)',
+    'map.tree_scope' => 'Alcance del árbol',
+    'map.tree_scope_hour' => 'Ascendientes + descendientes',
+    'map.tree_scope_anc' => 'Solo ascendientes',
+    'map.tree_scope_desc' => 'Solo descendientes',
+    'map.tree_scope_rel' => 'Familia cercana',
+    'map.person_not_found' => 'No se encontró la persona seleccionada o no es visible; compruebe la entrada.',
+    'map.tree_filter_info' => 'Árbol genealógico de %s: %s personas (filtro activo)',
 ];

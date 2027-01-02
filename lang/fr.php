@@ -1937,4 +1937,13 @@ return [
     'quality.orphan_detail_total' => '%s lien(s) orphelin(s)',
     'quality.orphan_detail_condition' => 'Les colonnes affichent les lignes de lien dont l’objet cible n’existe plus.',
     'quality.orphan_detail_invalid' => 'Groupe de liens inconnu.',
+    'map.person_filter' => 'Personne / arbre généalogique',
+    'map.person_filter_placeholder' => 'ID Gramps ou nom (vide = tous)',
+    'map.tree_scope' => 'Portée de l’arbre',
+    'map.tree_scope_hour' => 'Ascendants + descendants',
+    'map.tree_scope_anc' => 'Ascendants uniquement',
+    'map.tree_scope_desc' => 'Descendants uniquement',
+    'map.tree_scope_rel' => 'Famille proche',
+    'map.person_not_found' => 'La personne sélectionnée est introuvable ou non visible ; veuillez vérifier la saisie.',
+    'map.tree_filter_info' => 'Arbre généalogique de %s : %s personnes (filtre actif)',
 ];

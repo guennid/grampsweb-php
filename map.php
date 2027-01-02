@@ -9,6 +9,20 @@ require_login();
 
 $filters   = map_filters_from_request($_GET);
 $available = map_available_filters(db());
+$tree      = map_tree_filter(db(), $filters);
+$mainPerson = null;
+try {
+    $privMain = is_privacy_restricted() ? ' AND NOT ' . privacy_living_sql('p') : '';
+    $stMain = db()->query('SELECT p.id, p.gramps_id, p.prefix, p.given_name, p.surname
+                             FROM people p WHERE p.is_main = 1' . $privMain . ' LIMIT 1');
+    $mainPerson = $stMain ? ($stMain->fetch(PDO::FETCH_ASSOC) ?: null) : null;
+} catch (Throwable $e) {
+    $mainPerson = null;
+}
+$baseParams = array_filter([
+    'year_from' => $filters['year_from'], 'year_to' => $filters['year_to'],
+    'event_type' => $filters['event_type'], 'place_type' => $filters['place_type'],
+], static function ($v) { return $v !== null && $v !== ''; });
 $eventTypes = $available['event_types'];
 if ($filters['event_type'] !== ''
     && !in_array($filters['event_type'], array_column($eventTypes, 'value'), true)) {
@@ -25,6 +39,7 @@ if ($filters['place_type'] !== '' && !in_array($filters['place_type'], $placeTyp
 $geoParams = array_filter([
     'year_from' => $filters['year_from'], 'year_to' => $filters['year_to'],
     'event_type' => $filters['event_type'], 'place_type' => $filters['place_type'],
+    'person' => $filters['person'], 'tree_scope' => $filters['tree_scope'],
 ], static function ($v) { return $v !== null && $v !== ''; });
 $geoParams['download'] = '1';
 $geoUrl = 'map_geojson.php?' . http_build_query($geoParams);
@@ -85,11 +100,39 @@ include __DIR__ . '/includes/header.php';
                 <?php endforeach; ?>
             </select>
         </div>
+        <div class="map-filter-field">
+            <label for="map-person"><?= e(L('map.person_filter')) ?></label>
+            <input type="text" id="map-person" name="person" value="<?= e($filters['person']) ?>"
+                   data-people-picker="1" autocomplete="off"
+                   placeholder="<?= e(L('map.person_filter_placeholder')) ?>">
+        </div>
+        <div class="map-filter-field">
+            <label for="map-tree-scope"><?= e(L('map.tree_scope')) ?></label>
+            <select id="map-tree-scope" name="tree_scope">
+                <?php $selectedScope = $filters['tree_scope'] !== '' ? $filters['tree_scope'] : 'hour'; ?>
+                <?php foreach (map_tree_views() as $scopeKey => $scopeLabel): ?>
+                    <option value="<?= e($scopeKey) ?>"<?= $selectedScope === $scopeKey ? ' selected' : '' ?>><?= e($scopeLabel) ?></option>
+                <?php endforeach; ?>
+            </select>
+        </div>
         <div class="map-filter-actions">
             <button type="submit" class="btn"><?= e(L('map.apply')) ?></button>
             <a class="btn btn-outline" href="map.php"><?= e(L('map.reset')) ?></a>
         </div>
     </form>
+    <?php if ($tree['active'] && $tree['invalid']): ?>
+        <div class="error-box u-margin-top-10px"><?= e(L('map.person_not_found')) ?></div>
+    <?php elseif ($tree['active'] && !empty($tree['person'])): ?>
+        <p class="u-margin-10px-0-0 u-font-size-13px">
+            <span class="stat-pill stat-ok"><?= e(L('map.tree_filter_info', (string)$tree['person']['name'], (string)count($tree['ids']))) ?></span>
+        </p>
+    <?php endif; ?>
+    <?php if ($mainPerson): ?>
+        <p class="u-margin-8px-0-0 u-font-size-12px u-color-text-dim">
+            <?= e(L('index.main_person')) ?>:
+            <a href="map.php?<?= e(http_build_query(array_merge($baseParams, ['person' => (string)$mainPerson['gramps_id'], 'tree_scope' => 'hour']))) ?>"><?= e(privacy_person_name($mainPerson)) ?></a>
+        </p>
+    <?php endif; ?>
 </div>
 
 <div class="card map-card">

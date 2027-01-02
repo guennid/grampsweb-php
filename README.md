@@ -43,7 +43,7 @@ Webspace oder mit XAMPP/LAMP läuft.
 | **Sprachen Deutsch / Englisch / Italienisch / Französisch / Spanisch** (umschaltbar, Standardsprache im Admin-Bereich); sprachabhängige Datums- und Pluralformate | ✅ `lang/de.php`, `lang/en.php`, `lang/it.php`, `lang/fr.php`, `lang/es.php`, `includes/functions.php` |
 | **Übersetzungsverwaltung:** Admin-Reiter „Übersetzungen“ mit Schlüsselabdeckung, fehlenden/überzähligen Schlüsseln, Platzhalter- und Pluralprüfung je Sprache; `lang_audit()` | ✅ `admin.php?section=sprachen`, `includes/lang_page.php` |
 | **Modernes UI & Barrierefreiheit:** helles Designsystem mit Systemschriften, Sticky-Topbar, mobile Off-Canvas-Navigation, Skip-Link, Fokus-Indikatoren, Dialog-Fokusfallen, Touch-Ziele und `prefers-reduced-motion` | ✅ `assets/css/style.css`, `assets/js/ui.js`, `includes/header.php` |
-| **Interaktive Landkarte:** Orte und Ereignisse mit Koordinaten auf OpenStreetMap (Leaflet + MarkerCluster, lokal eingebunden), Cluster, Filter nach Zeitraum, Ereignis- und Ortstyp, Popups mit Links zu Ort, Ereignis und Personen (DSGVO-gefiltert für Gäste); **Bewegungen als Linien, Zeitachse/Playback, Heatmap, hierarchische Ortsansicht (`place_tree.php`) und GeoJSON-Export (`map_geojson.php`)** | ✅ `map.php`, `map_data.php`, `map_geojson.php`, `place_tree.php`, `includes/map_lib.php`, `assets/js/map.js` |
+| **Interaktive Landkarte:** Orte und Ereignisse mit Koordinaten auf OpenStreetMap (Leaflet + MarkerCluster, lokal eingebunden), Cluster, Filter nach Zeitraum, Ereignis- und Ortstyp, **Person/Stammbaum** (Personenauswahl mit Umfang Vorfahren + Nachkommen, nur Vorfahren, nur Nachkommen oder nähere Familie), Popups mit Links zu Ort, Ereignis und Personen (DSGVO-gefiltert für Gäste); **Bewegungen als Linien, Zeitachse/Playback, Heatmap, hierarchische Ortsansicht (`place_tree.php`) und GeoJSON-Export (`map_geojson.php`)** | ✅ `map.php`, `map_data.php`, `map_geojson.php`, `place_tree.php`, `includes/map_lib.php`, `assets/js/map.js` |
 | **DNA-Verwaltung:** DNA-Tests (Anbieter, Testart, Kit-ID, Testdatum, Link, Notizen) und genetische Matches mit Zuordnung zu Personen im Baum; gemeinsame Vorfahren werden automatisch aus dem Stammbaum berechnet (Verwandtschaftsgrad, Generationenabstand); Match-Liste mit Suche und Filtern nach Test, Zuordnung, cM-Bereich und Sortierung; **DNA-Segmente je Match, Chromosomenbrowser, Match-Cluster (gemeinsamer Vorfahre/Nachname), gemeinsame Matches (Cluster/überlappende Segmente), Filter nach Test/Chromosom und CSV-Export**; nur für `admin`/`editor`/`viewer`, für Gäste und Lese-Links gesperrt | ✅ `dna.php`, `dna_test_edit.php`, `dna_matches.php`, `dna_match_edit.php`, `dna_chromosomes.php`, `includes/dna_lib.php` |
 | **Datenqualitätszentrum:** zentrale Prüfungen (fehlende Geburtsdaten, unplausibles Alter, Tod vor Geburt, Personen ohne Quelle, Orte ohne Koordinaten, Medien ohne Datei, Ereignisse in der Zukunft, Selbstbeziehungen, verwaiste Verknüpfungen, Dubletten nach Kategorie identisch/wahrscheinlich/möglich, inkonsistente abgeleitete Tabellen), Filter je Prüfung, CSV-Export und Direktlinks zum Ansehen/Korrigieren | ✅ `quality.php`, `includes/quality_lib.php` |
 | **E-Mail & Benachrichtigungen:** SMTP-Konfiguration im Admin (STARTTLS/SSL, Testmail), Warteschlange mit bis zu drei Wiederholversuchen, Passwort-Reset per E-Mail-Link (`forgot_password.php`, `reset_password.php`), Registrierungs-/Freigabehinweise und Backup-Fehlerbenachrichtigungen an Admins, optionale Aufgaben-Erinnerungen | ✅ `includes/mail_lib.php`, `includes/mail_page.php`, `forgot_password.php`, `reset_password.php` |
@@ -149,10 +149,15 @@ auf SQL-Skripte bzw. Include-Dateien.
   Koordinaten auf OpenStreetMap über lokal eingebundene Bibliotheken
   (`assets/vendor/leaflet/`: Leaflet 1.9.4 und Leaflet.markercluster 1.5.3,
   keine CDN-Abhängigkeit). Die Marker werden als JSON von `map_data.php`
-  geladen (`includes/map_lib.php`), nach Zeitraum (Jahr von/bis), Ereignistyp
-  und Ortstyp gefiltert und je Ebene geclustert. Popups verlinken auf Ort,
-  Ereignis und beteiligte Personen; Gäste sehen nur Ereignisse ohne lebende
-  Personen. Orte ohne Koordinaten erscheinen nicht; Koordinaten werden in den
+  geladen (`includes/map_lib.php`), nach Zeitraum (Jahr von/bis), Ereignistyp,
+  Ortstyp und optional **Person/Stammbaum** gefiltert und je Ebene geclustert.
+  Für den Stammbaumfilter wird eine Person über die Personenauswahl (Name oder
+  Gramps-ID) gewählt und der Umfang (Vorfahren + Nachkommen, nur Vorfahren, nur
+  Nachkommen oder nähere Familie) bestimmt; Ereignisse, Orte, Heatmap und
+  Bewegungen beschränken sich dann auf die Personen dieses Stammbaums (bei
+  Gästen zusätzlich datenschutzgefiltert). Die aktuelle Hauptperson wird als
+  Schnellwahl angeboten. Popups verlinken auf Ort, Ereignis und beteiligte
+  Personen; Gäste sehen nur Ereignisse ohne lebende Personen. Orte ohne Koordinaten erscheinen nicht; Koordinaten werden in den
   Ortsdetails gepflegt. Pro Abfrage werden höchstens 5000 Ereignisse geladen
   (`MAP_EVENT_LIMIT`), bei mehr erscheint ein Hinweis auf die Filter.
   **Erweiterungen:** Bewegungen zwischen chronologischen Ereignisorten je

@@ -44,11 +44,21 @@ function map_filters_from_request(array $src): array
     if (mb_strlen($placeType) > 100) {
         $placeType = mb_substr($placeType, 0, 100);
     }
+    $person = trim((string)($src['person'] ?? ''));
+    if (mb_strlen($person) > 100) {
+        $person = mb_substr($person, 0, 100);
+    }
+    $treeScope = trim((string)($src['tree_scope'] ?? ''));
+    if (!in_array($treeScope, ['hour', 'anc', 'desc', 'rel'], true)) {
+        $treeScope = '';
+    }
     return [
         'year_from'  => $yearFrom,
         'year_to'    => $yearTo,
         'event_type' => $eventType,
         'place_type' => $placeType,
+        'person'     => $person,
+        'tree_scope' => $treeScope,
     ];
 }
 
@@ -57,7 +67,138 @@ function map_filters_active(array $filters): bool
     return ($filters['year_from'] ?? null) !== null
         || ($filters['year_to'] ?? null) !== null
         || (string)($filters['event_type'] ?? '') !== ''
-        || (string)($filters['place_type'] ?? '') !== '';
+        || (string)($filters['place_type'] ?? '') !== ''
+        || (string)($filters['person'] ?? '') !== '';
+}
+
+/** Auswahlmoeglichkeiten fuer den Stammbaum-Umfang auf der Karte. */
+function map_tree_views(): array
+{
+    return [
+        'hour' => L('map.tree_scope_hour'),
+        'anc'  => L('map.tree_scope_anc'),
+        'desc' => L('map.tree_scope_desc'),
+        'rel'  => L('map.tree_scope_rel'),
+    ];
+}
+
+/** Person fuer den Kartenfilter per Gramps-ID, interner ID oder Namenssuche aufloesen. */
+function map_resolve_person(PDO $pdo, string $q): ?array
+{
+    $q = trim($q);
+    if ($q === '') {
+        return null;
+    }
+    $priv = is_privacy_restricted() ? ' AND NOT ' . privacy_living_sql('') : '';
+    $cols = 'id, gramps_id, prefix, given_name, surname';
+    $id = false;
+    try {
+        $st = $pdo->prepare('SELECT ' . $cols . ' FROM people WHERE gramps_id = ?' . $priv . ' LIMIT 1');
+        $st->execute([strtoupper($q)]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if ($row) {
+            $row['id'] = (int)$row['id'];
+            $row['name'] = privacy_person_name($row);
+            return $row;
+        }
+        if (ctype_digit($q)) {
+            $st = $pdo->prepare('SELECT ' . $cols . ' FROM people WHERE id = ?' . $priv . ' LIMIT 1');
+            $st->execute([(int)$q]);
+            $row = $st->fetch(PDO::FETCH_ASSOC);
+            if ($row) {
+                $row['id'] = (int)$row['id'];
+                $row['name'] = privacy_person_name($row);
+                return $row;
+            }
+        }
+        [$cond, $params] = search_like_cond(['given_name', 'surname', 'prefix', 'gramps_id'], $q);
+        if ($cond !== '') {
+            $st = $pdo->prepare('SELECT ' . $cols . ' FROM people WHERE ' . $cond . $priv
+                . ' ORDER BY surname, given_name, id LIMIT 1');
+            $st->execute($params);
+            $row = $st->fetch(PDO::FETCH_ASSOC);
+            if ($row) {
+                $row['id'] = (int)$row['id'];
+                $row['name'] = privacy_person_name($row);
+                return $row;
+            }
+        }
+    } catch (Throwable $e) {
+        return null;
+    }
+    return null;
+}
+
+/** Personen-IDs fuer datenschutzbeschraenkte Besucher auf sichtbare Personen begrenzen. */
+function map_privacy_filter_ids(PDO $pdo, array $ids): array
+{
+    $ids = array_values(array_unique(array_filter(array_map('intval', $ids), static function ($v) { return $v > 0; })));
+    if (!is_privacy_restricted()) {
+        return $ids;
+    }
+    $out = [];
+    foreach (array_chunk($ids, 500) as $chunk) {
+        try {
+            $in = implode(',', array_fill(0, count($chunk), '?'));
+            $st = $pdo->prepare('SELECT id FROM people WHERE id IN (' . $in . ') AND NOT ' . privacy_living_sql(''));
+            $st->execute($chunk);
+            foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $id) {
+                $out[] = (int)$id;
+            }
+        } catch (Throwable $e) {
+            // im Zweifel keine Personen freigeben
+        }
+    }
+    return array_values(array_unique($out));
+}
+
+/** Stammbaum-Filter auswerten: ['active'=>bool,'invalid'=>bool,'person'=>?array,'ids'=>int[],'view'=>string]. */
+function map_tree_filter(PDO $pdo, array $filters): array
+{
+    $out = [
+        'active' => false, 'invalid' => false, 'person' => null, 'ids' => [],
+        'view' => '', 'view_label' => '',
+    ];
+    $raw = trim((string)($filters['person'] ?? ''));
+    if ($raw === '') {
+        return $out;
+    }
+    $out['active'] = true;
+    $person = map_resolve_person($pdo, $raw);
+    if (!$person) {
+        $out['invalid'] = true;
+        return $out;
+    }
+    $views = map_tree_views();
+    $view = (string)($filters['tree_scope'] ?? '');
+    if (!isset($views[$view])) {
+        $view = 'hour';
+    }
+    require_once __DIR__ . '/tree_scope.php';
+    $ids = tl_scope_ids($pdo, (int)$person['id'], $view, 0);
+    $ids = map_privacy_filter_ids($pdo, $ids);
+    $out['person'] = [
+        'id' => (int)$person['id'],
+        'gramps_id' => (string)$person['gramps_id'],
+        'name' => (string)($person['name'] ?? ''),
+    ];
+    $out['ids'] = $ids;
+    $out['view'] = $view;
+    $out['view_label'] = (string)$views[$view];
+    return $out;
+}
+
+/** Sichere SQL-IN-Liste aus positiven Ganzzahl-IDs bauen. */
+function map_id_in_list(array $ids): string
+{
+    $clean = [];
+    foreach ($ids as $id) {
+        $id = (int)$id;
+        if ($id > 0) {
+            $clean[] = $id;
+        }
+    }
+    return $clean ? implode(',', array_unique($clean)) : '0';
 }
 
 /** Koordinaten plausibel? */
@@ -147,6 +288,17 @@ function map_available_filters(PDO $pdo): array
 function map_build_data(PDO $pdo, array $filters): array
 {
     $restricted = is_privacy_restricted();
+    $tree = map_tree_filter($pdo, $filters);
+    $treeActive = !empty($tree['active']);
+    $treeIds = (array)($tree['ids'] ?? []);
+    $treeIn = map_id_in_list($treeIds);
+    $treeCond = '1=0';
+    if ($treeActive && empty($tree['invalid']) && $treeIds) {
+        $treeCond = '(EXISTS (SELECT 1 FROM event_participants ep WHERE ep.event_id = e.id'
+            . ' AND ep.person_id IN (' . $treeIn . '))'
+            . ' OR EXISTS (SELECT 1 FROM event_families ef JOIN families f ON f.id = ef.family_id'
+            . ' WHERE ef.event_id = e.id AND (f.husband_id IN (' . $treeIn . ') OR f.wife_id IN (' . $treeIn . '))))';
+    }
     $eventConds = ['p.latitude IS NOT NULL', 'p.longitude IS NOT NULL'];
     $eventParams = [];
     if ($filters['event_type'] !== '') {
@@ -164,6 +316,9 @@ function map_build_data(PDO $pdo, array $filters): array
     if ($filters['place_type'] !== '') {
         $eventConds[] = 'p.place_type = ?';
         $eventParams[] = $filters['place_type'];
+    }
+    if ($treeActive) {
+        $eventConds[] = $treeCond;
     }
     if ($restricted) {
         $eventConds[] = privacy_event_condition_sql('e.id');
@@ -204,6 +359,9 @@ function map_build_data(PDO $pdo, array $filters): array
                           WHERE ep.event_id IN (' . $in . ')';
                 if ($restricted) {
                     $sqlP .= ' AND NOT ' . privacy_living_sql('p');
+                }
+                if ($treeActive) {
+                    $sqlP .= ' AND p.id IN (' . $treeIn . ')';
                 }
                 $sqlP .= ' ORDER BY p.surname, p.given_name, p.id';
                 $stP = $pdo->prepare($sqlP);
@@ -262,7 +420,7 @@ function map_build_data(PDO $pdo, array $filters): array
         $placeParams[] = $filters['place_type'];
     }
     $filterEvents = $filters['year_from'] !== null || $filters['year_to'] !== null
-        || $filters['event_type'] !== '';
+        || $filters['event_type'] !== '' || $treeActive;
     if ($filterEvents) {
         $subConds = [];
         $subParams = [];
@@ -277,6 +435,9 @@ function map_build_data(PDO $pdo, array $filters): array
         if ($filters['year_to'] !== null) {
             $subConds[] = 'YEAR(e.date_val) <= ?';
             $subParams[] = (int)$filters['year_to'];
+        }
+        if ($treeActive) {
+            $subConds[] = $treeCond;
         }
         if ($restricted) {
             $subConds[] = privacy_event_condition_sql('e.id');
@@ -411,6 +572,11 @@ function map_build_data(PDO $pdo, array $filters): array
         ],
         'truncated' => $truncated,
         'movements_truncated' => $movementsTruncated,
+        'tree' => [
+            'active' => $treeActive, 'invalid' => !empty($tree['invalid']),
+            'person' => $tree['person'], 'view' => (string)$tree['view'],
+            'count' => count($treeIds),
+        ],
         'limit'     => (int)MAP_EVENT_LIMIT,
     ];
 }

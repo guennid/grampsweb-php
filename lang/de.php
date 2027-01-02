@@ -1964,4 +1964,13 @@ return [
     'quality.orphan_detail_total' => '%s verwaiste Verknüpfung(en)',
     'quality.orphan_detail_condition' => 'Die Spalten zeigen die Verknüpfungszeilen, deren Zielobjekt nicht mehr existiert.',
     'quality.orphan_detail_invalid' => 'Unbekannte Verknüpfungsgruppe.',
+    'map.person_filter' => 'Person / Stammbaum',
+    'map.person_filter_placeholder' => 'Gramps-ID oder Name (leer = alle)',
+    'map.tree_scope' => 'Stammbaum-Auswahl',
+    'map.tree_scope_hour' => 'Vorfahren + Nachkommen',
+    'map.tree_scope_anc' => 'Nur Vorfahren',
+    'map.tree_scope_desc' => 'Nur Nachkommen',
+    'map.tree_scope_rel' => 'Nähere Familie',
+    'map.person_not_found' => 'Die gewählte Person wurde nicht gefunden oder ist nicht sichtbar; bitte Eingabe prüfen.',
+    'map.tree_filter_info' => 'Stammbaum von %s: %s Personen (Filter aktiv)',
 ];

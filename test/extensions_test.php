@@ -455,6 +455,42 @@ foreach ($geo['features'] as $f) {
 test_ok('GeoJSON enthaelt Punkte, Linien und Eigenschaften', ($geo['type'] ?? '') === 'FeatureCollection'
     && isset($geoTypes['Point'], $geoTypes['LineString'])
     && isset($geoKinds['place'], $geoKinds['event'], $geoKinds['movement']));
+
+// Stammbaum-/Personenfilter: zweite Person mit Ereignis an eigenem Ort anlegen
+$pdo->prepare('INSERT INTO people (gramps_id, given_name, surname, sex, birth_date, death_date) VALUES (?, ?, ?, ?, ?, ?)')
+    ->execute(['MAP-O', 'Otto', 'Anders', 'M', '1950-01-01', '2020-01-01']);
+$mapOther = (int)$pdo->lastInsertId();
+$evIns->execute(['ME4', 'Birth', 'Geburt Otto', '1950-01-01', $mp3]);
+$me4 = (int)$pdo->lastInsertId();
+$partSt->execute([$me4, $mapOther]);
+$baseMapData = map_build_data($pdo, map_filters_from_request([]));
+test_ok('Ohne Personenfilter sind beide Personen/Orte sichtbar', count($baseMapData['events']) === 4
+    && count($baseMapData['places']) === 3, json_encode($baseMapData['counts'] ?? []));
+$treeFilters = map_filters_from_request(['person' => 'MAP-K', 'tree_scope' => 'hour']);
+$treeMapData = map_build_data($pdo, $treeFilters);
+$treeEventIds = array_column($treeMapData['events'], 'gramps_id');
+$treePersonNames = [];
+foreach ($treeMapData['events'] as $ev) {
+    foreach ((array)$ev['persons'] as $per) { $treePersonNames[(string)$per['name']] = true; }
+}
+test_ok('Kartenfilter Stammbaum zeigt nur Ereignisse/Orte der gewaehlten Person',
+    count($treeMapData['events']) === 3 && !in_array('ME4', $treeEventIds, true)
+    && count($treeMapData['places']) === 2 && !in_array('MP3', array_column($treeMapData['places'], 'gramps_id'), true)
+    && isset($treePersonNames['Karl Reise']) && !isset($treePersonNames['Otto Anders'])
+    && !empty($treeMapData['tree']['active']) && (int)$treeMapData['tree']['count'] === 1,
+    json_encode($treeMapData['counts'] ?? []));
+test_ok('Stammbaumfilter wirkt auch auf GeoJSON',
+    count(map_build_geojson($pdo, $treeFilters)['features']) < count($geo['features']));
+$treeInfo = map_tree_filter($pdo, ['person' => 'MAP-K', 'tree_scope' => 'anc']);
+test_ok('Personenfilter loest Gramps-ID und Stammbaumumfang auf',
+    !empty($treeInfo['active']) && empty($treeInfo['invalid'])
+    && (string)($treeInfo['person']['gramps_id'] ?? '') === 'MAP-K'
+    && in_array($mapPerson, array_map('intval', $treeInfo['ids']), true)
+    && (string)$treeInfo['view'] === 'anc');
+$badTreeData = map_build_data($pdo, map_filters_from_request(['person' => 'GIBTSNICHTXYZ']));
+test_ok('Unbekannte Person im Stammbaumfilter liefert leere Karte',
+    count($badTreeData['events']) === 0 && count($badTreeData['places']) === 0
+    && !empty($badTreeData['tree']['invalid']));
 $mapPhp = (string)file_get_contents(__DIR__ . '/../map.php');
 $mapJs = (string)file_get_contents(__DIR__ . '/../assets/js/map.js');
 $placeTreePhp = (string)file_get_contents(__DIR__ . '/../place_tree.php');
@@ -463,6 +499,10 @@ test_ok('Kartenseite hat Zeitachse, Ebenen, Ortshierarchie und GeoJSON-Link',
     strpos($mapPhp, 'id="map-year-slider"') !== false && strpos($mapPhp, 'data-layer-movements') !== false
     && strpos($mapPhp, 'data-layer-heat') !== false && strpos($mapPhp, 'place_tree.php') !== false
     && strpos($mapPhp, 'map_geojson.php') !== false);
+test_ok('Kartenseite hat Personen-/Stammbaumfilter mit Personenauswahl',
+    strpos($mapPhp, 'name="person"') !== false && strpos($mapPhp, 'name="tree_scope"') !== false
+    && strpos($mapPhp, 'data-people-picker="1"') !== false && strpos($mapPhp, 'map_tree_views()') !== false
+    && strpos((string)file_get_contents(__DIR__ . '/../includes/footer.php'), "'map.php'") !== false);
 test_ok('Map-JS zeichnet Bewegungen/Heatmap und spielt Zeitachse ab',
     strpos($mapJs, 'L.polyline') !== false && strpos($mapJs, 'circleMarker') !== false
     && strpos($mapJs, 'startPlayback') !== false && strpos($mapJs, 'data.movements') !== false);

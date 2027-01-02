@@ -50,7 +50,7 @@ $pageJs = [
     'assets/js/ui.js'            => true,
     'assets/js/search.js'        => true,
     'assets/js/people-picker.js' => in_array($scriptName, [
-        'person.php', 'family.php', 'reports.php', 'dna_match_edit.php', 'dna_test_edit.php',
+        'person.php', 'family.php', 'reports.php', 'dna_match_edit.php', 'dna_test_edit.php', 'map.php',
     ], true) || !empty($needs_people_picker),
     'assets/js/tree.js'          => $scriptName === 'tree.php' || !empty($needs_tree_js),
     'assets/js/import-job.js'    => in_array($scriptName, [
