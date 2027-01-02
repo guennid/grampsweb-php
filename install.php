@@ -4,9 +4,10 @@
  * Schritt 1: Hauptsprache wählen (Deutsch, Englisch, Italienisch, Franzoesisch,
  *            Spanisch - dynamisch aus lang_available())
  * Schritt 2: MySQL-Verbindung konfigurieren, testen und installieren
- *            (legt Datenbank + Tabellen an, legt das Administrator-Konto mit
- *             selbst gewaehltem Benutzernamen/Passwort an - kein admin/admin,
- *             schreibt die Verbindungsdaten in config.db.php)
+ *            (legt Datenbank + alle 60 Tabellen inkl. Modul-Migrationen an,
+ *             legt das Administrator-Konto mit selbst gewaehltem
+ *             Benutzernamen/Passwort und optionaler E-Mail-Adresse an -
+ *             kein admin/admin, schreibt die Verbindungsdaten in config.db.php)
  *
  * WICHTIG: nach der Installation diese Datei löschen!
  */
@@ -47,6 +48,7 @@ $fPass = $posted ? (string)($_POST['db_pass'] ?? DB_PASS) : DB_PASS;
 // Administrator-Konto: Benutzername und Passwort werden bei der Installation
 // selbst festgelegt (kein Standardkonto admin/admin mehr).
 $adminUser  = trim($posted ? (string)($_POST['admin_username'] ?? 'admin') : 'admin');
+$adminEmail = trim($posted ? (string)($_POST['admin_email'] ?? '') : '');
 $adminPass  = $posted ? (string)($_POST['admin_password'] ?? '') : '';
 $adminPass2 = $posted ? (string)($_POST['admin_password2'] ?? '') : '';
 $pwPolicy   = password_policy_settings();
@@ -99,6 +101,9 @@ if ($step === 'config' && $posted && in_array($action, ['test', 'install'], true
             if (!preg_match('/^[A-Za-z0-9_.-]{3,50}$/', $adminUser)) {
                 throw new RuntimeException(L('users.err_username'));
             }
+            if ($adminEmail !== '' && filter_var($adminEmail, FILTER_VALIDATE_EMAIL) === false) {
+                throw new RuntimeException(L('users.err_email'));
+            }
             if ($adminPass !== $adminPass2) {
                 throw new RuntimeException(L('install.err_admin_pw_mismatch'));
             }
@@ -127,11 +132,13 @@ if ($step === 'config' && $posted && in_array($action, ['test', 'install'], true
             $pdo->exec('CREATE DATABASE IF NOT EXISTS `' . $fName . '` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
             $messages[] = e(L('install.db_exists', $fName));
 
-            // 2) Schema einspielen: sql/schema.sql (55 Tabellen), Laufzeit-Schema
+            // 2) Schema einspielen: sql/schema.sql (55 Basistabellen), Laufzeit-Schema
             //    (GrampsImporter::ensureSchema) sowie Modul-Migrationen fuer
-            //    DNA, WebSync, Freigaben, Papierkorb, Merge und Fehlerlog;
-            //    anschliessend prueft install_apply_schema() die zentralen
-            //    Tabellen und people.name_key samt Index.
+            //    DNA inkl. Segmente, WebSync, Freigaben, Papierkorb, Merge,
+            //    Fehlerlog, Housekeeping/Archive, Sicherheit/2FA/Sitzungen,
+            //    E-Mail-Warteschlange, Aufgaben und Medien-OCR (zusammen 60
+            //    Tabellen); anschliessend prueft install_apply_schema() die
+            //    zentralen Tabellen, neue Spalten und people.name_key samt Index.
             $pdo->exec('USE `' . $fName . '`');
             install_apply_schema($pdo, __DIR__ . '/sql/schema.sql');
             $messages[] = e(L('install.tables_created'));
@@ -146,10 +153,11 @@ if ($step === 'config' && $posted && in_array($action, ['test', 'install'], true
                     throw new RuntimeException(L('users.err_username_taken'));
                 }
                 $stmt = $pdo->prepare(
-                    'INSERT INTO users (username, password_hash, display_name, role, lang, must_change_password, password_changed_at)
-                     VALUES (?, ?, ?, ?, ?, 0, NOW())'
+                    'INSERT INTO users (username, password_hash, display_name, email, role, lang, must_change_password, password_changed_at)
+                     VALUES (?, ?, ?, ?, ?, ?, 0, NOW())'
                 );
-                $stmt->execute([$adminUser, password_hash($adminPass, PASSWORD_DEFAULT), $adminUser, 'admin', $lang]);
+                $stmt->execute([$adminUser, password_hash($adminPass, PASSWORD_DEFAULT), $adminUser,
+                    $adminEmail !== '' ? $adminEmail : null, 'admin', $lang]);
                 $messages[] = e(L('install.user_created', $adminUser));
             } else {
                 $messages[] = e(L('install.user_exists'));
@@ -276,6 +284,11 @@ if ($step === 'config' && $posted && in_array($action, ['test', 'install'], true
                 <label for="admin_username"><?= e(L('install.admin_username')) ?></label>
                 <input type="text" id="admin_username" name="admin_username" required autocomplete="username"
                        value="<?= e($adminUser) ?>">
+            </div>
+            <div class="field">
+                <label for="admin_email"><?= e(L('register.email')) ?></label>
+                <input type="email" id="admin_email" name="admin_email" autocomplete="email"
+                       value="<?= e($adminEmail) ?>">
             </div>
             <div class="field">
                 <label for="admin_password"><?= e(L('install.admin_password')) ?></label>

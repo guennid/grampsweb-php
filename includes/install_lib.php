@@ -4,10 +4,12 @@
  * und automatisierte Tests.
  *
  * Reihenfolge:
- *  1. sql/schema.sql (alle 55 Tabellen inkl. Archivtabellen, idempotent per CREATE TABLE IF NOT EXISTS)
+ *  1. sql/schema.sql (55 Basistabellen inkl. Archiv- und Modulspalten, idempotent per CREATE TABLE IF NOT EXISTS)
  *  2. GrampsImporter::ensureSchema() (Laufzeit-Spalten/-Indizes, u. a. people.name_key)
- *  3. Modul-Ensure-Funktionen fuer DNA, WebSync, Freigaben, Papierkorb, Merge, Fehlerlog
- *  4. Schema-Verifikation (zentrale Tabellen + people.name_key samt Index)
+ *  3. Modul-Ensure-Funktionen fuer DNA inkl. Segmente, WebSync, Freigaben,
+ *     Papierkorb, Merge, Fehlerlog, Housekeeping/Archive, Sicherheit/2FA,
+ *     E-Mail-Warteschlange, Aufgaben und Medien-OCR (zusammen 60 Tabellen)
+ *  4. Schema-Verifikation (zentrale Tabellen, neue Spalten + people.name_key samt Index)
  */
 require_once __DIR__ . '/functions.php';
 
@@ -76,5 +78,25 @@ function install_apply_schema(PDO $pdo, string $schemaFile): void
     $nkIdx = $pdo->query("SHOW INDEX FROM people WHERE Key_name = 'idx_people_name_key'");
     if ($nkCol === false || $nkCol->fetch() === false || $nkIdx === false || $nkIdx->fetch() === false) {
         throw new RuntimeException(L('install.schema_incomplete'));
+    }
+    // Neue Spalten der Erweiterungen (2FA/Mail, Aufgaben, OCR) verifizieren
+    $requiredColumns = [
+        'users' => ['email', 'totp_secret', 'totp_enabled', 'totp_recovery'],
+        'tasks' => ['priority', 'reminder_sent_at'],
+        'media' => ['ocr_text', 'ocr_status', 'ocr_updated_at', 'ocr_error'],
+    ];
+    foreach ($requiredColumns as $table => $cols) {
+        $existing = [];
+        $colSt = $pdo->query('SHOW COLUMNS FROM `' . $table . '`');
+        if ($colSt !== false) {
+            foreach ($colSt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $existing[(string)$row['Field']] = true;
+            }
+        }
+        foreach ($cols as $col) {
+            if (!isset($existing[$col])) {
+                throw new RuntimeException(L('install.schema_incomplete'));
+            }
+        }
     }
 }

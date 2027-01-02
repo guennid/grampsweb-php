@@ -100,7 +100,7 @@
 
 - Jeder neue UI-Text in **allen fünf** Sprachdateien `lang/de.php`,
   `lang/en.php`, `lang/it.php`, `lang/fr.php` und `lang/es.php`; UTF-8 ohne BOM,
-  CRLF-Zeilenenden, identische Schlüssel in gleicher Reihenfolge (1503 Schlüssel).
+  CRLF-Zeilenenden, identische Schlüssel in gleicher Reihenfolge (1927 Schlüssel).
 - Ausgabe im PHP-Code über `L('schluessel', ...)`; Platzhalter mit `%s`/`%d` und
   `vsprintf`-sicheren Argumenten. Platzhalter und HTML-Auszeichnungen
   (`<strong>`, `<code>`, `&rarr;` …) müssen in allen Übersetzungen unverändert
@@ -148,7 +148,7 @@
   Dev-Abhängigkeit `phpstan/phpstan` 1.12 für PHP 7.4/8.2).
 - **Automatisierte Tests** (`test/run_tests.php`):
   - `import_test.php`: Gramps-XML/-GPKG (ingalls/periodical), Ersetzen/Wipe,
-    GEDCOM-5.5.1-Import, Schema (55 Tabellen)
+    GEDCOM-5.5.1-Import, Basisschema (55 Tabellen)
   - `media_test.php`: Dateinamen/Umlaute, GPKG-Dedup (gleiche Bytes über
     Dateiname und `media.checksum`), Cleanup (Dry-Run, Backup, Löschen, keep,
     Papierkorb-Schutz), `media_delete_file_if_unreferenced`
@@ -175,9 +175,14 @@
     gemeinsame Vorfahren (Geschwister, Cousins, entfernte Grade, direkte
     Linie, Generationsgrenze), Match-Suche/Filter/Sortierung/Pagination,
     Rollen-/Datenschutzschutz und CSP-konforme Oberfläche
-  - `install_test.php`: Installer-Schema (`install_apply_schema()`) mit 55 Tabellen,
-    DNA-/WebSync-/Freigabe-Tabellen, `people.name_key`, Upgrade älterer Stände
-    (fehlende Tabellen/Spalte werden idempotent ergänzt und backfillt)
+  - `install_test.php`: Installer-Schema (`install_apply_schema()`) mit 60 Tabellen
+    inkl. DNA-/WebSync-/Freigabe-/Sicherheits-/Mail-Tabellen und neuer Spalten
+    (2FA/E-Mail, Aufgaben-Priorität/-Erinnerung, OCR), `people.name_key`,
+    Upgrade älterer Stände (fehlende Tabellen/Spalte werden idempotent ergänzt und backfillt)
+  - `extensions_test.php`: Datenqualitätszentrum, DNA-Segmente/Chromosomen/Cluster,
+    verschlüsselte Backups + Restore, E-Mail-Warteschlange/Passwort-Reset,
+    TOTP/Sitzungen/Login-Historie, Forschungsplaner, GPKG-/GEDCOM-5.5.1-Export,
+    Karten-Bewegungen/Heatmap/Ortshierarchie/GeoJSON, Medien-OCR inkl. Suche/Galerie
   - `duplicates_test.php`: `people.name_key`-Migration/Index/Backfill, Pflege bei
     CRUD/Import/Merge/Undo, paginierte Dubletten (Personen/Familien/Orte) und
     unveränderte Schweregrade/Gründe

@@ -61,11 +61,15 @@ Webspace oder mit XAMPP/LAMP läuft.
 2. Projektordner (diesen Ordner) nach `C:\xampp\htdocs\grampsweb-php` kopieren.
 3. Ggf. Zugangsdaten in **`config.php`** anpassen (Standard: `root` ohne Passwort).
 4. Im Browser **`http://localhost/grampsweb-php/install.php`** aufrufen.
-   Das Skript legt Datenbank, alle Tabellen und das **Administratorkonto**
-   (Benutzername und Passwort werden selbst gewählt; kein Standardkonto
-   `admin/admin`) an. Das Passwort muss die Passwortvorgaben erfüllen
-   (Standard: mind. 12 Zeichen, Groß-/Kleinbuchstaben, Ziffer, Sonderzeichen;
-   im Admin-Bereich änderbar).
+   Das Skript legt Datenbank, alle **60 Tabellen** (Basisschema + Modul-
+   Migrationen inkl. DNA-Segmente, Sicherheit/2FA, E-Mail-Warteschlange,
+   Aufgaben und Medien-OCR) und das **Administratorkonto** an (Benutzername,
+   Passwort und optional E-Mail-Adresse werden selbst gewählt; kein
+   Standardkonto `admin/admin`). Das Passwort muss die Passwortvorgaben
+   erfüllen (Standard: mind. 12 Zeichen, Groß-/Kleinbuchstaben, Ziffer,
+   Sonderzeichen; im Admin-Bereich änderbar). Die optionale E-Mail-Adresse
+   ermöglicht später den Passwort-Reset und kann auch nachträglich unter
+   **Sicherheit** oder in der Benutzerverwaltung gesetzt werden.
 5. Für den Produktiveinsatz **`install.php` löschen** oder per Webserver sperren
    (für die Paket-Installation bleibt der Assistent Bestandteil des Pakets) und
    sich über `login.php` anmelden.
@@ -374,6 +378,8 @@ grampsweb-php/
 ├── .github/workflows/ci.yml # CI-Matrix PHP 7.4/8.2 + MariaDB (Lint, PHPStan, Tests)
 ├── install.php             # Einmaliger Installer (danach löschen!)
 ├── login.php / logout.php  # Anmeldung
+├── forgot_password.php / reset_password.php # Passwort-Reset per E-Mail
+├── security.php            # Kontosicherheit (E-Mail, TOTP-2FA, Sitzungen, Login-Historie)
 ├── error.php               # Saubere 403/404/500-Fehlerseite (ErrorDocument-Ziel)
 ├── .htaccess               # ErrorDocument 403/404/500, Options -Indexes
 ├── share.php               # Einstieg für öffentliche Lese-Links (Token, Ablauf, Cookie)
@@ -400,12 +406,16 @@ grampsweb-php/
 ├── tree_print_css.php       # Dynamische @page-Regel für den Stammbaum-Druck
 ├── timeline.php            # Zeitleiste
 ├── lifespans.php           # Lebensdauern
-├── map.php                 # Interaktive Landkarte (Leaflet/OpenStreetMap, Filter)
-├── map_data.php            # JSON-Marker für die Landkarte
+├── map.php                 # Interaktive Landkarte (Leaflet/OpenStreetMap, Filter, Zeitachse, Heatmap)
+├── map_data.php            # JSON-Marker, Bewegungen und Heatmap für die Landkarte
+├── map_geojson.php         # GeoJSON-Export der Kartendaten (Orte/Ereignisse/Bewegungen)
+├── place_tree.php          # Hierarchische Ortsansicht (places.parent_id)
+├── quality.php             # Datenqualitätszentrum (Prüfungen, Filter, CSV, Korrekturlink)
 ├── dna.php                 # DNA-Tests (Übersicht und Liste)
 ├── dna_test_edit.php       # DNA-Test anlegen/bearbeiten/löschen
 ├── dna_matches.php         # Match-Liste mit Suche, Filtern, gemeinsamen Vorfahren
-├── dna_match_edit.php      # Match anlegen/bearbeiten/löschen + Vorfahren
+├── dna_match_edit.php      # Match anlegen/bearbeiten/löschen + Vorfahren, Segmente, gemeinsame Matches
+├── dna_chromosomes.php     # Chromosomenbrowser, Match-Cluster, Segment-/Cluster-CSV-Export
 ├── edit.php                # Objekt anlegen (?type=…)
 ├── delete.php              # Objekt in den Papierkorb verschieben (POST + CSRF)
 ├── trash.php               # Papierkorb (je Benutzer; Admin mit Benutzerfilter)
@@ -414,16 +424,18 @@ grampsweb-php/
 ├── importexport.php        # Import/Export-Hub
 ├── import.php / import_status.php / import_tick.php
 ├── import_worker.php / import_worker_cron.php
-├── exportxml.php / export.php / exportcsv.php / exportmedia.php
-├── admin.php               # Administration (Einstellungen, Benutzer, Freigaben, Übersetzungen, Systemstatus inkl. Backups)
-├── backup_download.php     # Admin-Download eines Backups (nur POST + CSRF)
-├── backup_cron.php         # Optionaler Cron-Einstiegspunkt für Backup + Housekeeping (CLI)
+├── exportxml.php / exportgpkg.php / export.php / exportcsv.php / exportmedia.php
+├── restore.php             # Geführter Restore-Assistent (Admin: Prüfung, DB/Medien/Konfiguration)
+├── admin.php               # Administration (Einstellungen, Benutzer, Freigaben, Übersetzungen, E-Mail, Systemstatus inkl. Backups)
+├── backup_download.php     # Admin-Download eines Backups (nur POST + CSRF; .zip/.gbak)
+├── backup_cron.php         # Optionaler Cron-Einstiegspunkt für Backup + Housekeeping + Mail/Erinnerungen (CLI)
 ├── maintenance_rebuild.php # CLI: Audit/Rebuild abgeleiteter Tabellen, DB-Wartung, Session-/Temp-Hygiene, Thumbnails
 ├── benchmark.php           # CLI: wiederholbare Performance-Messläufe (Zeit/Queries/Speicher)
 ├── health.php              # Health-Endpunkt (JSON, 200/503, ohne Login)
 ├── users.php               # Alte Adresse → admin.php
 ├── reports.php             # Berichte (Druck/PDF)
-├── tasks.php / bookmarks.php
+├── tasks.php / bookmarks.php # Forschungsplaner/Aufgaben (Priorität, Frist, Erinnerung, Filter, Kalender) und Lesezeichen
+├── ocr_media.php           # CLI: optionaler OCR-Lauf (Tesseract) für Bildmedien
 ├── verlauf.php / revisions.php
 ├── lang_switch.php         # Sprachumschaltung
 ├── docs/                   # Betriebs- und Coding-Doku (docs/.htaccess sperrt Webzugriff)
@@ -440,7 +452,7 @@ grampsweb-php/
 │   ├── merge_lib.php       # Dublettenfindung, Merge-Plan/-Ausführung, vollständiges Undo
 │   ├── gramps_import.php   # Gramps-XML-/GPKG-Import inkl. Medien-Dedup
 │   ├── gedcom_import.php   # GEDCOM-5.5.1/7.0-Import
-│   ├── xml_export.php      # Gramps-XML-Export
+│   ├── xml_export.php      # Gramps-XML-Export (optional mit Medienpfad-Zuordnung für .gpkg)
 │   ├── events_lib.php      # Ereignis-Bibliothek (Geburt/Tod-Ableitung)
 │   ├── tree_lib.php        # Gemeinsame Baum-Datenfunktionen
 │   ├── tree_view_lib.php   # Gespeicherte Baum-Ansichten, Zoom-/Positionshelfer
@@ -456,11 +468,18 @@ grampsweb-php/
 │   ├── share_page.php      # Verwaltung öffentlicher Lese-Links (Freigaben)
 │   ├── search_lib.php      # Suchabfragen, Filter, Typauflösung, Schema
 │   ├── reports_lib.php     # Berichtskatalog, Berichte, HTML-/Druck-/PDF-Ausgabe
-│   ├── map_lib.php         # Kartenfilter, Marker-Daten (DSGVO-gefiltert)
-│   ├── dna_lib.php         # DNA-Schema/Validierung, Match-Suche, gemeinsame Vorfahren
+│   ├── map_lib.php         # Kartenfilter, Marker/Bewegungen/Heatmap/Ortshierarchie/GeoJSON (DSGVO-gefiltert)
+│   ├── dna_lib.php         # DNA-Schema/Validierung, Segmente, Chromosomen, Cluster, gemeinsame Matches
+│   ├── quality_lib.php     # Qualitätsprüfungen, Dubletten-Kategorien, CSV-Export
+│   ├── security_lib.php    # TOTP (RFC 6238), Sitzungen/Login-Historie, Passwort-Reset-Tokens
+│   ├── mail_lib.php        # SMTP-Versand, Warteschlange mit Wiederholversuchen, Benachrichtigungen
+│   ├── mail_page.php       # Admin-Karte E-Mail/SMTP/Warteschlange/Aufgaben-Erinnerungen
+│   ├── tasks_lib.php       # Aufgaben (Priorität, Frist, Erinnerungen, Filter, Kalender) + Schema
+│   ├── ocr_lib.php         # Medien-OCR (Tesseract optional, manueller Text, Status/Fehler)
+│   ├── gpkg_export.php     # Gramps-Paket-Export (.gpkg tar.gz: data.gramps + Medien)
 │   ├── lang_page.php       # Admin-Seite Übersetzungen (Abdeckung, Platzhalter, Datums-/Pluralregeln)
-│   ├── backup_lib.php      # Backup (DB-Dump/Medien/Konfiguration), Restore-Test, Rotation, Housekeeping, Automatik
-│   ├── backup_page.php     # Admin-Karte Backups & Housekeeping (Buttons, Liste, Einstellungen)
+│   ├── backup_lib.php      # Backup (DB-Dump/Medien/Konfiguration, AES-256-GCM/.gbak), Restore-Test/-Assistent, Rotation, Housekeeping, Automatik
+│   ├── backup_page.php     # Admin-Karte Backups & Housekeeping (Buttons, Verschlüsselung, Restore-Link, Einstellungen)
 │   ├── cache_lib.php       # Dateicache/APCu, Datenrevision für ETags, Cache-Aufräumen
 │   ├── derived_lib.php     # Audit/Rebuild/prune für person_names, Links, event_participants
 │   ├── perf_lib.php        # Entwicklungsmodus: Request-/Query-/Speicher-Messung
@@ -469,7 +488,7 @@ grampsweb-php/
 │   ├── fpdf.php            # PDF-Bibliothek für Berichte
 │   └── .htaccess           # Sperrt direkten Web-Zugriff auf Includes
 ├── logs/                   # Laufzeit-Fehlerlog (error.log + Rotation; .htaccess schützt)
-├── lang/                   # Sprachdateien de/en/it/fr/es (1503 Schlüssel je Sprache, UTF-8 ohne BOM, CRLF)
+├── lang/                   # Sprachdateien de/en/it/fr/es (1927 Schlüssel je Sprache, UTF-8 ohne BOM, CRLF)
 ├── assets/img/flags/       # Sprachflaggen (de, gb, it, fr, es)
 ├── assets/css/style.css    # Designsystem (Tokens, moderne Optik, Mobile, A11y)
 ├── assets/css/utilities.css # Utility-Klassen (Ersatz statischer Inline-Styles)
@@ -481,7 +500,7 @@ grampsweb-php/
 ├── assets/js/search.js     # Globale Suche (Strg+K, Pfeiltasten, Debounce)
 ├── assets/js/tree.js       # Baum-Zoom/Pan, Vollbild, Mini-Karte, Position
 ├── assets/js/media.js      # Medien-Lightbox und Drag-&-Drop-Upload
-├── assets/js/map.js        # Leaflet-Karte: Cluster, Popups, Layer-Steuerung
+├── assets/js/map.js        # Leaflet-Karte: Cluster, Popups, Layer, Bewegungen, Heatmap, Zeitachse/Playback
 ├── assets/vendor/leaflet/  # Leaflet 1.9.4 + MarkerCluster 1.5.3 (lokal)
 ├── assets/media/           # Hochgeladene/entpackte Medien (+ .gitkeep, .htaccess)
 ├── test/                   # Tests/Testdaten (nur im Repo; test/.htaccess sperrt Webzugriff)
@@ -498,16 +517,17 @@ grampsweb-php/
 │   ├── websync_test.php    # WebSync-API End-to-End (HTTP + DB, inkl. JSONL/Queue/Konflikte)
 │   ├── websync_queue_test.php # WebSync JSONL, Konfliktprotokoll, Queue/Resume (isoliert)
 │   ├── duplicates_test.php    # name_key-Migration, Dubletten-Pagination/Kategorie-Filter, Merge/Undo
-│   ├── install_test.php       # Installer-Schema (55 Tabellen), Upgrade/Migration, name_key
+│   ├── install_test.php       # Installer-Schema (60 Tabellen inkl. Module/Spalten), Upgrade/Migration, name_key
 │   ├── lang_test.php          # Sprachen/Parität, Platzhalter, Pluralformen, Datumsformate, Admin-Werkzeug
 │   ├── backup_test.php        # Backup/ZIP, Restore-Test, Rotation, Housekeeping-Archive, Automatik
+│   ├── extensions_test.php    # Datenqualität, DNA-Segmente/Cluster, verschlüsselte Backups/Restore, Mail/Reset, 2FA/Sitzungen, Aufgaben, GPKG/GEDCOM 5.5.1, Karte, OCR
 │   ├── sync_handles_test.php  # sync_handles-Migration/Index, Waisenbereinigung, Merge/Trash/WebSync/Import
 │   ├── optimizations_test.php # Cache/Invalidierung, Derived-Rebuild, responsive Medien, Perf, Wartung, Frontend, ETag
 │   ├── lint.php / run_tests.php / ci_setup_db.php / server_router.php
 │   └── ingalls.gramps / periodical.gramps / ... (Fixtures)
 
 └── sql/
-    ├── schema.sql          # Vollständiges Datenbankschema (55 Tabellen)
+    ├── schema.sql          # Basisschema (55 Tabellen inkl. neuer Spalten; Installer/Module ergänzen auf 60)
     ├── sample_data.sql     # Optionale Beispieldaten (nicht vom Installer geladen)
     └── .htaccess           # Sperrt direkten Web-Zugriff auf SQL-Dateien
 ```
@@ -868,7 +888,7 @@ entfernt, sofern sie nicht mehr referenziert ist.
   und Spanisch (`es`); umschaltbar über den Sprachumschalter im Kopfbereich
   (`lang_switch.php`, Session/Cookie sowie dauerhaft am Benutzerkonto), die
   Standardsprache wird im Admin-Bereich festgelegt. Jede Sprachdatei enthält
-  dieselben 1503 Schlüssel (UTF-8 ohne BOM, CRLF).
+  dieselben 1927 Schlüssel (UTF-8 ohne BOM, CRLF).
 - **Fallback:** `L()` sucht den Schlüssel in der aktuellen Sprache, danach auf
   Englisch, dann auf Deutsch und gibt zuletzt den Schlüssel selbst aus. Fehlende
   Übersetzungen fallen nicht auf leere Texte zurück.
@@ -1044,7 +1064,7 @@ php test/websync_test.php        # WebSync End-to-End gegen laufenden Server
 ```
 
 - **Isolierte Tests:** `import_test.php` (Gramps `.gramps`/`.gpkg`, Ersetzen/Wipe,
-  GEDCOM 5.5.1, Schema mit 55 Tabellen), `media_test.php` (Umlaute/Dateinamen,
+  GEDCOM 5.5.1, Basisschema mit 55 Tabellen), `media_test.php` (Umlaute/Dateinamen,
   GPKG-Deduplizierung gleicher Bytes, Cleanup mit Dry-Run/Backup/`keep`/Papierkorb-
   Schutz), `crud_test.php` (Validierung, Anlegen/Bearbeiten/Loeschen,
   Referenzaufloesung, `person_names`-Spiegelung, Protokoll, Papierkorb-Restore),

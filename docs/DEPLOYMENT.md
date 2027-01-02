@@ -35,15 +35,21 @@ laufenden Betrieb des Gramps-Web-Nachbaus (PHP/MySQL).
 6. Anmelden über `login.php`; unter **Verwaltung → Import/Export** Daten
    importieren.
 
-Das Schema umfasst 55 Tabellen (`sql/schema.sql`); der Installer führt über
+Das Basisschema umfasst 55 Tabellen (`sql/schema.sql`); der Installer führt über
 `includes/install_lib.php` (`install_apply_schema()`) zusätzlich `GrampsImporter::ensureSchema()`
 und die Modul-Migrationen (`dna_ensure_schema()`, `ws_ensure_schema()`,
 `share_ensure_schema()`, `trash_ensure_schema()`, `merge_ensure_schema()`,
-`app_errors_ensure_schema()`) aus und prüft die zentralen Tabellen sowie
-`people.name_key` samt Index. Die DNA-Tabellen (`dna_tests`, `dna_matches`) und die
-WebSync-Tabellen (`sync_tasks`, `sync_conflicts`) werden auch in bestehenden
-Installationen idempotent angelegt; `person_id` der DNA-Tabellen wird beim Löschen
-einer Person auf `NULL` gesetzt (Papierkorb-Restore stellt die Verknüpfung wieder her).
+`app_errors_ensure_schema()`, `housekeeping_ensure_schema()`, `security_ensure_schema()`,
+`mail_ensure_schema()`, `tasks_ensure_schema()`, `media_ensure_ocr_schema()`) aus,
+sodass eine frische Installation 60 Tabellen enthält. Geprüft werden die zentralen
+Tabellen, die neuen Spalten (Benutzer-E-Mail/2FA, Aufgabenpriorität/-erinnerung,
+Medien-OCR) sowie `people.name_key` samt Index. Die DNA-Tabellen (`dna_tests`,
+`dna_matches`, `dna_segments`), Sicherheits-/Mail-Tabellen (`user_sessions`,
+`login_history`, `password_resets`, `mail_queue`) und WebSync-Tabellen
+(`sync_tasks`, `sync_conflicts`) werden auch in bestehenden Installationen idempotent
+angelegt; `person_id` der DNA-Tabellen wird beim Löschen einer Person auf `NULL`
+gesetzt (Papierkorb-Restore stellt die Verknüpfung wieder her). Der Installer kann
+optional eine E-Mail-Adresse für das Administratorkonto erfassen (für Passwort-Reset).
 Die Spalte `people.name_key` samt Index `idx_people_name_key` und Backfill legt
 `people_ensure_name_key()` automatisch an (aufgerufen von der Dublettenseite,
 beim Import und beim Bearbeiten von Personen).
@@ -236,7 +242,7 @@ beim Import und beim Bearbeiten von Personen).
 - **Housekeeping:** „Housekeeping jetzt ausführen“ (bzw. der nächtliche Lauf)
   verschiebt alte Einträge in die Archivtabellen `login_attempts_archive`,
   `import_jobs_archive` und `changes_archive` (Standard: 30 / 90 / 365 Tage,
-  einstellbar; Schema enthält 55 Tabellen). Bei `import_jobs` werden nur
+  einstellbar; Schema enthält 60 Tabellen inkl. Modultabellen). Bei `import_jobs` werden nur
   status `done`/`failed` verschoben; wartende/laufende Jobs bleiben erhalten,
   zugehörige Temp-Dateien in `import_jobs_dir()` werden entfernt. Die
   Archivtabellen sind Teil des DB-Dumps und werden mitgesichert.
