@@ -931,7 +931,12 @@ entfernt, sofern sie nicht mehr referenziert ist.
   (`config.php`, `config.db.php`, `.htaccess`, `includes/websync_jwt.key`, sofern
   vorhanden) und einem `manifest.json` mit Größen und SHA-256-Prüfsummen.
   Die ZIP-Erzeugung läuft in reinem PHP (Store-Methode, keine zip-Extension
-  nötig); der Dump wird gestreamt und gzip-komprimiert.
+  nötig); der Dump wird tabellenweise per unbuffered SELECT gestreamt und in
+  INSERT-Blöcken (500 Zeilen) mit schnellem eigenem SQL-Escaping gzip-komprimiert
+  geschrieben. Der Restore-Test liest den gzip-Dump chunkweise (ohne Zeilen-
+  Schleife) und prüft weiterhin Header, Tabellenliste, Abschlussmarke sowie
+  SHA-256. Live-Messung: Vollbackup 17,4 s → 6,8 s (Dump 15,9 s → ca. 4–5 s,
+  Scan/Restore-Test 13,0 s → 0,5 s).
 - **Geschützte Ablage & Download:** Backups liegen standardmäßig unter
   `logs/backups/` (per `.htaccess` gesperrt, konfigurierbar über
   `APP_BACKUP_DIR` bzw. `GRAMPS_BACKUP_DIR`). Der Download ist nur für

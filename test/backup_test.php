@@ -61,6 +61,9 @@ test_ok('Ungueltige Backup-Namen werden abgelehnt',
     && backup_valid_name('evil.zip') === false
     && backup_resolve_path('../config.php') === null);
 
+test_ok('Schnelles SQL-Quoting entspricht PDO::quote',
+    backup_sql_quote("O'Reilly\\Pfad\nZeile\tEnde\0x\x1a") === $pdo->quote("O'Reilly\\Pfad\nZeile\tEnde\0x\x1a"));
+
 echo "== Backup erstellen ==\n";
 $res = backup_create($pdo, 'manual');
 test_ok('Backup erfolgreich erstellt', !empty($res['ok']) && !empty($res['file']), json_encode($res));

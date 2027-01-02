@@ -627,8 +627,27 @@ function backup_sql_ident(string $name): string
     return '`' . str_replace('`', '``', $name) . '`';
 }
 
+/** Schnelles SQL-String-Quoting ohne PDO-Aufruf (ermöglicht Streaming). */
+function backup_sql_quote(string $v): string
+{
+    return "'" . strtr($v, [
+        '\\' => '\\\\',
+        "'" => "\\'",
+        "\0" => '\\0',
+        "\n" => '\\n',
+        "\r" => '\\r',
+        "\x1a" => '\\Z',
+    ]) . "'";
+}
+
 /**
  * Datenbank als gzip-komprimiertes SQL-Dumpfile schreiben (streaming).
+ *
+ * Die Tabellen werden einzeln per unbuffered SELECT gelesen und in Blöcken als
+ * INSERT geschrieben. Das ist deutlich schneller als Keyset-Paging mit vielen
+ * Einzelabfragen (besonders bei Tabellen mit zusammengesetztem Primärschlüssel)
+ * und benötigt trotzdem nur wenig Speicher. Fällt unbuffered aus, wird buffered
+ * gestreamt (fetch statt fetchAll).
  * Rueckgabe: tables => [[name, rows], ...], size, sha256, gz_size, gz_sha256
  */
 function backup_dump_database(PDO $pdo, string $gzPath): array
@@ -655,6 +674,7 @@ function backup_dump_database(PDO $pdo, string $gzPath): array
             $off += $n;
         }
     };
+    $useUnbuffered = false;
     try {
         $dbName = (string)$pdo->query('SELECT DATABASE()')->fetchColumn();
         $write("-- Gramps-Web Backup\n");
@@ -672,10 +692,26 @@ function backup_dump_database(PDO $pdo, string $gzPath): array
         }
         sort($tables, SORT_STRING);
         $manifestTables = [];
-        $batchSize = 250;
+        $batchSize = 500;
+        if (defined('PDO::MYSQL_ATTR_USE_BUFFERED_QUERY')) {
+            try {
+                $pdo->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, false);
+                $useUnbuffered = true;
+            } catch (Throwable $e) {
+                $useUnbuffered = false;
+            }
+        }
         foreach ($tables as $table) {
             $qTable = backup_sql_ident($table);
-            $createRow = $pdo->query('SHOW CREATE TABLE ' . $qTable)->fetch(PDO::FETCH_NUM);
+            $createSt = $pdo->query('SHOW CREATE TABLE ' . $qTable);
+            $createRow = $createSt !== false ? $createSt->fetch(PDO::FETCH_NUM) : false;
+            if ($createSt instanceof PDOStatement) {
+                try {
+                    $createSt->closeCursor();
+                } catch (Throwable $e) {
+                    // ignorieren
+                }
+            }
             if (!is_array($createRow) || !isset($createRow[1])) {
                 throw new RuntimeException(L('backup.err_dump'));
             }
@@ -683,70 +719,44 @@ function backup_dump_database(PDO $pdo, string $gzPath): array
             $write('DROP TABLE IF EXISTS ' . $qTable . ";\n");
             $write((string)$createRow[1] . ";\n");
 
-            // Primaerschluessel fuer effizientes Keyset-Paging ermitteln
-            $pkCols = [];
-            $keyRows = $pdo->query('SHOW KEYS FROM ' . $qTable . " WHERE Key_name = 'PRIMARY'")->fetchAll(PDO::FETCH_ASSOC);
-            usort($keyRows, static function ($a, $b) {
-                return ((int)($a['Seq_in_index'] ?? 0)) <=> ((int)($b['Seq_in_index'] ?? 0));
-            });
-            foreach ($keyRows as $kr) {
-                $pkCols[] = (string)$kr['Column_name'];
-            }
-
             $cols = null;
             $totalRows = 0;
-            $lastVals = null;
-            $offset = 0;
-            while (true) {
-                if ($pkCols !== []) {
-                    if ($lastVals === null) {
-                        $st = $pdo->query('SELECT * FROM ' . $qTable . ' ORDER BY '
-                            . implode(', ', array_map('backup_sql_ident', $pkCols))
-                            . ' ASC LIMIT ' . $batchSize);
-                    } else {
-                        if (count($pkCols) === 1) {
-                            $where = backup_sql_ident($pkCols[0]) . ' > ?';
-                        } else {
-                            $where = '(' . implode(', ', array_map('backup_sql_ident', $pkCols))
-                                . ') > (' . implode(', ', array_fill(0, count($pkCols), '?')) . ')';
+            $valsSql = [];
+            $st = null;
+            try {
+                $st = $pdo->query('SELECT * FROM ' . $qTable);
+                if ($st !== false) {
+                    while (($r = $st->fetch(PDO::FETCH_ASSOC)) !== false) {
+                        if ($cols === null) {
+                            $cols = array_keys($r);
                         }
-                        $st = $pdo->prepare('SELECT * FROM ' . $qTable . ' WHERE ' . $where . ' ORDER BY '
-                            . implode(', ', array_map('backup_sql_ident', $pkCols))
-                            . ' ASC LIMIT ' . $batchSize);
-                        $st->execute($lastVals);
-                    }
-                } else {
-                    $st = $pdo->query('SELECT * FROM ' . $qTable . ' LIMIT ' . $batchSize . ' OFFSET ' . $offset);
-                }
-                $rows = $st->fetchAll(PDO::FETCH_ASSOC);
-                if (!$rows) {
-                    break;
-                }
-                if ($cols === null) {
-                    $cols = array_keys($rows[0]);
-                }
-                $valsSql = [];
-                foreach ($rows as $r) {
-                    $vals = [];
-                    foreach ($cols as $c) {
-                        $v = $r[$c] ?? null;
-                        $vals[] = $v === null ? 'NULL' : $pdo->quote((string)$v);
-                    }
-                    $valsSql[] = '(' . implode(',', $vals) . ')';
-                    if ($pkCols !== []) {
-                        $lastVals = [];
-                        foreach ($pkCols as $pc) {
-                            $lastVals[] = $r[$pc] ?? null;
+                        $vals = [];
+                        foreach ($cols as $c) {
+                            $v = $r[$c] ?? null;
+                            $vals[] = $v === null ? 'NULL' : backup_sql_quote((string)$v);
+                        }
+                        $valsSql[] = '(' . implode(',', $vals) . ')';
+                        $totalRows++;
+                        if (count($valsSql) === $batchSize) {
+                            $write('INSERT INTO ' . $qTable . ' ('
+                                . implode(', ', array_map('backup_sql_ident', $cols)) . ") VALUES\n"
+                                . implode(",\n", $valsSql) . ";\n");
+                            $valsSql = [];
                         }
                     }
                 }
-                $write('INSERT INTO ' . $qTable . ' ('
-                    . implode(', ', array_map('backup_sql_ident', $cols)) . ") VALUES\n"
-                    . implode(",\n", $valsSql) . ";\n");
-                $totalRows += count($rows);
-                $offset += count($rows);
-                if (count($rows) < $batchSize) {
-                    break;
+                if ($valsSql !== [] && $cols !== null) {
+                    $write('INSERT INTO ' . $qTable . ' ('
+                        . implode(', ', array_map('backup_sql_ident', $cols)) . ") VALUES\n"
+                        . implode(",\n", $valsSql) . ";\n");
+                }
+            } finally {
+                if ($st instanceof PDOStatement) {
+                    try {
+                        $st->closeCursor();
+                    } catch (Throwable $e) {
+                        // Cursor schließen darf den Dump nicht abbrechen
+                    }
                 }
             }
             $manifestTables[] = ['name' => $table, 'rows' => $totalRows];
@@ -756,6 +766,13 @@ function backup_dump_database(PDO $pdo, string $gzPath): array
         $write("-- Dump complete\n");
         $sha256 = hash_final($hash);
     } finally {
+        if ($useUnbuffered) {
+            try {
+                $pdo->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, true);
+            } catch (Throwable $e) {
+                // ignorieren
+            }
+        }
         @gzclose($gz);
     }
     return [
@@ -975,7 +992,7 @@ function backup_create_unlocked(PDO $pdo, string $source, string $dir, string $p
     }
 }
 
-/** SQL-Dumpdatei (.sql.gz) streamend pruefen. */
+/** SQL-Dumpdatei (.sql.gz) streamend pruefen (chunkweise, ohne Zeilen-Schleife). */
 function backup_scan_sql_gz(string $gzPath): array
 {
     $gz = @gzopen($gzPath, 'rb');
@@ -987,16 +1004,23 @@ function backup_scan_sql_gz(string $gzPath): array
     $tables = [];
     $header = false;
     $complete = false;
-    $buf = '';
-    $process = static function (string $line) use (&$tables, &$header, &$complete): void {
-        if (strpos($line, '-- Gramps-Web Backup') === 0) {
+    $process = static function (string $text) use (&$tables, &$header, &$complete): void {
+        if (!$header && strpos($text, '-- Gramps-Web Backup') !== false
+            && preg_match('/^-- Gramps-Web Backup/m', $text)) {
             $header = true;
-        } elseif (strpos($line, '-- Dump complete') === 0) {
+        }
+        if (!$complete && strpos($text, '-- Dump complete') !== false
+            && preg_match('/^-- Dump complete/m', $text)) {
             $complete = true;
-        } elseif (preg_match('/^CREATE TABLE `((?:[^`]|``)+)`/', $line, $m)) {
-            $tables[] = str_replace('``', '`', $m[1]);
+        }
+        if (strpos($text, 'CREATE TABLE `') !== false
+            && preg_match_all('/^CREATE TABLE `((?:[^`]|``)+)`/m', $text, $m)) {
+            foreach ($m[1] as $name) {
+                $tables[] = str_replace('``', '`', $name);
+            }
         }
     };
+    $carry = '';
     try {
         while (!gzeof($gz)) {
             $chunk = @gzread($gz, 1048576);
@@ -1008,15 +1032,18 @@ function backup_scan_sql_gz(string $gzPath): array
             }
             hash_update($ctx, $chunk);
             $size += strlen($chunk);
-            $buf .= $chunk;
-            while (($nl = strpos($buf, "\n")) !== false) {
-                $line = substr($buf, 0, $nl);
-                $buf = substr($buf, $nl + 1);
-                $process(rtrim($line, "\r"));
+            $data = $carry . $chunk;
+            $cut = strrpos($data, "\n");
+            if ($cut === false) {
+                $carry = $data;
+                continue;
             }
+            $ready = substr($data, 0, $cut);
+            $carry = substr($data, $cut + 1);
+            $process($ready);
         }
-        if ($buf !== '') {
-            $process(rtrim($buf, "\r"));
+        if ($carry !== '') {
+            $process(rtrim($carry, "\r"));
         }
     } finally {
         @gzclose($gz);
