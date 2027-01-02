@@ -200,6 +200,18 @@
     deckender Index `idx_gid (gramps_id, handle)`), Waisen-/Duplikat-/Unbekannt-
     Bereinigung, Papierkorb- und ID-los-Schutz, Merge/Undo, WebSync-Delete,
     Import-Wipe und Import-Abschlussbereinigung
+  - `optimizations_test.php`: Dateicache/Invalidierung (`app_cache_*`,
+    Datenrevision), `derived_tables_*` Audit/Rebuild/Prune, responsive
+    Thumbnails/srcset, `perf_measure`, Session-/Import-Temp-/DB-Wartung,
+    bedingte Skripte/SVG-Sprite, WebSync-ETag/Export-Cache
+- **Cache/abgeleitete Daten:** Schreibende Operationen (CRUD, Blog, Papierkorb,
+  Merge/Undo, Import, WebSync, Uploads) rufen `app_cache_clear()` auf; neue
+  Schreibpfade müssen das ebenfalls tun. Abgeleitete Tabellen nie per
+  Einzelzeilen-Reparatur umbauen – `derived_tables_*` (set-basiert) nutzen.
+  `maintenance_rebuild.php --audit` sollte nach Datenimporten 0 Befunde liefern.
+- **Frontend-Ressourcen:** Skripte nur bedingt im Footer laden (Map in
+  `includes/footer.php`, `$extra_js` für Sonderfälle); alle Skripte `defer`,
+  keine Inline-Skripte/-Styles (CSP). Icons über `ui_icon()`/SVG-Sprite.
 - **Backups/Secrets:** Backups enthalten `config.db.php` und ggf.
   `includes/websync_jwt.key` und dürfen niemals öffentlich erreichbar sein.
   Ablage nur im geschützten Backup-Ordner (`logs/backups/`, `.htaccess`-Deny);

@@ -3,6 +3,9 @@
  * Hilfsfunktionen: Datenbankverbindung, Auth, Render-Helfer.
  */
 require_once __DIR__ . '/../config.php';
+require_once __DIR__ . '/cache_lib.php';
+require_once __DIR__ . '/perf_lib.php';
+require_once __DIR__ . '/derived_lib.php';
 
 // Login-Bremse: maximale Fehlversuche je Zeitfenster (Minuten)
 const LOGIN_LOCKOUT_MINUTES  = 15;
@@ -95,6 +98,7 @@ function db(): PDO
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             PDO::ATTR_EMULATE_PREPARES   => false,
         ]);
+        perf_db_connected($pdo);
     }
     return $pdo;
 }
@@ -1451,7 +1455,7 @@ function media_allowed_types(): array
 {
     return [
         'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png'  => 'image/png',
-        'gif' => 'image/gif',  'webp' => 'image/webp', 'bmp'  => 'image/bmp',
+        'gif' => 'image/gif',  'webp' => 'image/webp', 'avif' => 'image/avif', 'bmp' => 'image/bmp',
         'tif' => 'image/tiff', 'tiff' => 'image/tiff', 'pdf'  => 'application/pdf',
     ];
 
@@ -1464,7 +1468,7 @@ function media_is_image(?string $mime, ?string $fileName): bool
         return true;
     }
     $ext = strtolower(pathinfo((string)$fileName, PATHINFO_EXTENSION));
-    return in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'tif', 'tiff'], true);
+    return in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'bmp', 'tif', 'tiff'], true);
 }
 
 /** Existiert die Datei des Mediums wirklich im Ordner? */
@@ -1540,11 +1544,61 @@ function media_thumb_max(): int
     return 480;
 }
 
+/** Unterstuetzte Thumbnail-Breiten fuer srcset/responsive Auslieferung. */
+function media_thumb_sizes(): array
+{
+    return [240, 480, 960];
+}
+
+/** Thumbnail-Groesse normalisieren (0/ungueltig => Standard 480). */
+function media_thumb_size(int $size = 0): int
+{
+    $sizes = media_thumb_sizes();
+    if ($size > 0 && in_array($size, $sizes, true)) {
+        return $size;
+    }
+    return media_thumb_max();
+}
+
+/** Imagick-Formatunterstuetzung pruefen (falls Imagick geladen ist). */
+function media_imagick_supports(string $format): bool
+{
+    if (!class_exists('Imagick')) {
+        return false;
+    }
+    try {
+        $cls = 'Imagick';
+        $list = $cls::queryFormats(strtoupper($format));
+        return is_array($list) && count($list) > 0;
+    } catch (Throwable $e) {
+        return false;
+    }
+}
+
+/** Wird das gewuenschte Thumbnail-Format von GD/Imagick unterstuetzt? */
+function media_thumb_format_supported(string $format): bool
+{
+    $format = strtolower(trim($format));
+    if ($format === '' || $format === 'jpg' || $format === 'jpeg') {
+        return media_thumb_supported();
+    }
+    if ($format === 'webp') {
+        $gd = function_exists('imagewebp') && function_exists('imagecreatetruecolor')
+            && function_exists('imagecreatefromstring') && function_exists('imagecopyresampled');
+        return $gd || media_imagick_supports('WEBP');
+    }
+    if ($format === 'avif') {
+        $gd = function_exists('imageavif') && function_exists('imagecreatetruecolor')
+            && function_exists('imagecreatefromstring') && function_exists('imagecopyresampled');
+        return $gd || media_imagick_supports('AVIF');
+    }
+    return false;
+}
 /** Bilddatei anhand der Endung? */
 function media_is_image_file(string $fileName): bool
 {
     $ext = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
-    return in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'tif', 'tiff'], true);
+    return in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'bmp', 'tif', 'tiff'], true);
 }
 
 /** Stehen GD oder Imagick fuer Thumbnails zur Verfuegung? */
@@ -1573,7 +1627,7 @@ function media_thumb_dir(?string $dir = null): string
  * Der Cache-Dateiname enthaelt Groesse und mtime, damit Ersetzungen
  * automatisch ein neues Thumbnail erzeugen.
  */
-function media_thumb_path(string $fileName, ?string $dir = null): ?array
+function media_thumb_path(string $fileName, ?string $dir = null, int $size = 0, string $format = 'jpg'): ?array
 {
     if (!media_valid_file_name($fileName) || !media_is_image_file($fileName)) {
         return null;
@@ -1582,24 +1636,47 @@ function media_thumb_path(string $fileName, ?string $dir = null): ?array
     if ($source === null || !is_file($source)) {
         return null;
     }
-    $size  = (int)@filesize($source);
+    $max = media_thumb_size($size);
+    $format = strtolower(trim($format));
+    if (!in_array($format, ['jpg', 'jpeg', 'webp', 'avif'], true)) {
+        $format = 'jpg';
+    }
+    if ($format === 'jpeg') {
+        $format = 'jpg';
+    }
+    $bytes = (int)@filesize($source);
     $mtime = (int)@filemtime($source);
-    $key   = md5($fileName . '|' . $size . '|' . $mtime . '|' . media_thumb_max());
+    $key   = md5($fileName . '|' . $bytes . '|' . $mtime . '|' . $max . '|' . $format);
     $thumbDir = media_thumb_dir($dir);
-    return ['source' => $source, 'thumb' => $thumbDir . DIRECTORY_SEPARATOR . $key . '.jpg'];
+    return [
+        'source' => $source,
+        'thumb' => $thumbDir . DIRECTORY_SEPARATOR . $key . '.' . $format,
+        'size' => $max,
+        'format' => $format,
+    ];
 }
 
-/** Vorschaubild per GD oder Imagick erzeugen (JPEG, max. media_thumb_max()). */
-function media_generate_thumbnail(string $source, string $target): bool
+/** Vorschaubild per GD oder Imagick erzeugen (JPEG/WebP/AVIF, max. $max). */
+function media_generate_thumbnail(string $source, string $target, int $max = 0, string $format = ''): bool
 {
     if (!is_file($source) || !is_dir(dirname($target))) {
         return false;
     }
-    $max = media_thumb_max();
+    $max = $max > 0 ? $max : media_thumb_max();
+    $format = strtolower(trim($format));
+    if ($format === '') {
+        $format = strtolower((string)pathinfo($target, PATHINFO_EXTENSION));
+    }
+    if ($format === 'jpeg') {
+        $format = 'jpg';
+    }
+    if (!in_array($format, ['jpg', 'webp', 'avif'], true) || !media_thumb_format_supported($format)) {
+        return false;
+    }
     $tmp = $target . '.tmp' . getmypid();
 
     if (function_exists('imagecreatetruecolor') && function_exists('imagecreatefromstring')
-        && function_exists('imagecopyresampled') && function_exists('imagejpeg')) {
+        && function_exists('imagecopyresampled')) {
         $data = @file_get_contents($source);
         if ($data !== false && $data !== '') {
             $src = @imagecreatefromstring($data);
@@ -1615,7 +1692,14 @@ function media_generate_thumbnail(string $source, string $target): bool
                         $white = imagecolorallocate($dst, 255, 255, 255);
                         imagefilledrectangle($dst, 0, 0, $nw, $nh, $white);
                         imagecopyresampled($dst, $src, 0, 0, 0, 0, $nw, $nh, $w, $h);
-                        $ok = @imagejpeg($dst, $tmp, 82);
+                        $ok = false;
+                        if ($format === 'webp' && function_exists('imagewebp')) {
+                            $ok = @imagewebp($dst, $tmp, 82);
+                        } elseif ($format === 'avif' && function_exists('imageavif')) {
+                            $ok = @imageavif($dst, $tmp, 82);
+                        } elseif ($format === 'jpg' && function_exists('imagejpeg')) {
+                            $ok = @imagejpeg($dst, $tmp, 82);
+                        }
                         imagedestroy($dst);
                         imagedestroy($src);
                         if ($ok && is_file($tmp) && (int)@filesize($tmp) > 0) {
@@ -1636,7 +1720,7 @@ function media_generate_thumbnail(string $source, string $target): bool
         }
     }
 
-    if (class_exists('Imagick')) {
+    if (class_exists('Imagick') && media_imagick_supports($format === 'jpg' ? 'JPEG' : $format)) {
         try {
             $cls = 'Imagick';
             $im = new $cls($source);
@@ -1645,7 +1729,7 @@ function media_generate_thumbnail(string $source, string $target): bool
             }
             $im->thumbnailImage($max, $max, true, false);
             $im->setImageBackgroundColor('white');
-            $im->setImageFormat('jpeg');
+            $im->setImageFormat($format === 'jpg' ? 'jpeg' : $format);
             $im->setImageCompressionQuality(82);
             $ok = $im->writeImage($tmp);
             $im->clear();
@@ -1663,28 +1747,38 @@ function media_generate_thumbnail(string $source, string $target): bool
     }
     return false;
 }
-
 /**
  * Datei fuer ?thumb=1 ermitteln: erzeugtes Thumbnail oder Original als
  * Fallback (wenn GD/Imagick fehlt oder die Erzeugung fehlschlaegt).
  * Rueckgabe ['path' => ..., 'thumb' => bool] oder null.
  */
-function media_thumb_file(string $fileName, ?string $dir = null): ?array
+function media_thumb_file(string $fileName, ?string $dir = null, int $size = 0, string $format = 'jpg'): ?array
 {
-    $info = media_thumb_path($fileName, $dir);
+    $format = strtolower(trim($format));
+    if (!in_array($format, ['jpg', 'jpeg', 'webp', 'avif'], true)) {
+        $format = 'jpg';
+    }
+    if ($format === 'jpeg') {
+        $format = 'jpg';
+    }
+    if (!media_thumb_format_supported($format)) {
+        $format = 'jpg';
+    }
+    $info = media_thumb_path($fileName, $dir, $size, $format);
     if ($info === null) {
         $source = media_path($fileName, $dir);
-        return ($source !== null && is_file($source)) ? ['path' => $source, 'thumb' => false] : null;
+        return ($source !== null && is_file($source))
+            ? ['path' => $source, 'thumb' => false, 'size' => 0, 'format' => ''] : null;
     }
-    if (media_thumb_supported()) {
+    if (media_thumb_supported() && media_thumb_format_supported((string)$info['format'])) {
         if (!is_file($info['thumb']) || (int)@filesize($info['thumb']) === 0) {
-            media_generate_thumbnail($info['source'], $info['thumb']);
+            media_generate_thumbnail($info['source'], $info['thumb'], (int)$info['size'], (string)$info['format']);
         }
         if (is_file($info['thumb']) && (int)@filesize($info['thumb']) > 0) {
-            return ['path' => $info['thumb'], 'thumb' => true];
+            return ['path' => $info['thumb'], 'thumb' => true, 'size' => (int)$info['size'], 'format' => (string)$info['format']];
         }
     }
-    return ['path' => $info['source'], 'thumb' => false];
+    return ['path' => $info['source'], 'thumb' => false, 'size' => 0, 'format' => ''];
 }
 
 /** Veraltete Thumbnail-Cache-Dateien aufraeumen. */
@@ -1704,9 +1798,13 @@ function media_cleanup_thumbs(PDO $pdo, string $mediaDir, bool $dry = false): vo
     }
     $expected = [];
     foreach (array_keys($refs) as $name) {
-        $info = media_thumb_path((string)$name, $mediaDir);
-        if ($info !== null) {
-            $expected[basename($info['thumb'])] = true;
+        foreach (media_thumb_sizes() as $size) {
+            foreach (['jpg', 'webp', 'avif'] as $fmt) {
+                $info = media_thumb_path((string)$name, $mediaDir, (int)$size, $fmt);
+                if ($info !== null) {
+                    $expected[basename($info['thumb'])] = true;
+                }
+            }
         }
     }
     $entries = @scandir($thumbDir);
@@ -1723,18 +1821,98 @@ function media_cleanup_thumbs(PDO $pdo, string $mediaDir, bool $dry = false): vo
     }
 }
 
+/** Alle Thumbnail-Varianten (Groessen/Formate) einer Datei entfernen. */
+function media_delete_thumbs_for_file(string $fileName, ?string $dir = null): int
+{
+    $removed = 0;
+    foreach (media_thumb_sizes() as $size) {
+        foreach (['jpg', 'webp', 'avif'] as $fmt) {
+            $info = media_thumb_path($fileName, $dir, (int)$size, $fmt);
+            if ($info !== null && is_file($info['thumb'])) {
+                if (@unlink($info['thumb'])) {
+                    $removed++;
+                }
+            }
+        }
+    }
+    return $removed;
+}
+
+/**
+ * Thumbnail-Cache vorwaermen: erzeugt fuer alle Bildmedien die Standard-
+ * und Detailgroesse (480 + 960 px, JPEG; zusaetzlich WebP/AVIF falls unterstuetzt).
+ * Rueckgabe: images, generated, skipped, failed.
+ */
+function media_warm_thumbs(PDO $pdo, ?string $dir = null): array
+{
+    $out = ['images' => 0, 'generated' => 0, 'skipped' => 0, 'failed' => 0];
+    try {
+        $rows = $pdo->query("SELECT DISTINCT file_name FROM media WHERE file_name IS NOT NULL AND file_name <> ''")->fetchAll(PDO::FETCH_COLUMN);
+    } catch (Throwable $e) {
+        return $out;
+    }
+    $formats = ['jpg'];
+    if (media_thumb_format_supported('webp')) {
+        $formats[] = 'webp';
+    }
+    if (media_thumb_format_supported('avif')) {
+        $formats[] = 'avif';
+    }
+    foreach ($rows as $name) {
+        $name = trim((string)$name);
+        if ($name === '' || !media_is_image_file($name) || media_path($name, $dir) === null) {
+            continue;
+        }
+        $out['images']++;
+        foreach ([480, 960] as $size) {
+            foreach ($formats as $fmt) {
+                $info = media_thumb_path($name, $dir, $size, $fmt);
+                if ($info === null) {
+                    continue;
+                }
+                if (is_file($info['thumb']) && (int)@filesize($info['thumb']) > 0) {
+                    $out['skipped']++;
+                    continue;
+                }
+                if (media_generate_thumbnail($info['source'], $info['thumb'], $size, $fmt)) {
+                    $out['generated']++;
+                } else {
+                    $out['failed']++;
+                }
+            }
+        }
+    }
+    return $out;
+}
 /**
  * URL fuer eine Mediendatei (Auslieferung nur angemeldet ueber media_file.php;
  * assets/media ist per .htaccess gesperrt). $thumb=true liefert das
  * Vorschaubild (bzw. das Original, falls GD/Imagick nicht verfuegbar ist).
  */
-function media_url(?string $fileName, bool $thumb = false): string
+function media_url(?string $fileName, bool $thumb = false, int $size = 0, string $format = ''): string
 {
     $name = trim((string)$fileName);
     if ($name === '') {
         return '';
     }
-    return 'media_file.php?name=' . rawurlencode($name) . ($thumb ? '&thumb=1' : '');
+    $url = 'media_file.php?name=' . rawurlencode($name) . ($thumb ? '&thumb=1' : '');
+    if ($thumb && $size > 0) {
+        $url .= '&size=' . media_thumb_size($size);
+    }
+    if ($thumb && $format !== '' && in_array(strtolower($format), ['jpg', 'webp', 'avif'], true)) {
+        $url .= '&format=' . strtolower($format);
+    }
+    return $url;
+}
+
+/** srcset-Attribut fuer ein Medium (Breiten aus media_thumb_sizes()). */
+function media_srcset(?string $fileName, string $format = ''): string
+{
+    $parts = [];
+    foreach (media_thumb_sizes() as $w) {
+        $parts[] = media_url($fileName, true, (int)$w, $format) . ' ' . (int)$w . 'w';
+    }
+    return implode(', ', $parts);
 }
 
 /** Liefert alle in der media-Tabelle referenzierten Dateinamen (inkl. Basename). */
@@ -1801,10 +1979,7 @@ function media_delete_file_if_unreferenced(PDO $pdo, string $fileName, ?string $
     if ($path === null || !is_file($path)) {
         return false;
     }
-    $thumbInfo = media_thumb_path($name, $dir);
-    if ($thumbInfo !== null) {
-        @unlink($thumbInfo['thumb']);
-    }
+    media_delete_thumbs_for_file($name, $dir);
     return @unlink($path);
 }
 
@@ -2567,6 +2742,119 @@ function sync_handles_cleanup(?PDO $pdo = null): array
     return $out;
 }
 
+/* ============================================================
+ * Startseiten-Caching (Statistik, Jahrestage, Hauptperson, Blog)
+ * ============================================================ */
+
+function index_stats_cached(PDO $pdo, bool $restricted): array
+{
+    $key = 'index:stats:' . ($restricted ? '1' : '0');
+    return (array)app_cache_remember($key, 300, static function () use ($pdo, $restricted): array {
+        $counts = [];
+        foreach (list_types() as $key => $cfg) {
+            $countSql = 'SELECT COUNT(*) c FROM ' . $cfg['table'];
+            if ($restricted) {
+                $cond = '';
+                if ($key === 'people') {
+                    $cond = 'NOT ' . privacy_living_sql('');
+                } elseif ($key === 'families') {
+                    $cond = privacy_partner_condition_sql('families.husband_id', 'families.wife_id');
+                } elseif ($key === 'events') {
+                    $cond = privacy_event_condition_sql('events.id');
+                } elseif ($key === 'citations') {
+                    $cond = privacy_citation_condition_sql('citations.person_id', 'citations.event_id');
+                } elseif ($key === 'notes') {
+                    $cond = privacy_note_condition_sql('notes.id', 'notes.person_id');
+                } elseif ($key === 'media') {
+                    $cond = privacy_media_condition_sql('media.id', 'media.person_id');
+                }
+                if ($cond !== '') {
+                    $countSql .= ' WHERE ' . $cond;
+                }
+            }
+            $counts[$key] = (int)$pdo->query($countSql)->fetch()['c'];
+        }
+        return $counts;
+    });
+}
+
+function index_main_person_cached(PDO $pdo, bool $restricted): ?array
+{
+    $key = 'index:main:' . ($restricted ? '1' : '0');
+    $row = app_cache_remember($key, 300, static function () use ($pdo, $restricted): ?array {
+        $main = $pdo->query('SELECT * FROM people WHERE is_main = 1 LIMIT 1')->fetch();
+        if (!$main) {
+            $main = $pdo->query('SELECT * FROM people ORDER BY id LIMIT 1')->fetch();
+        }
+        if (!$main) {
+            return null;
+        }
+        if ($restricted && person_is_living($main)) {
+            return null;
+        }
+        return $main;
+    });
+    return is_array($row) ? $row : null;
+}
+
+function index_anniversaries_cached(PDO $pdo, bool $restricted, int $month, int $day, int $limit = 100): array
+{
+    $key = 'index:anniv:' . date('Y-m-d') . ':' . ($restricted ? '1' : '0') . ':' . $month . ':' . $day . ':' . $limit;
+    return (array)app_cache_remember($key, 600, static function () use ($pdo, $restricted, $month, $day, $limit): array {
+        $where = "((birth_date IS NOT NULL AND MONTH(birth_date) = ? AND DAY(birth_date) = ?)
+                OR (death_date IS NOT NULL AND MONTH(death_date) = ? AND DAY(death_date) = ?))";
+        if ($restricted) {
+            $where .= ' AND NOT ' . privacy_living_sql('');
+        }
+        $stmt = $pdo->prepare('SELECT COUNT(*) FROM people WHERE ' . $where);
+        $stmt->execute([$month, $day, $month, $day]);
+        $total = (int)$stmt->fetchColumn();
+        $rows = [];
+        if ($total > 0) {
+            $stmt = $pdo->prepare(
+                'SELECT given_name, surname, prefix,
+                        birth_date, death_date, birth_place, death_place
+                   FROM people
+                  WHERE ' . $where . '
+                  ORDER BY birth_date
+                  LIMIT ' . max(0, (int)$limit)
+            );
+            $stmt->execute([$month, $day, $month, $day]);
+            $rows = $stmt->fetchAll();
+        }
+        return ['total' => $total, 'rows' => $rows];
+    });
+}
+
+function index_latest_post_cached(PDO $pdo): ?array
+{
+    $row = app_cache_remember('index:latest_post', 300, static function () use ($pdo): ?array {
+        $r = $pdo->query('SELECT * FROM blog_posts ORDER BY published_at DESC LIMIT 1')->fetch();
+        return $r ?: null;
+    });
+    return is_array($row) ? $row : null;
+}
+
+function index_recent_changes_cached(PDO $pdo, bool $restricted): array
+{
+    if ($restricted) {
+        return [];
+    }
+    return (array)app_cache_remember('index:recent_changes', 120, static function () use ($pdo): array {
+        return $pdo->query('SELECT * FROM changes ORDER BY changed_at DESC LIMIT 8')->fetchAll();
+    });
+}
+/** Inline-SVG-Icon aus dem lokalen Sprite (assets/img/icons.svg). */
+function ui_icon(string $name, int $size = 18, string $class = 'ui-icon'): string
+{
+    $name = preg_replace('/[^a-z0-9_-]/', '', strtolower($name));
+    if ($name === '') {
+        return '';
+    }
+    return '<svg class="' . e($class) . '" width="' . (int)$size . '" height="' . (int)$size
+        . '" aria-hidden="true" focusable="false"><use href="assets/img/icons.svg#i-' . e($name) . '"></use></svg>';
+}
+
 /**
  * Setzt die HTTP-Security-Header fuer alle Web-Antworten.
  * Wird beim Laden dieser Datei automatisch aufgerufen (nicht bei CLI).
@@ -2609,6 +2897,7 @@ function send_security_headers(): void
     }
 }
 
+perf_request_start();
 send_security_headers();
 
 require_once __DIR__ . '/monitoring_lib.php';

@@ -213,6 +213,7 @@ function crud_store(string $type, ?array $row, array $data): int
         db()->prepare('UPDATE people SET is_main = 1 WHERE id = ?')->execute([$newId]);
     }
 
+    app_cache_clear();
     return $newId;
 }
 

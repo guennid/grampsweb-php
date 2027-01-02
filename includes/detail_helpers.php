@@ -164,15 +164,24 @@ function dt_media_gallery(array $items, string $galleryId = 'media-gallery', boo
         $detailUrl = 'media.php?id=' . $id;
         $html .= '<figure class="media-gallery-card' . ($isImg ? '' : ' media-gallery-file') . '">';
         if ($isImg) {
+            $sources = '';
+            foreach (['webp', 'avif'] as $fmt) {
+                if (media_thumb_format_supported($fmt)) {
+                    $sources .= '<source type="image/' . e($fmt) . '" srcset="'
+                        . e(media_srcset($file, $fmt)) . '" sizes="(max-width: 640px) 50vw, 240px">';
+                }
+            }
             $html .= '<a class="media-gallery-link" href="' . e($detailUrl) . '"'
                    . ' data-lightbox="media" data-gallery="' . e($galleryId) . '"'
                    . ' data-full="' . e(media_url($file)) . '"'
                    . ' data-title="' . e($title) . '"'
                    . ' data-desc="' . e($desc) . '"'
                    . ' data-detail="' . e($detailUrl) . '">'
+                   . '<picture>' . $sources
                    . '<img class="media-gallery-img" src="' . e(media_url($file, true)) . '"'
+                   . ' srcset="' . e(media_srcset($file)) . '" sizes="(max-width: 640px) 50vw, 240px"'
                    . ' alt="' . e($title) . '" width="240" height="180"'
-                   . ' loading="lazy" decoding="async"></a>';
+                   . ' loading="lazy" decoding="async"></picture></a>';
         } else {
             $ext  = strtolower(pathinfo($file, PATHINFO_EXTENSION));
             $icon = ($ext === 'pdf') ? '&#128196;' : ($has ? '&#128206;' : '&#9888;');

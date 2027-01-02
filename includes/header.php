@@ -27,6 +27,7 @@ function nav_link(string $href, string $label, string $key, string $active, stri
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= e($page_title) ?> &middot; <?= e(SITE_NAME) ?></title>
+<link rel="preload" as="style" href="assets/css/style.css?v=<?= filemtime(__DIR__ . '/../assets/css/style.css') ?>">
 <link rel="stylesheet" href="assets/css/style.css?v=<?= filemtime(__DIR__ . '/../assets/css/style.css') ?>">
 <link rel="stylesheet" href="assets/css/utilities.css?v=<?= filemtime(__DIR__ . '/../assets/css/utilities.css') ?>">
 <?php if (!empty($extra_css)):
@@ -65,38 +66,38 @@ function nav_link(string $href, string $label, string $key, string $active, stri
             // Menüpunkte als [href, label, key, icon, optionaler aktiver Schlüssel]
             $navGroups = [
                 'nav.section.overview' => [
-                    ['index.php', L('nav.home'), 'home', '&#127968;'],
+                    ['index.php', L('nav.home'), 'home', ui_icon('home')],
                 ],
                 'nav.section.research' => [
-                    ['tree.php',                    L('nav.tree'),    'tree',   '&#127795;'],
-                    ['list.php?type=people&tabs=0', L('type.people'), 'people', '&#128100;'],
-                    ['map.php',                     L('nav.map'),     'map',    '&#128506;'],
-                    [$listHref,                     L('nav.lists'),   'listen', '&#128209;', $listActive],
+                    ['tree.php',                    L('nav.tree'),    'tree',   ui_icon('tree')],
+                    ['list.php?type=people&tabs=0', L('type.people'), 'people', ui_icon('people')],
+                    ['map.php',                     L('nav.map'),     'map',    ui_icon('map')],
+                    [$listHref,                     L('nav.lists'),   'listen', ui_icon('list'), $listActive],
                 ],
                 'nav.section.plan' => [
-                    ['reports.php', L('nav.reports'), 'reports', '&#128202;'],
+                    ['reports.php', L('nav.reports'), 'reports', ui_icon('reports')],
                 ],
                 'nav.section.manage' => [],
             ];
             if (!is_privacy_restricted()) {
                 // DNA-Daten sind genetische Daten: nur fuer admin/editor/viewer
-                $navGroups['nav.section.research'][] = ['dna.php', L('nav.dna'), 'dna', '&#129516;'];
+                $navGroups['nav.section.research'][] = ['dna.php', L('nav.dna'), 'dna', ui_icon('dna')];
             }
 
             if (!$shareVisitor) {
-                $navGroups['nav.section.overview'][] = ['blog.php', L('nav.blog'), 'blog', '&#128221;'];
+                $navGroups['nav.section.overview'][] = ['blog.php', L('nav.blog'), 'blog', ui_icon('blog')];
                 if (!is_privacy_restricted()) {
-                    $navGroups['nav.section.plan'][] = ['verlauf.php', L('nav.history'), 'recent', '&#128337;'];
+                    $navGroups['nav.section.plan'][] = ['verlauf.php', L('nav.history'), 'recent', ui_icon('history')];
                 }
-                $navGroups['nav.section.plan'][] = ['bookmarks.php', L('nav.bookmarks'), 'bookmarks', '&#128278;'];
-                $navGroups['nav.section.plan'][] = ['tasks.php', L('nav.tasks'), 'tasks', '&#128203;'];
+                $navGroups['nav.section.plan'][] = ['bookmarks.php', L('nav.bookmarks'), 'bookmarks', ui_icon('bookmarks')];
+                $navGroups['nav.section.plan'][] = ['tasks.php', L('nav.tasks'), 'tasks', ui_icon('tasks')];
                 if (!is_privacy_restricted()) {
-                    $navGroups['nav.section.manage'][] = ['duplicates.php', L('nav.duplicates'), 'duplicates', '&#128269;'];
-                    $navGroups['nav.section.manage'][] = ['importexport.php', L('nav.import_export'), 'importexport', '&#128260;'];
+                    $navGroups['nav.section.manage'][] = ['duplicates.php', L('nav.duplicates'), 'duplicates', ui_icon('duplicates')];
+                    $navGroups['nav.section.manage'][] = ['importexport.php', L('nav.import_export'), 'importexport', ui_icon('importexport')];
                 }
-                $navGroups['nav.section.manage'][] = ['trash.php', L('nav.trash'), 'trash', '&#128465;'];
+                $navGroups['nav.section.manage'][] = ['trash.php', L('nav.trash'), 'trash', ui_icon('trash')];
                 if (($user['role'] ?? '') === 'admin') {
-                    $navGroups['nav.section.manage'][] = ['admin.php', L('nav.administration'), 'admin', '&#9881;'];
+                    $navGroups['nav.section.manage'][] = ['admin.php', L('nav.administration'), 'admin', ui_icon('admin')];
                 }
             }
 

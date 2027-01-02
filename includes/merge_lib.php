@@ -1084,6 +1084,8 @@ function merge_execute(PDO $pdo, string $type, int $targetId, int $sourceId, arr
         if ($ownTx) {
             $pdo->commit();
         }
+        try { derived_tables_prune_orphans($pdo); } catch (Throwable $e) { /* Bereinigung darf Merge nicht kippen */ }
+        app_cache_clear();
         return $mergeId;
     } catch (Throwable $e) {
         if ($ownTx && $pdo->inTransaction()) {
@@ -1215,6 +1217,8 @@ function merge_undo(PDO $pdo, int $mergeId, array $user): void
         if ($ownTx) {
             $pdo->commit();
         }
+        try { derived_tables_prune_orphans($pdo); } catch (Throwable $e) { /* Bereinigung darf Undo nicht kippen */ }
+        app_cache_clear();
     } catch (Throwable $e) {
         if ($ownTx && $pdo->inTransaction()) {
             $pdo->rollBack();

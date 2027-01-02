@@ -223,6 +223,16 @@ beim Import und beim Bearbeiten von Personen).
   Tagesvermerk; `--force` erzwingt einen Lauf). Der Lauf setzt
   `set_time_limit(0)`; bei sehr großen Datenbanken genügend PHP-Laufzeit
   und Speicherplatz im Backup-Ordner vorsehen.
+- **Cache und Wartung:** Dateicache liegt geschützt unter `logs/cache/`
+  (`APP_CACHE_DIR` bzw. `GRAMPS_CACHE_DIR`); er wird bei Datenänderungen
+  automatisch geleert. `/tmp`-/Session-Hygiene, Import-Temp-Bereinigung,
+  wöchentliche `ANALYZE`/`OPTIMIZE`-Wartung sowie die Reparatur abgeleiteter
+  Tabellen sind über das Housekeeping und das CLI-Werkzeug
+  `php maintenance_rebuild.php [--audit|--rebuild|--db-maintenance|--sessions|--temp-cleanup|--warm-thumbs|--all] [--json]`
+  verfügbar. Performance-Messläufe: `php benchmark.php --json [--repeat=3]`
+  (optional `GRAMPS_BENCH_BUDGET_MS`). Im Entwicklungsmodus
+  (`APP_ENV=development` oder `GRAMPS_PERF=1`) zeigt der Footer einen
+  HTML-Kommentar mit Dauer/Queries/Speicher; in Produktion ist das aus.
 - **Housekeeping:** „Housekeeping jetzt ausführen“ (bzw. der nächtliche Lauf)
   verschiebt alte Einträge in die Archivtabellen `login_attempts_archive`,
   `import_jobs_archive` und `changes_archive` (Standard: 30 / 90 / 365 Tage,

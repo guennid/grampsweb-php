@@ -1948,3 +1948,7 @@ a.media-gallery-title:hover { color: var(--primary); }
 .form-card textarea.dna-notes { min-height: 110px; }
 .dna-common-list { margin: 2px 0 0; padding-left: 16px; font-size: 12px; }
 .dna-common-list li { margin: 2px 0; }
+
+/* UI-Sprite-Icons (SVG, currentColor) */
+.ui-icon { width: 18px; height: 18px; flex-shrink: 0; vertical-align: -3px; display: inline-block; }
+.sidebar .nav-link .ui-icon, .sidebar a .ui-icon { color: currentColor; }

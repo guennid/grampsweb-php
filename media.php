@@ -143,6 +143,8 @@ include __DIR__ . '/includes/header.php';
            data-desc="<?= e((string)($media['description'] ?? '')) ?>"
            data-detail="media.php?id=<?= $mid ?>">
             <img class="profile-photo u-width-160px u-height-160px" src="<?= e($mediaThumbUrl) ?>"
+                 srcset="<?= e(media_srcset($media['file_name'] ?? '')) ?>"
+                 sizes="(max-width: 640px) 160px, 320px"
                  alt="<?= e($media['title']) ?>" width="160" height="160"
                  loading="lazy" decoding="async">
         </a>

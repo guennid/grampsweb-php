@@ -526,6 +526,7 @@ function trash_delete_object(PDO $pdo, string $type, int $id, ?array $user = nul
         if ($ownTx) {
             $pdo->commit();
         }
+        app_cache_clear();
         return $trashId;
     } catch (Throwable $e) {
         if ($ownTx && $pdo->inTransaction()) {
@@ -659,6 +660,7 @@ function trash_restore(PDO $pdo, int $trashId, array $user): void
         if ($ownTx) {
             $pdo->commit();
         }
+        app_cache_clear();
     } catch (Throwable $e) {
         if ($ownTx && $pdo->inTransaction()) {
             $pdo->rollBack();
@@ -712,6 +714,7 @@ function trash_purge(PDO $pdo, int $trashId, array $user, ?string $mediaDir = nu
         if ($ownTx) {
             $pdo->commit();
         }
+        app_cache_clear();
     } catch (Throwable $e) {
         if ($ownTx && $pdo->inTransaction()) {
             $pdo->rollBack();

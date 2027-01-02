@@ -12,6 +12,7 @@
  *    Tages oder per backup_cron.php)
  */
 require_once __DIR__ . '/functions.php';
+require_once __DIR__ . '/maintenance_lib.php';
 
 /* ------------------------------------------------------------ Pfade/Helfer */
 
@@ -1217,6 +1218,52 @@ function housekeeping_run_unlocked(PDO $pdo, array $opts = []): array
         $out['errors'][] = 'sync_handles: ' . $e->getMessage();
     }
 
+    // Wartung/Hygiene: Sessions, Import-Temp, abgeleitete Tabellen, DB-Statistiken.
+    $out['sessions_removed'] = 0;
+    $out['import_temp_removed'] = 0;
+    $out['derived_orphans_removed'] = 0;
+    $out['derived_issues'] = 0;
+    $out['db_analyzed'] = 0;
+    $out['db_optimized'] = 0;
+    try {
+        $sess = maintenance_cleanup_sessions();
+        $out['sessions_removed'] = (int)($sess['removed'] ?? 0);
+    } catch (Throwable $e) {
+        // Session-Reinigung darf Housekeeping nicht abbrechen
+    }
+    try {
+        $tmp = maintenance_cleanup_import_temp(null, 7 * 86400, $pdo);
+        $out['import_temp_removed'] = (int)($tmp['removed'] ?? 0);
+        foreach ((array)($tmp['errors'] ?? []) as $err) {
+            $out['errors'][] = 'import_temp: ' . $err;
+        }
+    } catch (Throwable $e) {
+        $out['errors'][] = 'import_temp: ' . $e->getMessage();
+    }
+    try {
+        $prn = derived_tables_prune_orphans($pdo);
+        $out['derived_orphans_removed'] = array_sum(array_map('intval', $prn));
+        $aud = derived_tables_audit($pdo);
+        $out['derived_issues'] = (int)($aud['issues'] ?? 0);
+    } catch (Throwable $e) {
+        $out['errors'][] = 'derived: ' . $e->getMessage();
+    }
+    try {
+        $dbm = maintenance_db_maintenance($pdo, false, true);
+        $out['db_analyzed'] = (int)($dbm['analyzed'] ?? 0);
+        $out['db_optimized'] = (int)($dbm['optimized'] ?? 0);
+        foreach ((array)($dbm['errors'] ?? []) as $err) {
+            $out['errors'][] = 'db_maintenance: ' . $err;
+        }
+    } catch (Throwable $e) {
+        $out['errors'][] = 'db_maintenance: ' . $e->getMessage();
+    }
+    try {
+        app_cache_cleanup(86400);
+    } catch (Throwable $e) {
+        // Cache-Aufraeumen ist optional
+    }
+
     $out['ok'] = $out['errors'] === [];
     setting_set('housekeeping_last_run', $now);
     setting_set('housekeeping_last_result', json_encode([
@@ -1225,6 +1272,12 @@ function housekeeping_run_unlocked(PDO $pdo, array $opts = []): array
         'changes' => $out['changes'],
         'sync_handles' => $out['sync_handles'],
         'files_removed' => $out['files_removed'],
+        'sessions_removed' => $out['sessions_removed'],
+        'import_temp_removed' => $out['import_temp_removed'],
+        'derived_orphans_removed' => $out['derived_orphans_removed'],
+        'derived_issues' => $out['derived_issues'],
+        'db_analyzed' => $out['db_analyzed'],
+        'db_optimized' => $out['db_optimized'],
         'errors' => $out['errors'],
     ], JSON_UNESCAPED_UNICODE));
     return $out;

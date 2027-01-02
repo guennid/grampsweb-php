@@ -9,80 +9,30 @@ require_login();
 
 $restricted = is_privacy_restricted();
 
-// --- Hauptperson ---------------------------------------------------
-$main = db()->query(
-    'SELECT * FROM people WHERE is_main = 1 LIMIT 1'
-)->fetch()
-   ?? db()->query('SELECT * FROM people ORDER BY id LIMIT 1')->fetch();
-if ($restricted && $main && person_is_living($main)) {
-    $main = null;
-}
+// --- Hauptperson (gecacht) -----------------------------------------
+$main = index_main_person_cached(db(), $restricted);
 
-// --- Jahrestage: heute Geburtstag oder Todestag ---------------------
-// Performance: MONTH()/DAY() statt DATE_FORMAT() pro Zeile und Ausgabe
-// auf die ersten 100 Eintraege begrenzt (am 01.01. sind es ~9.700).
+// --- Jahrestage: heute Geburtstag oder Todestag (gecacht) -----------
 $today_md    = date('m-d');
 $today_month = (int)date('n');
 $today_day   = (int)date('j');
-$anniv_where = "((birth_date IS NOT NULL AND MONTH(birth_date) = ? AND DAY(birth_date) = ?)
-             OR (death_date IS NOT NULL AND MONTH(death_date) = ? AND DAY(death_date) = ?))";
-if ($restricted) {
-    $anniv_where .= ' AND NOT ' . privacy_living_sql('');
-}
-$anniv_limit = 100;
-$stmt = db()->prepare('SELECT COUNT(*) FROM people WHERE ' . $anniv_where);
-$stmt->execute([$today_month, $today_day, $today_month, $today_day]);
-$anniv_total = (int)$stmt->fetchColumn();
-$anniversaries = [];
-if ($anniv_total > 0) {
-    $stmt = db()->prepare(
-        'SELECT given_name, surname, prefix,
-                birth_date, death_date, birth_place, death_place
-           FROM people
-          WHERE ' . $anniv_where . '
-          ORDER BY birth_date
-          LIMIT ' . $anniv_limit
-    );
-    $stmt->execute([$today_month, $today_day, $today_month, $today_day]);
-    $anniversaries = $stmt->fetchAll();
-}
+$annivData   = index_anniversaries_cached(db(), $restricted, $today_month, $today_day, 100);
+$anniv_total = (int)$annivData['total'];
+$anniversaries = $annivData['rows'];
 
-// --- Zuletzt geaenderte Objekte (fuer Gaeste ausgeblendet) ----------
-$recent = $restricted ? [] : db()->query(
-    'SELECT * FROM changes ORDER BY changed_at DESC LIMIT 8'
-)->fetchAll();
+// --- Zuletzt geaenderte Objekte (gecacht, fuer Gaeste ausgeblendet) -
+$recent = index_recent_changes_cached(db(), $restricted);
 
-// --- Neuester Blogeintrag -------------------------------------------
-$latest_post = db()->query(
-    'SELECT * FROM blog_posts ORDER BY published_at DESC LIMIT 1'
-)->fetch();
+// --- Neuester Blogeintrag (gecacht) ---------------------------------
+$latest_post = index_latest_post_cached(db());
 
-// --- Statistik -------------------------------------------------------
+// --- Statistik (gecacht) --------------------------------------------
 $stats = [];
+$statCounts = index_stats_cached(db(), $restricted);
 foreach (list_types() as $key => $cfg) {
-    $countSql = 'SELECT COUNT(*) c FROM ' . $cfg['table'];
-    if ($restricted) {
-        $cond = '';
-        if ($key === 'people') {
-            $cond = 'NOT ' . privacy_living_sql('');
-        } elseif ($key === 'families') {
-            $cond = privacy_partner_condition_sql('families.husband_id', 'families.wife_id');
-        } elseif ($key === 'events') {
-            $cond = privacy_event_condition_sql('events.id');
-        } elseif ($key === 'citations') {
-            $cond = privacy_citation_condition_sql('citations.person_id', 'citations.event_id');
-        } elseif ($key === 'notes') {
-            $cond = privacy_note_condition_sql('notes.id', 'notes.person_id');
-        } elseif ($key === 'media') {
-            $cond = privacy_media_condition_sql('media.id', 'media.person_id');
-        }
-        if ($cond !== '') {
-            $countSql .= ' WHERE ' . $cond;
-        }
-    }
     $stats[$key] = [
         'label' => $cfg['title'],
-        'count' => (int) db()->query($countSql)->fetch()['c'],
+        'count' => (int)($statCounts[$key] ?? 0),
     ];
 }
 

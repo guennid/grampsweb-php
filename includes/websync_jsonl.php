@@ -150,7 +150,7 @@ function ws_jsonl_generate(PDO $pdo, callable $emit, array $filters = []): int
         }
     };
 
-    $chunkSize = 300;
+    $chunkSize = 500;
 
     // ---- Tags -----------------------------------------------------------
     $last = 0;
@@ -432,10 +432,23 @@ function ws_jsonl_stream(PDO $pdo, bool $gzip = false, string $downloadName = ''
     }
     $defaultName = $gzip ? 'grampsweb-export.jsonl.gz' : 'grampsweb-export.jsonl';
     $name = $downloadName !== '' ? $downloadName : $defaultName;
+    $etag = '"' . md5(app_data_revision() . '|jsonl|' . ($gzip ? '1' : '0') . '|' . $name . '|' . json_encode($filters)) . '"';
+    $ifNoneMatch = trim((string)($_SERVER['HTTP_IF_NONE_MATCH'] ?? ''));
+    if ($ifNoneMatch !== '' && ($ifNoneMatch === $etag || $ifNoneMatch === '*'
+        || strpos($ifNoneMatch, $etag) !== false)) {
+        if (!headers_sent()) {
+            http_response_code(304);
+            header('ETag: ' . $etag);
+            header('Cache-Control: private, no-cache');
+        }
+        return;
+    }
     if (!headers_sent()) {
         header('Content-Type: ' . ($gzip ? 'application/gzip' : 'application/x-ndjson; charset=utf-8'));
         header('Content-Disposition: attachment; filename="' . str_replace('"', '', $name) . '"');
-        header('Cache-Control: no-store');
+        header('ETag: ' . $etag);
+        header('Cache-Control: private, no-cache');
+        header('X-Content-Type-Options: nosniff');
     }
     $ctx = null;
     if ($gzip) {

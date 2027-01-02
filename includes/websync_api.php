@@ -381,44 +381,80 @@ function ws_metadata(): void
 
 function ws_export(PDO $pdo): void
 {
-    // Streaming ueber Temp-Dateien: grosse Baeue erzeugt sonst eine XML-Zeile-
-    // Millionensammlung im Speicher -> OOM. Hier bleibt der RAM konstant klein.
+    // Export gzip-cachen (Datenrevision in Datei/ETag). Wiederholte Exporte
+    // im selben Datenstand liefern ohne Neuerzeugung 304 oder die Cache-Datei.
+    $rev = app_data_revision();
+    $revSafe = preg_replace('/[^A-Za-z0-9_\-]/', '', $rev);
+    $cacheDir = app_cache_dir();
+    $cacheFile = $cacheDir . DIRECTORY_SEPARATOR . 'ws-export-' . $revSafe . '.gz';
     $xmlPath = tempnam(sys_get_temp_dir(), 'gwexp');
     $gzPath  = $xmlPath . '.gz';
-    $fh = fopen($xmlPath, 'wb');
-    if ($fh === false) {
-        ws_out(500, ['error' => 'Temp-Datei nicht oeffenbar']);
-        return;
-    }
+    $fh = null;
     try {
-        grampsweb_export_xml($pdo, true, $fh); // inkl. Medienobjekte
-        fclose($fh);
-        $fh = null;
+        if (!is_file($cacheFile) || (int)@filesize($cacheFile) === 0) {
+            // Streaming ueber Temp-Dateien: grosse Baeue erzeugt sonst eine
+            // XML-Zeilen-Millionensammlung im Speicher -> OOM.
+            $fh = fopen($xmlPath, 'wb');
+            if ($fh === false) {
+                ws_out(500, ['error' => 'Temp-Datei nicht oeffenbar']);
+                return;
+            }
+            grampsweb_export_xml($pdo, true, $fh); // inkl. Medienobjekte
+            fclose($fh);
+            $fh = null;
 
-        $gz = gzopen($gzPath, 'w6');
-        $src = fopen($xmlPath, 'rb');
-        while (!feof($src)) {
-            $chunk = fread($src, 262144);
-            if ($chunk !== false && $chunk !== '') {
-                gzwrite($gz, $chunk);
+            $gz = gzopen($gzPath, 'w6');
+            $src = fopen($xmlPath, 'rb');
+            if ($src !== false) {
+                while (!feof($src)) {
+                    $chunk = fread($src, 262144);
+                    if ($chunk !== false && $chunk !== '') {
+                        gzwrite($gz, $chunk);
+                    }
+                }
+                fclose($src);
+            }
+            gzclose($gz);
+            if (!@rename($gzPath, $cacheFile)) {
+                @copy($gzPath, $cacheFile);
+            }
+            // Alte Export-Caches anderer Datenrevisionen entfernen.
+            foreach (glob($cacheDir . DIRECTORY_SEPARATOR . 'ws-export-*.gz') ?: [] as $old) {
+                if ($old !== $cacheFile) {
+                    @unlink($old);
+                }
             }
         }
-        fclose($src);
-        gzclose($gz);
-
+        $size = (int)@filesize($cacheFile);
+        $etag = '"' . md5($rev . '|gramps|' . $size) . '"';
+        $ifNoneMatch = trim((string)($_SERVER['HTTP_IF_NONE_MATCH'] ?? ''));
+        if ($ifNoneMatch !== '' && ($ifNoneMatch === $etag || $ifNoneMatch === '*'
+            || strpos($ifNoneMatch, $etag) !== false)) {
+            if (!headers_sent()) {
+                http_response_code(304);
+                header('ETag: ' . $etag);
+                header('Cache-Control: private, no-cache');
+            }
+            return;
+        }
         if (!headers_sent()) {
             header('Content-Type: application/gzip');
             header('Content-Disposition: attachment; filename="grampsweb.gramps"');
+            header('Content-Length: ' . $size);
+            header('ETag: ' . $etag);
+            header('Cache-Control: private, no-cache');
         }
-        $in = fopen($gzPath, 'rb');
-        while (!feof($in)) {
-            $chunk = fread($in, 262144);
-            if ($chunk !== false && $chunk !== '') {
-                echo $chunk;
-                flush();
+        $in = fopen($cacheFile, 'rb');
+        if ($in !== false) {
+            while (!feof($in)) {
+                $chunk = fread($in, 262144);
+                if ($chunk !== false && $chunk !== '') {
+                    echo $chunk;
+                    flush();
+                }
             }
+            fclose($in);
         }
-        fclose($in);
     } finally {
         if ($fh !== null) {
             fclose($fh);
@@ -620,13 +656,40 @@ function ws_media_download(PDO $pdo, string $handle): void
         return;
     }
     $path = media_dir() . '/' . $m['file_name'];
+    $size = (int)filesize($path);
+    $mtime = (int)filemtime($path);
+    $etag = '"' . md5((string)$m['file_name'] . '|' . $size . '|' . $mtime) . '"';
+    $ifNoneMatch = trim((string)($_SERVER['HTTP_IF_NONE_MATCH'] ?? ''));
+    if ($ifNoneMatch !== '' && ($ifNoneMatch === $etag || $ifNoneMatch === '*'
+        || strpos($ifNoneMatch, $etag) !== false)) {
+        if (!headers_sent()) {
+            http_response_code(304);
+            header('ETag: ' . $etag);
+            header('Cache-Control: private, max-age=86400, must-revalidate');
+        }
+        return;
+    }
     if (!headers_sent()) {
         header('Content-Type: ' . ($m['mime_type'] !== '' && $m['mime_type'] !== null
             ? $m['mime_type'] : 'application/octet-stream'));
-        header('Content-Length: ' . filesize($path));
+        header('Content-Length: ' . $size);
         header('Content-Disposition: inline; filename="' . rawurlencode((string)$m['file_name']) . '"');
+        header('ETag: ' . $etag);
+        header('Last-Modified: ' . gmdate('D, d M Y H:i:s', $mtime) . ' GMT');
+        header('Cache-Control: private, max-age=86400, must-revalidate');
+        header('X-Content-Type-Options: nosniff');
     }
-    readfile($path);
+    $out = fopen($path, 'rb');
+    if ($out !== false) {
+        while (!feof($out)) {
+            $chunk = fread($out, 8192);
+            if ($chunk === false || $chunk === '') {
+                break;
+            }
+            echo $chunk;
+        }
+        fclose($out);
+    }
 }
 
 /** PUT /media/{handle}/file — Datei hochladen (roher Body) */
@@ -697,6 +760,7 @@ function ws_media_upload(PDO $pdo, string $handle): void
     if ($oldName !== '' && $oldName !== $name) {
         media_delete_file_if_unreferenced($pdo, $oldName);
     }
+    app_cache_clear();
     ws_out(200, ['ok' => true, 'file_name' => $name]);
 }
 
@@ -1098,6 +1162,7 @@ function ws_apply_transactions(PDO $pdo, array $items, array $user, bool $force 
             $onCommit($summary);
         }
         $pdo->commit();
+        app_cache_clear();
     } catch (Throwable $t) {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();

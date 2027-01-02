@@ -37,6 +37,7 @@ Webspace oder mit XAMPP/LAMP läuft.
 | Administration: Benutzerverwaltung, Standardsprache, Upload-/Importgrenzen, Registrierung, Passwortregeln | ✅ `admin.php` |
 | **Monitoring & Systemstatus:** zentrales Fehlerlog, PHP/Extensions, DB-Größe, Import-Worker/Cron-Status, Medien-Waisen prüfen/aufräumen (optional mit Backup), Health-Endpunkt | ✅ `admin.php?section=system`, `health.php`, `includes/monitoring_lib.php` |
 | **Backups & Housekeeping:** manuelles Vollbackup per Button (DB-Dump als gzip, `assets/media`, Konfiguration als geschütztes ZIP); Download nur für Admins per POST-Button (CSRF); Restore-Test (Integritätsprüfung); Rotation; optionale nächtliche Automatik (auch ohne Cron beim ersten Admin-Aufruf des Tages oder per `backup_cron.php`); Housekeeping verschiebt alte `login_attempts`/`import_jobs`/`changes` in Archivtabellen | ✅ `includes/backup_lib.php`, `includes/backup_page.php`, `backup_download.php`, `backup_cron.php` |
+| **Performance, Cache & Wartung:** Dateicache/APCu für Startseite, Baum und Statistiken (Invalidierung bei CRUD/Import/Merge/Trash/Sync), responsive Thumbnails (`240/480/960`, WebP/AVIF, `srcset`), Query-/Zeit-Monitor und Benchmark-Suite, WebSync-Export-Cache + ETag/304, bedingte Skripte + SVG-Icon-Sprite, Housekeeping mit Session-/Temp-/DB-Wartung, Rebuild-/Konsistenzwerkzeug für abgeleitete Tabellen | ✅ `includes/cache_lib.php`, `includes/derived_lib.php`, `includes/perf_lib.php`, `includes/maintenance_lib.php`, `maintenance_rebuild.php`, `benchmark.php` |
 | **Fehlerbehandlung & Produktionsmodus:** `display_errors` in Produktion aus, zentrales Fehlerlog (DB + rotierende Datei), saubere 403/404/500-Seiten, HTTPS-/Installer-Hinweise im Systemstatus und Installer | ✅ `error.php`, `.htaccess`, `includes/monitoring_lib.php`, `config.php` |
 | **Automatisierte Tests & CI:** `php -l` über alle Dateien, PHPStan (Level 3), isolierte Tests für Import (Gramps/GEDCOM), Medien-Dedup/Cleanup, CRUD/Papierkorb und WebSync; GitHub-Actions-Matrix PHP 7.4/8.2 mit MariaDB | ✅ `test/`, `composer.json`, `phpstan.neon`, `.github/workflows/ci.yml` |
 | **Sprachen Deutsch / Englisch / Italienisch / Französisch / Spanisch** (umschaltbar, Standardsprache im Admin-Bereich); sprachabhängige Datums- und Pluralformate | ✅ `lang/de.php`, `lang/en.php`, `lang/it.php`, `lang/fr.php`, `lang/es.php`, `includes/functions.php` |
@@ -390,6 +391,8 @@ grampsweb-php/
 ├── admin.php               # Administration (Einstellungen, Benutzer, Freigaben, Übersetzungen, Systemstatus inkl. Backups)
 ├── backup_download.php     # Admin-Download eines Backups (nur POST + CSRF)
 ├── backup_cron.php         # Optionaler Cron-Einstiegspunkt für Backup + Housekeeping (CLI)
+├── maintenance_rebuild.php # CLI: Audit/Rebuild abgeleiteter Tabellen, DB-Wartung, Session-/Temp-Hygiene, Thumbnails
+├── benchmark.php           # CLI: wiederholbare Performance-Messläufe (Zeit/Queries/Speicher)
 ├── health.php              # Health-Endpunkt (JSON, 200/503, ohne Login)
 ├── users.php               # Alte Adresse → admin.php
 ├── reports.php             # Berichte (Druck/PDF)
@@ -431,6 +434,10 @@ grampsweb-php/
 │   ├── lang_page.php       # Admin-Seite Übersetzungen (Abdeckung, Platzhalter, Datums-/Pluralregeln)
 │   ├── backup_lib.php      # Backup (DB-Dump/Medien/Konfiguration), Restore-Test, Rotation, Housekeeping, Automatik
 │   ├── backup_page.php     # Admin-Karte Backups & Housekeeping (Buttons, Liste, Einstellungen)
+│   ├── cache_lib.php       # Dateicache/APCu, Datenrevision für ETags, Cache-Aufräumen
+│   ├── derived_lib.php     # Audit/Rebuild/prune für person_names, Links, event_participants
+│   ├── perf_lib.php        # Entwicklungsmodus: Request-/Query-/Speicher-Messung
+│   ├── maintenance_lib.php # Session-/Import-Temp-Hygiene, wöchentliche ANALYZE/OPTIMIZE-Wartung
 │   ├── system_status.php   # Admin-Seite Systemstatus/Monitoring
 │   ├── fpdf.php            # PDF-Bibliothek für Berichte
 │   └── .htaccess           # Sperrt direkten Web-Zugriff auf Includes
@@ -468,6 +475,7 @@ grampsweb-php/
 │   ├── lang_test.php          # Sprachen/Parität, Platzhalter, Pluralformen, Datumsformate, Admin-Werkzeug
 │   ├── backup_test.php        # Backup/ZIP, Restore-Test, Rotation, Housekeeping-Archive, Automatik
 │   ├── sync_handles_test.php  # sync_handles-Migration/Index, Waisenbereinigung, Merge/Trash/WebSync/Import
+│   ├── optimizations_test.php # Cache/Invalidierung, Derived-Rebuild, responsive Medien, Perf, Wartung, Frontend, ETag
 │   ├── lint.php / run_tests.php / ci_setup_db.php / server_router.php
 │   └── ingalls.gramps / periodical.gramps / ... (Fixtures)
 
@@ -901,6 +909,50 @@ entfernt, sofern sie nicht mehr referenziert ist.
   des Tages, mit Cron über `php backup_cron.php` (optional `--force`).
   Backups werden nie ungefragt heruntergeladen oder veröffentlicht.
 
+## Performance, Cache und Wartung
+
+- **Cache:** `includes/cache_lib.php` nutzt APCu (falls verfügbar) oder einen
+  Dateicache unter `APP_CACHE_DIR` (Standard `logs/cache`, per `GRAMPS_CACHE_DIR`
+  änderbar, eigener `.htaccess`-Schutz). Gecacht werden Startseiten-Daten
+  (Hauptperson, Jahrestage, Statistikzähler, letzter Blogbeitrag, letzte
+  Änderungen), das gerenderte Baum-HTML (Person/Ansicht/Generationen/Sprache/
+  Datenschutz) und der Gramps-XML-Export. `app_cache_clear()` leert den Cache
+  und erhöht die Datenrevision (`app_data_revision()`); aufgerufen nach CRUD,
+  Blog-Änderungen, Papierkorb, Merge/Undo, Import, WebSync-Transaktionen und
+  Uploads.
+- **Responsive Medien:** Thumbnails werden in 240/480/960 px erzeugt; WebP und
+  AVIF kommen automatisch dazu, wenn GD/Imagick es unterstützen. Galerien und
+  Medienseite nutzen `srcset`/`sizes` (mit `<picture>`/WebP/AVIF-Quellen, wenn
+  verfügbar), `media_file.php` akzeptiert `size`/`format` (ETag inklusive
+  Variante), `media_warm_thumbs()` wärmt den Cache vor, `media_cleanup_thumbs()`
+  entfernt veraltete Varianten.
+- **Performance-Monitoring & Benchmark:** Im Entwicklungsmodus (`APP_ENV=development`
+  oder `GRAMPS_PERF=1`) liefert der Footer einen HTML-Kommentar mit Dauer,
+  Query-Anzahl und Speicher; `php benchmark.php [--json] [--repeat=N]` misst
+  Startseiten-Cache, Suche, Baum-Suche, Dublettenseite, JSONL-Sample,
+  Derived-Audit und DB-Ping. Optional `GRAMPS_BENCH_BUDGET_MS` für Exit-Code 1
+  bei Überschreitung.
+- **WebSync:** Gramps-XML-Export wird pro Datenrevision gecacht und liefert
+  `ETag`/304 bei `If-None-Match`; JSONL-Export und Medien-Download setzen
+  ebenfalls `ETag`/304. Chunk-Größen sind über `GRAMPS_WS_CHUNK_SIZE` und
+  `GRAMPS_WS_ASYNC_THRESHOLD` tune-bar (JSONL-Chunk 500).
+- **Abgeleitete Tabellen:** `derived_tables_audit()` prüft `person_names`,
+  `person_name_surnames`, `note_links`, `tag_links` und `event_participants`;
+  `derived_tables_rebuild()` repariert gebündelt (fehlende Primaernamen/-nachnamen,
+  Primärflags, Orphans), `derived_tables_prune_orphans()` wird nach Merge/Import
+  und im Housekeeping genutzt. CLI: `php maintenance_rebuild.php --audit|--rebuild`.
+- **DB-Wartung & Hygiene:** Das Housekeeping (Button/Nachtlauf) bereinigt
+  zusätzlich abgelaufene PHP-Sessions, alte nicht aktive Import-Temp-Dateien
+  (`import_jobs_dir()`, 7 Tage), verwaiste derived-Verknüpfungen und führt
+  wöchentlich `ANALYZE`/`OPTIMIZE TABLE` aus (fragmentierte Tabellen; `--force`
+  im CLI erzwingt alles). Einzelbefehle:
+  `php maintenance_rebuild.php --db-maintenance|--sessions|--temp-cleanup|--warm-thumbs|--all`.
+- **Frontend:** Jede Seite lädt nur die benötigten Skripte (`site.js`, `ui.js`,
+  `search.js` immer; `people-picker`, `tree`, `import-job`, `media` nur auf den
+  passenden Seiten bzw. per `$extra_js`), alle mit `defer`; CSS wird per
+  `preload` angeboten; Navigations-/Such-Icons kommen aus dem lokalen
+  SVG-Sprite `assets/img/icons.svg` (`ui_icon()`).
+
 ## Tests und CI
 
 Die automatisierte Testsuite liegt unter `test/` (nur im Git-Repo, nicht in der
@@ -942,9 +994,11 @@ php test/websync_test.php        # WebSync End-to-End gegen laufenden Server
   Datums-/Monatsformate, Admin-Werkzeug, Flaggen, UTF-8/CRLF) und
   `backup_test.php` (Backup-ZIP mit DB-Dump/Medien/Konfiguration, Manifest,
   Restore-Test inkl. Erkennung manipulierter Archive, Rotation,
-  Housekeeping-Archivtabellen, optionaler nächtlicher Lauf) sowie
-  `sync_handles_test.php` (Handle-Migration/Index, Waisenbereinigung,
-  Papierkorb-/Merge-/WebSync-/Import-Bereinigung).
+  Housekeeping-Archivtabellen, optionaler nächtlicher Lauf), `sync_handles_test.php`
+  (Handle-Migration/Index, Waisenbereinigung, Papierkorb-/Merge-/WebSync-/
+  Import-Bereinigung) und `optimizations_test.php` (Cache/Invalidierung,
+  Derived-Rebuild, responsive Medien, Performance-Messung, Session-/Temp-/
+  DB-Wartung, bedingte Skripte/SVG-Sprite, WebSync-ETag).
   Sie legen temporaere Datenbanken und Medienordner an und raeumen sie am Ende
   vollstaendig auf; Live-Daten und `assets/media/` werden nie beruehrt.
 - **Testkonfiguration:** Fuer CI/Testlaeufe werden `GRAMPS_TEST_DB_NAME`,

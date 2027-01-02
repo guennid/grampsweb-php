@@ -704,6 +704,27 @@ $initZoom = tree_view_clamp_zoom($_GET['zoom'] ?? null);
 $initCx   = tree_view_parse_coord($_GET['cx'] ?? null);
 $initCy   = tree_view_parse_coord($_GET['cy'] ?? null);
 
+// Baum-HTML kurzzeitig cachen (gleiche Person/Ansicht/Sprache/Privatsphaere);
+// invalidiert bei Datenänderungen ueber app_cache_clear().
+$treeHtml = '';
+if ($person) {
+    $treeCacheKey = 'tree:html:' . md5(implode('|', [
+        (int)$person['id'], $treeView, $treeDir, (int)$gen,
+        current_lang(), is_privacy_restricted() ? '1' : '0', is_share_visitor() ? '1' : '0',
+    ]));
+    $treeHtml = (string)app_cache_remember($treeCacheKey, 300, static function () use ($person, $gen, $treeView) {
+        ob_start();
+        switch ($treeView) {
+            case 'desc': echo tree_desc_box(db(), $person, 1, $gen, []); break;
+            case 'hour': echo tree_hour(db(), $person, $gen); break;
+            case 'rel':  echo tree_rel(db(), $person, $gen); break;
+            case 'fan':  echo tree_fan(db(), $person, $gen); break;
+            default:     echo tree_box(db(), $person, 1, $gen, []); break;
+        }
+        return (string)ob_get_clean();
+    });
+}
+
 $page_title = L('nav.tree');
 $active     = 'tree';
 include __DIR__ . '/includes/header.php';
@@ -881,15 +902,7 @@ include __DIR__ . '/includes/header.php';
                      aria-label="<?= e(L('tree.viewer_label')) ?>">
                     <div class="gw-canvas" id="gw-canvas">
                         <div class="gw-content" id="gw-content">
-                            <?php
-                            switch ($treeView) {
-                                case 'desc': echo tree_desc_box(db(), $person, 1, $gen, []); break;
-                                case 'hour': echo tree_hour(db(), $person, $gen); break;
-                                case 'rel':  echo tree_rel(db(), $person, $gen); break;
-                                case 'fan':  echo tree_fan(db(), $person, $gen); break;
-                                default:     echo tree_box(db(), $person, 1, $gen, []); break;
-                            }
-                            ?>
+                            <?= $treeHtml ?>
                         </div>
                     </div>
                 </div>

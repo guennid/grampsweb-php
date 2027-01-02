@@ -180,6 +180,16 @@ class GedcomImporter
             } catch (Throwable $e) {
                 $this->logStep('Handle-Bereinigung fehlgeschlagen: ' . $e->getMessage());
             }
+            try {
+                $ds = derived_tables_rebuild($this->pdo);
+                $fixed = array_sum((array)($ds['repaired'] ?? []));
+                if ($fixed > 0) {
+                    $this->logStep(sprintf('Abgeleitete Tabellen bereinigt: %d Aenderungen.', $fixed));
+                }
+            } catch (Throwable $e) {
+                $this->logStep('Bereinigung abgeleiteter Tabellen fehlgeschlagen: ' . $e->getMessage());
+            }
+            app_cache_clear();
         }
 
         return $this->stats;

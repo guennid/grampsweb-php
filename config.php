@@ -57,6 +57,13 @@ if (!defined('APP_LOG_DIR')) {
         : __DIR__ . '/logs');
 }
 // Geschuetzter Backup-Ordner (Datenbank-Dump, Medien, Konfiguration als ZIP)
+// Geschuetzter Cache-Ordner (Dateicache fuer Startseite, Baum, Statistiken, Exporte)
+if (!defined('APP_CACHE_DIR')) {
+    $appCacheDirEnv = getenv('GRAMPS_CACHE_DIR');
+    define('APP_CACHE_DIR', ($appCacheDirEnv !== false && trim((string)$appCacheDirEnv) !== '')
+        ? rtrim((string)$appCacheDirEnv, '/\\')
+        : APP_LOG_DIR . '/cache');
+}
 if (!defined('APP_BACKUP_DIR')) {
     $appBackupDirEnv = getenv('GRAMPS_BACKUP_DIR');
     define('APP_BACKUP_DIR', ($appBackupDirEnv !== false && trim((string)$appBackupDirEnv) !== '')

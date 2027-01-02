@@ -25,6 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($id > 0) {
             $stmt = db()->prepare('DELETE FROM blog_posts WHERE id = ?');
             $stmt->execute([$id]);
+            app_cache_clear();
         }
         header('Location: blog.php?deleted=1');
         exit;
@@ -56,12 +57,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'UPDATE blog_posts SET title = ?, body = ?, author = ?, published_at = ? WHERE id = ?'
                 );
                 $stmt->execute([$title, $body, $author, $published_at, $id]);
+                app_cache_clear();
                 header('Location: blog_post.php?id=' . $id);
             } else {
                 $stmt = db()->prepare(
                     'INSERT INTO blog_posts (title, body, author, published_at) VALUES (?, ?, ?, ?)'
                 );
                 $stmt->execute([$title, $body, $author, $published_at]);
+                app_cache_clear();
                 header('Location: blog_post.php?id=' . (int) db()->lastInsertId());
             }
             exit;

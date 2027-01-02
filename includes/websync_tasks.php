@@ -13,10 +13,14 @@
  */
 
 if (!defined('WS_ASYNC_THRESHOLD')) {
-    define('WS_ASYNC_THRESHOLD', 50); // ab mehr Elementen asynchron bei background=1
+    $wsThrEnv = getenv('GRAMPS_WS_ASYNC_THRESHOLD');
+    define('WS_ASYNC_THRESHOLD', ($wsThrEnv !== false && ctype_digit((string)$wsThrEnv) && (int)$wsThrEnv > 0)
+        ? (int)$wsThrEnv : 50); // ab mehr Elementen asynchron bei background=1
 }
 if (!defined('WS_TASK_CHUNK_SIZE')) {
-    define('WS_TASK_CHUNK_SIZE', 20); // Elemente je Verarbeitungsschritt
+    $wsChunkEnv = getenv('GRAMPS_WS_CHUNK_SIZE');
+    define('WS_TASK_CHUNK_SIZE', ($wsChunkEnv !== false && ctype_digit((string)$wsChunkEnv) && (int)$wsChunkEnv > 0)
+        ? (int)$wsChunkEnv : 20); // Elemente je Verarbeitungsschritt
 }
 if (!defined('WS_TASK_RETENTION_DAYS')) {
     define('WS_TASK_RETENTION_DAYS', 14);

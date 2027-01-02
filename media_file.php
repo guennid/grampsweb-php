@@ -43,17 +43,22 @@ if (privacy_media_file_restricted($name)) {
 
 $serveName = $name;
 $wantThumb = (($_GET['thumb'] ?? '') === '1');
+$thumbSize = (int)($_GET['size'] ?? 0);
+$thumbFormat = preg_replace('/[^a-z]/', '', strtolower((string)($_GET['format'] ?? '')));
 if ($wantThumb && media_is_image_file($name)) {
-    $tf = media_thumb_file($name);
+    $tf = media_thumb_file($name, null, $thumbSize, $thumbFormat !== '' ? $thumbFormat : 'jpg');
     if ($tf !== null && $tf['thumb']) {
         $path = $tf['path'];
-        $serveName = pathinfo($name, PATHINFO_FILENAME) . '.jpg';
+        $thumbFormat = (string)($tf['format'] ?? 'jpg');
+        $thumbSize = (int)($tf['size'] ?? 0);
+        $serveName = pathinfo($name, PATHINFO_FILENAME) . '.' . $thumbFormat;
     }
 }
 
 $size  = (int)filesize($path);
 $mtime = (int)filemtime($path);
-$etag  = '"' . md5($serveName . '|' . $size . '|' . $mtime . '|' . ($wantThumb ? 't' : 'o')) . '"';
+$etag  = '"' . md5($serveName . '|' . $size . '|' . $mtime . '|' . ($wantThumb ? 't' : 'o')
+    . '|' . $thumbSize . '|' . $thumbFormat) . '"';
 $lastModified = gmdate('D, d M Y H:i:s', $mtime) . ' GMT';
 
 // Nur bekannte Bild-/PDF-Typen inline ausliefern; alles andere als Download

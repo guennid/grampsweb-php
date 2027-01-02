@@ -8,7 +8,7 @@
         data-msg-loading="<?= e(L('search.loading')) ?>"
         data-msg-min="<?= e(L('search.min_chars')) ?>">
     <div class="search-dialog-head">
-        <span class="search-dialog-icon" aria-hidden="true">&#128269;</span>
+        <span class="search-dialog-icon" aria-hidden="true"><?= ui_icon('search', 20) ?></span>
         <label id="global-search-label" class="sr-only" for="global-search-input"><?= e(L('search.trigger')) ?></label>
         <input type="search" id="global-search-input" autocomplete="off" spellcheck="false"
                placeholder="<?= e(L('search.placeholder')) ?>" aria-controls="global-search-results">
@@ -42,12 +42,49 @@
     </div>
 </dialog>
 
-<script src="assets/js/site.js?v=<?= @filemtime(__DIR__ . '/../assets/js/site.js') ?>" defer></script>
-<script src="assets/js/people-picker.js?v=<?= @filemtime(__DIR__ . '/../assets/js/people-picker.js') ?>" defer></script>
-<script src="assets/js/ui.js?v=<?= @filemtime(__DIR__ . '/../assets/js/ui.js') ?>" defer></script>
-<script src="assets/js/search.js?v=<?= @filemtime(__DIR__ . '/../assets/js/search.js') ?>" defer></script>
-<script src="assets/js/tree.js?v=<?= @filemtime(__DIR__ . '/../assets/js/tree.js') ?>" defer></script>
-<script src="assets/js/import-job.js?v=<?= @filemtime(__DIR__ . '/../assets/js/import-job.js') ?>" defer></script>
-<script src="assets/js/media.js?v=<?= @filemtime(__DIR__ . '/../assets/js/media.js') ?>" defer></script>
+<?php
+// Nur benoetigte Skripte laden (alle mit defer; CSP-konform, keine Inline-Skripte).
+$scriptName = basename((string)($_SERVER['SCRIPT_NAME'] ?? ''));
+$pageJs = [
+    'assets/js/site.js'          => true,
+    'assets/js/ui.js'            => true,
+    'assets/js/search.js'        => true,
+    'assets/js/people-picker.js' => in_array($scriptName, [
+        'person.php', 'family.php', 'reports.php', 'dna_match_edit.php', 'dna_test_edit.php',
+    ], true) || !empty($needs_people_picker),
+    'assets/js/tree.js'          => $scriptName === 'tree.php' || !empty($needs_tree_js),
+    'assets/js/import-job.js'    => in_array($scriptName, [
+        'import.php', 'importexport.php', 'import_status.php',
+    ], true) || !empty($needs_import_job_js),
+    'assets/js/media.js'         => in_array($scriptName, [
+        'person.php', 'family.php', 'event.php', 'place.php', 'source.php',
+        'citation.php', 'repository.php', 'note.php', 'media.php',
+    ], true) || !empty($needs_media_js),
+];
+if (!empty($extra_js)) {
+    foreach ((array)$extra_js as $jsHref) {
+        $jsHref = (string)$jsHref;
+        if ($jsHref !== '') {
+            $pageJs[$jsHref] = true;
+        }
+    }
+}
+foreach ($pageJs as $jsHref => $loadJs) {
+    if (!$loadJs) {
+        continue;
+    }
+    $jsDisk = __DIR__ . '/../' . ltrim(preg_replace('/[?#].*$/', '', $jsHref), '/');
+    $jsVer  = (strpos($jsHref, '?') === false && is_file($jsDisk)) ? '?v=' . filemtime($jsDisk) : '';
+    echo '<script src="' . e($jsHref . $jsVer) . '" defer></script>' . "\n";
+}
+if (function_exists('perf_enabled') && perf_enabled()) {
+    $perf = perf_request_finish();
+    if (!empty($perf['enabled'])) {
+        echo '<!-- perf time_ms=' . e((string)$perf['time_ms'])
+            . ' queries=' . e((string)($perf['queries'] ?? '?'))
+            . ' memory_mb=' . e((string)$perf['memory_mb']) . " -->\n";
+    }
+}
+?>
 </body>
 </html>
