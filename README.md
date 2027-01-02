@@ -968,8 +968,8 @@ entfernt, sofern sie nicht mehr referenziert ist.
   Jede Prüfung lässt sich filtern, als CSV exportieren und verlinkt auf Detail-/
   Korrekturseiten. Die Ergebnisse werden im App-Cache (Schlüssel mit
   Datenrevision, TTL 5 Minuten) vorgehalten und bei Datenänderungen invalidiert;
-  die Dublettenzentrale ist über den Button im Datenqualitätszentrum erreichbar
-  und daher nicht mehr separat im Hauptmenü verlinkt.
+  die Dublettenzentrale ist über die Links in den Dublettenbefunden erreichbar
+  und daher nicht mehr separat im Hauptmenü oder als eigener Button verlinkt.
 - **E-Mail und Benachrichtigungen (`includes/mail_lib.php`,
   `includes/mail_page.php`):** Admin-Reiter **E-Mail** mit SMTP-Konfiguration
   (Server, Port, STARTTLS/SSL/keine, Benutzer, Passwort, Absender, Testmail),

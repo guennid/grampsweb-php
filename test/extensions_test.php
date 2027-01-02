@@ -129,10 +129,13 @@ $qualityPhp = (string)file_get_contents(__DIR__ . '/../quality.php');
 test_ok('Qualitaetsseite bietet Filter, Export und Login-Schutz',
     strpos($qualityPhp, 'require_login()') !== false && strpos($qualityPhp, 'export=csv') !== false
     && strpos($qualityPhp, "name=\"check\"") !== false
-    && strpos($qualityPhp, 'quality_checks_cached') !== false && strpos($qualityPhp, 'duplicates.php') !== false);
+    && strpos($qualityPhp, 'quality_checks_cached') !== false);
 $headerPhpQ = (string)file_get_contents(__DIR__ . '/../includes/header.php');
-test_ok('Dublettenzentrale nicht mehr im Hauptmenue, aber aus Datenqualitaet erreichbar',
+$qualityLibPhpQ = (string)file_get_contents(__DIR__ . '/../includes/quality_lib.php');
+test_ok('Dublettenzentrale nicht im Hauptmenue/Button, aber ueber Dublettenbefunde erreichbar',
     strpos($headerPhpQ, "['duplicates.php'") === false
+    && strpos($qualityPhp, 'href="duplicates.php"') === false
+    && strpos($qualityLibPhpQ, "duplicates.php?type=") !== false
     && strpos((string)file_get_contents(__DIR__ . '/../duplicates.php'), 'quality.php') !== false);
 $qualityCached = quality_checks_cached($pdo, 100);
 test_ok('Qualitaetspruefungen sind cachebar und liefern alle Kategorien',
