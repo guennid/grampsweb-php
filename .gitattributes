@@ -1,2 +1,11 @@
 # Sprachdateien immer mit CRLF auschecken (UTF-8 ohne BOM, CRLF)
 lang/*.php text eol=crlf
+
+# Nicht ins Installationspaket (git archive) aufnehmen
+/.github export-ignore
+/test export-ignore
+/.gitignore export-ignore
+/.gitattributes export-ignore
+/phpstan.neon export-ignore
+/composer.json export-ignore
+/composer.lock export-ignore

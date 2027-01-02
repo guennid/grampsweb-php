@@ -80,6 +80,15 @@ Webspace oder mit XAMPP/LAMP läuft.
    Französisch und Spanisch; die gewählte Sprache wird Standardsprache der
    Website und für das neu angelegte Administratorkonto gespeichert.
 
+**Nightly-Installationspaket:** Der GitHub-Actions-Workflow
+`.github/workflows/nightly-install-zip.yml` erstellt jede Nacht (ca. 02:15 UTC)
+sowie bei manuellem Start ein Installations-ZIP ohne Test-/Entwicklungsdateien
+(`test/`, `.github/`, Composer/PHPStan usw.). Download unter **Releases →
+„Nightly Build“ → `grampsweb-php-nightly.zip`** (dazu `.sha256`; tagesaktuelles
+ZIP zusätzlich 14 Tage als Actions-Artifact). Das Archiv entpackt sich in den
+Ordner `grampsweb-php/` mit `install.php`, `config.php`, `sql/schema.sql`,
+Medien-/Log-Schutzdateien und der vollständigen Anwendung.
+
 **Schema:** Der Installer (`includes/install_lib.php`, `install_apply_schema()`) spielt
 `sql/schema.sql` (55 Basistabellen) ein und ergänzt danach über
 `GrampsImporter::ensureSchema()` sowie die Modul-Migrationen (`dna_ensure_schema()`,
