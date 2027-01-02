@@ -35,8 +35,8 @@ jobs:
       GRAMPS_TEST_DB_NAME: grampsweb_ci
       GRAMPS_TEST_DB_USER: root
       GRAMPS_TEST_DB_PASS: root
-      GRAMPS_TEST_MEDIA_DIR: ${{ runner.temp }}/grampsweb_media
       GRAMPS_TEST_BASE: http://127.0.0.1:8080/
+      GRAMPS_TEST_MEDIA_DIR: /tmp/grampsweb_media
     steps:
       - name: Checkout
         uses: actions/checkout@v4
