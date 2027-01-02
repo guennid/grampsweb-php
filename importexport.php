@@ -76,6 +76,7 @@ include __DIR__ . '/includes/header.php';
             <optgroup label="<?= e(L('export.group_grampsxml')) ?>">
                 <option value="exportxml.php"><?= e(L('importexport.export_grampsxml')) ?></option>
                 <option value="exportxml.php?media=1"><?= e(L('importexport.export_grampsxml_media')) ?></option>
+                <option value="exportgpkg.php"><?= e(L('importexport.export_gpkg')) ?></option>
             </optgroup>
             <optgroup label="<?= e(L('export.group_csv')) ?>">
                 <?php foreach (['people', 'families', 'events', 'places', 'sources',

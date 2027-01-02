@@ -27,7 +27,7 @@ $pdo = test_create_temp_db($dbName);
 echo "== Frische Installation (wie install.php) ==\n";
 install_apply_schema($pdo, __DIR__ . '/../sql/schema.sql');
 $count = (int)$pdo->query('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()')->fetchColumn();
-test_ok('Schema enthaelt 55 Tabellen', $count === 55, 'tables=' . $count);
+test_ok('Schema enthaelt 60 Tabellen', $count === 60, 'tables=' . $count);
 $required = [
     'people', 'families', 'events', 'places', 'sources', 'citations', 'repositories', 'notes', 'media',
     'users', 'settings', 'share_links', 'login_attempts', 'app_errors', 'merge_log', 'trash', 'tasks',
@@ -51,21 +51,22 @@ test_ok('dna_tests/dna_matches/sync_tasks/sync_conflicts angelegt',
     && test_count($pdo, 'sync_tasks') === 0 && test_count($pdo, 'sync_conflicts') === 0);
 install_apply_schema($pdo, __DIR__ . '/../sql/schema.sql');
 $count2 = (int)$pdo->query('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()')->fetchColumn();
-test_ok('Erneuter Lauf ist idempotent', $count2 === 55);
+test_ok('Erneuter Lauf ist idempotent', $count2 === 60);
 
 echo "== Upgrade einer aelteren Installation ==\n";
 // Bestandsdaten vor der Migration anlegen; danach neuere Tabellen/Spalte entfernen
 $pdo->exec("INSERT INTO people (gramps_id, given_name, surname, sex) VALUES ('LEG1', 'Anna', 'Müller', 'F')");
+$pdo->exec('DROP TABLE dna_segments');
 $pdo->exec('DROP TABLE dna_matches');
 $pdo->exec('DROP TABLE dna_tests');
 $pdo->exec('DROP TABLE sync_tasks');
 $pdo->exec('DROP TABLE sync_conflicts');
 $pdo->exec('ALTER TABLE people DROP INDEX idx_people_name_key, DROP COLUMN name_key');
 $oldCount = (int)$pdo->query('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()')->fetchColumn();
-test_ok('Altzustand simuliert (51 Tabellen, ohne name_key)', $oldCount === 51, 'tables=' . $oldCount);
+test_ok('Altzustand simuliert (55 Tabellen, ohne name_key)', $oldCount === 55, 'tables=' . $oldCount);
 install_apply_schema($pdo, __DIR__ . '/../sql/schema.sql');
 $upgraded = (int)$pdo->query('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()')->fetchColumn();
-test_ok('Upgrade ergaenzt fehlende Tabellen auf 55', $upgraded === 55, 'tables=' . $upgraded);
+test_ok('Upgrade ergaenzt fehlende Tabellen auf 60', $upgraded === 60, 'tables=' . $upgraded);
 $nkCol = test_row($pdo, "SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'people' AND COLUMN_NAME = 'name_key'");
 $nkIdx = test_row($pdo, "SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'people' AND INDEX_NAME = 'idx_people_name_key'");
 $legacy = test_row($pdo, "SELECT name_key FROM people WHERE gramps_id = 'LEG1'");

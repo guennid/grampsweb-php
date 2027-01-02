@@ -22,7 +22,7 @@ Webspace oder mit XAMPP/LAMP läuft.
 | **Massenbearbeitung** in Listen: Löschen in den Papierkorb, Tags, Privat-Status, Zusammenführen | ✅ `list.php` |
 | Blog (Übersicht, Eintragsseite, Anlegen/Bearbeiten/Löschen für Redakteure) | ✅ `blog.php`, `blog_post.php`, `blog_edit.php` |
 | Verlauf und Änderungsprotokoll | ✅ `verlauf.php`, `revisions.php` |
-| Lesezeichen und Aufgaben | ✅ `bookmarks.php`, `tasks.php` |
+| Lesezeichen und **Forschungsplaner/Aufgaben** (Priorität, Frist, Erinnerung, Objektverknüpfung zu Personen/Familien/Orten/Quellen, Filter, Kalender- und Board-Ansicht) | ✅ `bookmarks.php`, `tasks.php`, `includes/tasks_lib.php` |
 | **Berichte und PDF-Vorlagen:** gruppierte Übersicht mit wichtigen Berichten (Ahnentafel, Nachkommenliste, Familienblatt, Ortsverzeichnis, Inventarbericht, Deckblatt) sowie weiteren Berichten (Personenblatt, Quellenverzeichnis) und Prüfberichten (ohne Eltern, über 100 ohne Sterbedatum, doppelte/identische Personen); HTML-, Druck- und PDF-Ausgabe | ✅ `reports.php`, `includes/reports_lib.php` |
 | Stammbaum: Ahnenkarte, Nachkommenbaum, Sanduhr-, Beziehungs- und Fächerdiagramm; 0–10 Generationen; horizontale/vertikale Richtung | ✅ `tree.php` |
 | **Interaktive Stammbaum-Bedienung:** Zoom/Pan per Maus, Touch und Tastatur, Vollbildmodus, Mini-Karte, gespeicherte Ansichten je Benutzer und letzte Position | ✅ `tree.php`, `assets/js/tree.js`, `includes/tree_view_lib.php` |
@@ -31,20 +31,24 @@ Webspace oder mit XAMPP/LAMP läuft.
 | **Gramps-XML-Import** (`.gramps`, `.gpkg`, `.xml`) und **GEDCOM-Import** (`.ged` 5.5.1/7.0) | ✅ (siehe unten) |
 | **Medien-Import mit Deduplizierung** und automatischem Aufräumen verwaister Dateien | ✅ (siehe unten) |
 | **Medien-Galerie & Vorschaubilder:** Thumbnails via GD/Imagick (Fallback: Originaldatei), Lightbox-Galerie auf Personen- und Detailseiten, Drag-&-Drop-Upload | ✅ `media_file.php`, `includes/detail_helpers.php`, `assets/js/media.js` |
-| **Export:** Gramps XML, GEDCOM 7.0, CSV je Objekttyp, Medien-ZIP | ✅ `exportxml.php`, `export.php`, `exportcsv.php`, `exportmedia.php` |
+| **Export:** Gramps XML, Gramps-XML-Paket (`.gpkg` mit Medien, reines PHP-tar.gz), GEDCOM 7.0 und 5.5.1, CSV je Objekttyp, Medien-ZIP | ✅ `exportxml.php`, `exportgpkg.php`, `export.php`, `exportcsv.php`, `exportmedia.php` |
 | **Gramps-WebSync-API** (Desktop-Plugin „Gramps Web Sync“, kompatibel zu Gramps 6.0) | ✅ (siehe unten) |
 | **Rollen und Datenschutz:** `admin`, `editor`, `viewer` (nur lesen, alle Daten inkl. lebender Personen), `guest` (nur lesen; Daten lebender Personen und verknüpfte Objekte ausgeblendet); optional öffentliche Lese-Links mit Ablaufdatum und Widerruf | ✅ `admin.php`, `share.php`, `includes/share_page.php` |
 | Administration: Benutzerverwaltung, Standardsprache, Upload-/Importgrenzen, Registrierung, Passwortregeln | ✅ `admin.php` |
 | **Monitoring & Systemstatus:** zentrales Fehlerlog, PHP/Extensions, DB-Größe, Import-Worker/Cron-Status, Medien-Waisen prüfen/aufräumen (optional mit Backup), Health-Endpunkt | ✅ `admin.php?section=system`, `health.php`, `includes/monitoring_lib.php` |
-| **Backups & Housekeeping:** manuelles Vollbackup per Button (DB-Dump als gzip, `assets/media`, Konfiguration als geschütztes ZIP); Download nur für Admins per POST-Button (CSRF); Restore-Test (Integritätsprüfung); Rotation; optionale nächtliche Automatik (auch ohne Cron beim ersten Admin-Aufruf des Tages oder per `backup_cron.php`); Housekeeping verschiebt alte `login_attempts`/`import_jobs`/`changes` in Archivtabellen | ✅ `includes/backup_lib.php`, `includes/backup_page.php`, `backup_download.php`, `backup_cron.php` |
+| **Backups & Housekeeping:** manuelles Vollbackup per Button (DB-Dump als gzip, `assets/media`, Konfiguration als geschütztes ZIP); optional **AES-256-GCM-verschlüsselt mit Passwort** (`.gbak`); Download nur für Admins per POST-Button (CSRF); Restore-Test (Integritätsprüfung); **geführtes Restore-Assistent** (`restore.php`) für Datenbank, Medien und Konfiguration inkl. Sicherheitsbackup; Rotation; optionale nächtliche Automatik (auch ohne Cron beim ersten Admin-Aufruf des Tages oder per `backup_cron.php`); Housekeeping verschiebt alte `login_attempts`/`import_jobs`/`changes` in Archivtabellen | ✅ `includes/backup_lib.php`, `includes/backup_page.php`, `restore.php`, `backup_download.php`, `backup_cron.php` |
 | **Performance, Cache & Wartung:** Dateicache/APCu für Startseite, Baum und Statistiken (Invalidierung bei CRUD/Import/Merge/Trash/Sync), responsive Thumbnails (`240/480/960`, WebP/AVIF, `srcset`), Query-/Zeit-Monitor und Benchmark-Suite, WebSync-Export-Cache + ETag/304, bedingte Skripte + SVG-Icon-Sprite, Housekeeping mit Session-/Temp-/DB-Wartung, Rebuild-/Konsistenzwerkzeug für abgeleitete Tabellen | ✅ `includes/cache_lib.php`, `includes/derived_lib.php`, `includes/perf_lib.php`, `includes/maintenance_lib.php`, `maintenance_rebuild.php`, `benchmark.php` |
 | **Fehlerbehandlung & Produktionsmodus:** `display_errors` in Produktion aus, zentrales Fehlerlog (DB + rotierende Datei), saubere 403/404/500-Seiten, HTTPS-/Installer-Hinweise im Systemstatus und Installer | ✅ `error.php`, `.htaccess`, `includes/monitoring_lib.php`, `config.php` |
 | **Automatisierte Tests & CI:** `php -l` über alle Dateien, PHPStan (Level 3), isolierte Tests für Import (Gramps/GEDCOM), Medien-Dedup/Cleanup, CRUD/Papierkorb und WebSync; GitHub-Actions-Matrix PHP 7.4/8.2 mit MariaDB | ✅ `test/`, `composer.json`, `phpstan.neon`, `.github/workflows/ci.yml` |
 | **Sprachen Deutsch / Englisch / Italienisch / Französisch / Spanisch** (umschaltbar, Standardsprache im Admin-Bereich); sprachabhängige Datums- und Pluralformate | ✅ `lang/de.php`, `lang/en.php`, `lang/it.php`, `lang/fr.php`, `lang/es.php`, `includes/functions.php` |
 | **Übersetzungsverwaltung:** Admin-Reiter „Übersetzungen“ mit Schlüsselabdeckung, fehlenden/überzähligen Schlüsseln, Platzhalter- und Pluralprüfung je Sprache; `lang_audit()` | ✅ `admin.php?section=sprachen`, `includes/lang_page.php` |
 | **Modernes UI & Barrierefreiheit:** helles Designsystem mit Systemschriften, Sticky-Topbar, mobile Off-Canvas-Navigation, Skip-Link, Fokus-Indikatoren, Dialog-Fokusfallen, Touch-Ziele und `prefers-reduced-motion` | ✅ `assets/css/style.css`, `assets/js/ui.js`, `includes/header.php` |
-| **Interaktive Landkarte:** Orte und Ereignisse mit Koordinaten auf OpenStreetMap (Leaflet + MarkerCluster, lokal eingebunden), Cluster, Filter nach Zeitraum, Ereignis- und Ortstyp, Popups mit Links zu Ort, Ereignis und Personen (DSGVO-gefiltert für Gäste) | ✅ `map.php`, `map_data.php`, `includes/map_lib.php`, `assets/js/map.js` |
-| **DNA-Verwaltung:** DNA-Tests (Anbieter, Testart, Kit-ID, Testdatum, Link, Notizen) und genetische Matches mit Zuordnung zu Personen im Baum; gemeinsame Vorfahren werden automatisch aus dem Stammbaum berechnet (Verwandtschaftsgrad, Generationenabstand); Match-Liste mit Suche und Filtern nach Test, Zuordnung, cM-Bereich und Sortierung; nur für `admin`/`editor`/`viewer`, für Gäste und Lese-Links gesperrt | ✅ `dna.php`, `dna_test_edit.php`, `dna_matches.php`, `dna_match_edit.php`, `includes/dna_lib.php` |
+| **Interaktive Landkarte:** Orte und Ereignisse mit Koordinaten auf OpenStreetMap (Leaflet + MarkerCluster, lokal eingebunden), Cluster, Filter nach Zeitraum, Ereignis- und Ortstyp, Popups mit Links zu Ort, Ereignis und Personen (DSGVO-gefiltert für Gäste); **Bewegungen als Linien, Zeitachse/Playback, Heatmap, hierarchische Ortsansicht (`place_tree.php`) und GeoJSON-Export (`map_geojson.php`)** | ✅ `map.php`, `map_data.php`, `map_geojson.php`, `place_tree.php`, `includes/map_lib.php`, `assets/js/map.js` |
+| **DNA-Verwaltung:** DNA-Tests (Anbieter, Testart, Kit-ID, Testdatum, Link, Notizen) und genetische Matches mit Zuordnung zu Personen im Baum; gemeinsame Vorfahren werden automatisch aus dem Stammbaum berechnet (Verwandtschaftsgrad, Generationenabstand); Match-Liste mit Suche und Filtern nach Test, Zuordnung, cM-Bereich und Sortierung; **DNA-Segmente je Match, Chromosomenbrowser, Match-Cluster (gemeinsamer Vorfahre/Nachname), gemeinsame Matches (Cluster/überlappende Segmente), Filter nach Test/Chromosom und CSV-Export**; nur für `admin`/`editor`/`viewer`, für Gäste und Lese-Links gesperrt | ✅ `dna.php`, `dna_test_edit.php`, `dna_matches.php`, `dna_match_edit.php`, `dna_chromosomes.php`, `includes/dna_lib.php` |
+| **Datenqualitätszentrum:** zentrale Prüfungen (fehlende Geburtsdaten, unplausibles Alter, Tod vor Geburt, Personen ohne Quelle, Orte ohne Koordinaten, Medien ohne Datei, Ereignisse in der Zukunft, Selbstbeziehungen, verwaiste Verknüpfungen, Dubletten nach Kategorie identisch/wahrscheinlich/möglich, inkonsistente abgeleitete Tabellen), Filter je Prüfung, CSV-Export und Direktlinks zum Ansehen/Korrigieren | ✅ `quality.php`, `includes/quality_lib.php` |
+| **E-Mail & Benachrichtigungen:** SMTP-Konfiguration im Admin (STARTTLS/SSL, Testmail), Warteschlange mit bis zu drei Wiederholversuchen, Passwort-Reset per E-Mail-Link (`forgot_password.php`, `reset_password.php`), Registrierungs-/Freigabehinweise und Backup-Fehlerbenachrichtigungen an Admins, optionale Aufgaben-Erinnerungen | ✅ `includes/mail_lib.php`, `includes/mail_page.php`, `forgot_password.php`, `reset_password.php` |
+| **Kontosicherheit:** optionale TOTP-Zwei-Faktor-Anmeldung (RFC 6238, Wiederherstellungscodes), aktive Sitzungen anzeigen/beenden, Login-Historie, E-Mail-Verwaltung | ✅ `security.php`, `includes/security_lib.php` |
+| **Medien-OCR & Volltextsuche:** OCR-Text je Medium (optional per Tesseract-CLI oder manuell), OCR-Status/Fehler, Durchsuchbarkeit in der Medien-Suche, Anzeige in Galerie und Detailseite, Fallback ohne OCR-Dienst | ✅ `includes/ocr_lib.php`, `ocr_media.php`, `media.php`, `includes/search_lib.php` |
 
 ## Installation (z. B. mit XAMPP unter Windows)
 
@@ -73,24 +77,36 @@ Webspace oder mit XAMPP/LAMP läuft.
    Website und für das neu angelegte Administratorkonto gespeichert.
 
 **Schema:** Der Installer (`includes/install_lib.php`, `install_apply_schema()`) spielt
-`sql/schema.sql` (55 Tabellen) ein und ergänzt danach über
+`sql/schema.sql` (55 Basistabellen) ein und ergänzt danach über
 `GrampsImporter::ensureSchema()` sowie die Modul-Migrationen (`dna_ensure_schema()`,
 `ws_ensure_schema()`, `share_ensure_schema()`, `trash_ensure_schema()`,
-`merge_ensure_schema()`, `app_errors_ensure_schema()`) alle Laufzeit-Tabellen,
-Spalten und Indizes (u. a. `saved_searches`, `tree_views`, `dna_tests`, `dna_matches`,
-`sync_tasks`, `sync_conflicts`, `people.name_key` samt Index, `share_links`, Rolle
-`viewer` im `users`-Enum, `idx_people_name`, `idx_events_place_date` sowie FULLTEXT-
-Indizes `ft_people_name`/`ft_person_names`). Anschließend prüft der Installer die
-zentralen Tabellen und `people.name_key` samt Index. Eine frische Installation
-entspricht damit dem vollständigen Datenbankschema; bestehende Installationen werden
-beim erneuten Installer-Lauf oder Import idempotent migriert (inkl. Backfill von
-`people.name_key`). `sql/.htaccess` und `includes/.htaccess` sperren den direkten
-Web-Zugriff auf SQL-Skripte bzw. Include-Dateien.
+`merge_ensure_schema()`, `app_errors_ensure_schema()`, `housekeeping_ensure_schema()`,
+`security_ensure_schema()`, `mail_ensure_schema()`, `tasks_ensure_schema()`,
+`media_ensure_ocr_schema()`) alle Laufzeit-Tabellen, Spalten und Indizes. Eine
+frische Installation enthält damit 60 Tabellen (u. a. `saved_searches`, `tree_views`,
+`dna_tests`, `dna_matches`, **`dna_segments`**, `sync_tasks`, `sync_conflicts`,
+`share_links`, **`user_sessions`**, **`login_history`**, **`password_resets`**,
+**`mail_queue`** sowie Archivtabellen), `people.name_key` samt Index, Rolle `viewer`
+im `users`-Enum, FULLTEXT-Indizes `ft_people_name`/`ft_person_names` und die neuen
+Spalten für Aufgabenpriorität/-erinnerung, E-Mail/2FA am Benutzer sowie OCR am
+Medium. Anschließend prüft der Installer die zentralen Tabellen und
+`people.name_key` samt Index. Bestehende Installationen werden beim erneuten
+Installer-Lauf, Import oder bei der ersten Nutzung der jeweiligen Seite idempotent
+migriert. `sql/.htaccess` und `includes/.htaccess` sperren den direkten Web-Zugriff
+auf SQL-Skripte bzw. Include-Dateien.
 
 **Sicherheit:**
 
 - Fehlgeschlagene Anmeldungen werden begrenzt (5 Versuche pro IP+Benutzer bzw.
   20 pro IP in 15 Minuten, auch für die WebSync-API).
+- **2FA, Sitzungen, Passwort-Reset:** Optionale TOTP-Zwei-Faktor-Anmeldung
+  (RFC 6238, 6-stellig, 30 s, mit Einmal-Wiederherstellungscodes) unter
+  `security.php`; aktive Sitzungen werden mit Token-Hash in `user_sessions`
+  geführt und lassen sich einzeln oder komplett beenden; Login-Versuche stehen
+  in `login_history`. Passwort-Reset-Links werden nur als SHA-256-Hash mit
+  1 Stunde Gültigkeit gespeichert (`password_resets`) und beenden alle
+  Sitzungen. E-Mail-Versand ist standardmäßig aus und wird im Admin-Reiter
+  **E-Mail** konfiguriert.
 - Bestehende Konten mit dem alten Standardpasswort `admin/admin` sowie vom
   Administrator angelegte/zurückgesetzte Konten müssen ihr Passwort bei der
   nächsten Anmeldung über `password.php` ändern.
@@ -134,9 +150,14 @@ Web-Zugriff auf SQL-Skripte bzw. Include-Dateien.
   Ereignis und beteiligte Personen; Gäste sehen nur Ereignisse ohne lebende
   Personen. Orte ohne Koordinaten erscheinen nicht; Koordinaten werden in den
   Ortsdetails gepflegt. Pro Abfrage werden höchstens 5000 Ereignisse geladen
-  (`MAP_EVENT_LIMIT`), bei mehr erscheint ein Hinweis auf die Filter. Die
-  Kacheln kommen direkt vom OpenStreetMap-Kachelserver; die übrige Anwendung
-  bleibt frei von externen Ressourcen.
+  (`MAP_EVENT_LIMIT`), bei mehr erscheint ein Hinweis auf die Filter.
+  **Erweiterungen:** Bewegungen zwischen chronologischen Ereignisorten je
+  Person als Linien, Heatmap der Ereignisdichte je Ort, Zeitachse mit
+  Playback (Slider + Abspielen/Pause), hierarchische Ortsansicht unter
+  `place_tree.php` (aus `places.parent_id`) und GeoJSON-Export unter
+  `map_geojson.php` (`?download=1`) mit Orten, Ereignissen und Bewegungen.
+  Die Kacheln kommen direkt vom OpenStreetMap-Kachelserver; die übrige
+  Anwendung bleibt frei von externen Ressourcen.
 - **DNA-Verwaltung:** `dna.php` listet DNA-Tests (Anbieter, Testart, Kit-ID,
   Testdatum, Ergebnis-Link, Notizen), `dna_matches.php` die genetischen Matches
   mit Suche und Filtern (Test, Zuordnung, cM-Bereich, Sortierung) sowie
@@ -147,10 +168,16 @@ Web-Zugriff auf SQL-Skripte bzw. Include-Dateien.
   die Familienbeziehungen (`family_children`/`families`, max. 12 Generationen)
   die gemeinsamen Vorfahren, den Generationenabstand und eine
   Verwandtschaftsbezeichnung (z. B. Geschwister, Cousins 1. Grades,
-  Generation(en) entfernt). DNA-Daten sind genetische Daten und damit nur für
-  `admin`, `editor` und `viewer` sichtbar; Gäste und öffentliche Lese-Links
-  haben keinen Zugriff. Tabellen: `dna_tests`, `dna_matches` (Anlage über
-  `sql/schema.sql` und `dna_ensure_schema()`).
+  Generation(en) entfernt). **Erweiterungen:** DNA-Segmente je Match
+  (Chromosom, Start/Ende in bp, cM, Notiz) werden direkt in
+  `dna_match_edit.php` gepflegt. `dna_chromosomes.php` zeigt den
+  Chromosomenbrowser mit Filter nach Test und Chromosom, Match-Cluster nach
+  gemeinsamem Vorfahren bzw. Nachname, gemeinsame Matches (Cluster oder
+  überlappende Segmente) und CSV-Export für Segmente und Cluster. DNA-Daten
+  sind genetische Daten und damit nur für `admin`, `editor` und `viewer`
+  sichtbar; Gäste und öffentliche Lese-Links haben keinen Zugriff. Tabellen:
+  `dna_tests`, `dna_matches`, `dna_segments` (Anlage über `sql/schema.sql`
+  bzw. `dna_ensure_schema()`).
 - **Produktionsmodus & Fehlerbehandlung:** `APP_ENV` ist standardmäßig
   `production` (per `GRAMPS_APP_ENV` bzw. Konstante änderbar); dann werden
   `display_errors`/`display_startup_errors` auf `Off` gesetzt und Fehler
@@ -909,6 +936,56 @@ entfernt, sofern sie nicht mehr referenziert ist.
   des Tages, mit Cron über `php backup_cron.php` (optional `--force`).
   Backups werden nie ungefragt heruntergeladen oder veröffentlicht.
 
+## Erweiterungen: Qualität, Kommunikation, Sicherheit, OCR
+
+- **Datenqualitätszentrum (`quality.php`, `includes/quality_lib.php`):** Prüfungen
+  für fehlende Geburtsdaten, unplausibles Alter ohne Sterbedatum, Sterbedatum vor
+  Geburt, Personen ohne Quelle, Orte ohne Koordinaten, Medien ohne Datei,
+  Ereignisse in der Zukunft, Selbstbeziehungen (Familie/Assoziation), verwaiste
+  Verknüpfungen (Tags, Notizen, Objrefs, Zitat-/Kinder-/Assoziations-Tabellen),
+  Dubletten nach Kategorie (identisch/wahrscheinlich/möglich über
+  `merge_duplicates_page()`) und inkonsistente abgeleitete Tabellen. Jede
+  Prüfung lässt sich filtern, als CSV exportieren und verlinkt auf Detail-/
+  Korrekturseiten.
+- **E-Mail und Benachrichtigungen (`includes/mail_lib.php`,
+  `includes/mail_page.php`):** Admin-Reiter **E-Mail** mit SMTP-Konfiguration
+  (Server, Port, STARTTLS/SSL/keine, Benutzer, Passwort, Absender, Testmail),
+  Warteschlange (`mail_queue`) mit bis zu drei Versuchen, manuellem Verarbeiten
+  und erneutem Einreihen fehlgeschlagener Nachrichten. Passwort-Reset über
+  `forgot_password.php`/`reset_password.php`, Hinweise bei Registrierung und
+  Rollenfreigabe, Admin-Benachrichtigung bei fehlgeschlagenen automatischen
+  Backup-/Housekeeping-Läufen und optionale Aufgaben-Erinnerungen. Die
+  Warteschlange wird bei Admin-Aufrufen (gedrosselt), per `backup_cron.php`
+  und über die Buttons verarbeitet; ohne SMTP-Aktivierung bleibt alles lokal.
+- **Kontosicherheit (`security.php`, `includes/security_lib.php`):**
+  E-Mail-Adresse, TOTP-Einrichtung mit Geheimnis/otpauth-Link und
+  Wiederherstellungscodes, Deaktivierung mit Passwortbestätigung, Liste aktiver
+  Sitzungen mit Einzel-/Sammelwiderruf und Login-Historie (Admins können alle
+  Einträge einblenden). Login-Token und Passwort-Reset-Tokens werden nur als
+  SHA-256-Hash gespeichert; Sitzungen können serverseitig widerrufen werden.
+- **Forschungsplaner (`tasks.php`, `includes/tasks_lib.php`):** Aufgaben mit
+  Priorität (hoch/normal/niedrig), Frist, optionalem Erinnerungsdatum und
+  Verknüpfung zu beliebigen Objekttypen; Filter nach Status, Priorität, Frist
+  (offen/überfällig/in 7 Tagen) und Suche; Board- und Monatskalender-Ansicht
+  mit Navigation, Bearbeiten, Statuswechsel und Erinnerungsversand.
+- **Export:** `exportgpkg.php` erzeugt ein Gramps-Paket (`.gpkg`, gzip-tar) mit
+  gzip-komprimiertem `data.gramps` und allen vorhandenen Mediendateien; die
+  Medienpfade im XML werden auf sichere relative Paketpfade abgebildet.
+  `export.php?v=551` liefert GEDCOM 5.5.1; beide Exporte stehen im
+  Import/Export-Menü.
+- **Medien-OCR:** `media.php` zeigt OCR-Status/Text und erlaubt Redakteuren
+  manuelles Erfassen oder den Aufruf von Tesseract (sofern `proc_open` und
+  Binary verfügbar; sonst klarer Hinweis). `ocr_media.php --all` bzw.
+  `--id=N` verarbeitet Bilder per CLI, `--force` auch bereits bearbeitete.
+  OCR-Text wird in der Medien-Suche durchsucht und in Galerie-Karten als
+  Auszug angezeigt; Fehler werden je Medium gespeichert, ohne Text zu verlieren.
+- **Verschlüsselte Backups & Restore:** Backups können optional mit Passwort
+  erstellt werden (`grampsweb-backup-…​.gbak`, AES-256-GCM mit
+  PBKDF2-SHA256, 100.000 Iterationen, Magic/Salt/IV/Tag-Container). Der
+  Restore-Assistent (`restore.php`) prüft das Archiv (inkl. Passwort), zeigt
+  Tabellen-/Medien-/Konfigurationsumfang, stellt ausgewählte Bestandteile
+  wieder her und kann vorher automatisch ein Sicherheitsbackup anlegen.
+
 ## Performance, Cache und Wartung
 
 - **Cache:** `includes/cache_lib.php` nutzt APCu (falls verfügbar) oder einen
@@ -986,7 +1063,7 @@ php test/websync_test.php        # WebSync End-to-End gegen laufenden Server
   (JSONL-Export, Konfliktprotokoll, Aufgabenwarteschlange mit Chunks und Wiederaufnahme),
   `duplicates_test.php` (name_key-Migration/Index, Pflege bei CRUD/Import/Merge/Undo,
   paginierte Person-/Familien-/Orts-Dubletten), `install_test.php` (frische Installation
-  mit 55 Tabellen, Upgrade älterer Stände, name_key-Backfill), `map_test.php`
+  mit 60 Tabellen, Upgrade älterer Stände, name_key-Backfill), `map_test.php`
   (Kartenfilter/-marker, DSGVO, Leaflet/CSP), `dna_test.php` (DNA-Tests und
   Matches, Validierung, Personenauflösung, gemeinsame Vorfahren, Suche/Filter/
   Pagination, Zugriffsschutz), `lang_test.php` (fünf Sprachen mit Parität,
@@ -994,7 +1071,11 @@ php test/websync_test.php        # WebSync End-to-End gegen laufenden Server
   Datums-/Monatsformate, Admin-Werkzeug, Flaggen, UTF-8/CRLF) und
   `backup_test.php` (Backup-ZIP mit DB-Dump/Medien/Konfiguration, Manifest,
   Restore-Test inkl. Erkennung manipulierter Archive, Rotation,
-  Housekeeping-Archivtabellen, optionaler nächtlicher Lauf), `sync_handles_test.php`
+  Housekeeping-Archivtabellen, optionaler nächtlicher Lauf), `extensions_test.php`
+  (Datenqualität, DNA-Segmente/Cluster, verschlüsselte Backups + Restore,
+  E-Mail-Warteschlange/Passwort-Reset, TOTP/Sitzungen/Login-Historie,
+  Forschungsplaner, GPKG/GEDCOM 5.5.1, Karten-Migration/Heatmap/Ortshierarchie/
+  GeoJSON, Medien-OCR inkl. Suche/Galerie), `sync_handles_test.php`
   (Handle-Migration/Index, Waisenbereinigung, Papierkorb-/Merge-/WebSync-/
   Import-Bereinigung) und `optimizations_test.php` (Cache/Invalidierung,
   Derived-Rebuild, responsive Medien, Performance-Messung, Session-/Temp-/

@@ -32,7 +32,7 @@ $pdo = test_create_temp_db($dbName);
 install_apply_schema($pdo, __DIR__ . '/../sql/schema.sql');
 
 $tableCount = (int)$pdo->query('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()')->fetchColumn();
-test_ok('Schema enthaelt 55 Tabellen inkl. Archivtabellen', $tableCount === 55, 'tables=' . $tableCount);
+test_ok('Schema enthaelt 60 Tabellen inkl. Archiv- und Modultabellen', $tableCount === 60, 'tables=' . $tableCount);
 
 // Testmedien und Beispiel
 file_put_contents($mediaDir . DIRECTORY_SEPARATOR . 'foto eins.jpg', "JPEG-Testdaten\x00\x01\x02");
@@ -71,7 +71,7 @@ test_ok('Restore-Test direkt nach Erstellung OK', !empty($res['verify']['ok']),
     json_encode($res['verify']['errors'] ?? []));
 $meta = backup_read_meta((string)$zipPath);
 test_ok('Sidecar-Metadaten vorhanden', !empty($meta['verify']['ok']) && ($meta['source'] ?? '') === 'manual'
-    && (int)($meta['summary']['table_count'] ?? 0) === 55);
+    && (int)($meta['summary']['table_count'] ?? 0) === 60);
 test_ok('Medien- und Konfigurationsanzahl plausibel',
     (int)($res['summary']['media_count'] ?? 0) === 2 && (int)($res['summary']['config_count'] ?? 0) >= 2,
     json_encode($res['summary'] ?? []));
@@ -84,8 +84,8 @@ test_ok('ZIP enthaelt Medien inkl. Unterordner, ohne .thumbs-Cache',
     isset($entries['assets/media/foto eins.jpg'], $entries['assets/media/sub/notiz.txt'])
     && !isset($entries['assets/media/.thumbs/cache.jpg']));
 $manifest = json_decode(backup_zip_read_entry((string)$zipPath, $entries['manifest.json']), true);
-test_ok('Manifest nennt 55 Tabellen und SQL-Pruefsummen',
-    is_array($manifest) && (int)($manifest['table_count'] ?? 0) === 55
+test_ok('Manifest nennt 60 Tabellen und SQL-Pruefsummen',
+    is_array($manifest) && (int)($manifest['table_count'] ?? 0) === 60
     && strlen((string)($manifest['sql']['sha256'] ?? '')) === 64
     && strlen((string)($manifest['sql']['gz_sha256'] ?? '')) === 64
     && (int)($manifest['media_count'] ?? 0) === 2);

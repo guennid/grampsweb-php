@@ -6,6 +6,7 @@ require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/cache_lib.php';
 require_once __DIR__ . '/perf_lib.php';
 require_once __DIR__ . '/derived_lib.php';
+require_once __DIR__ . '/security_lib.php';
 
 // Login-Bremse: maximale Fehlversuche je Zeitfenster (Minuten)
 const LOGIN_LOCKOUT_MINUTES  = 15;
@@ -277,6 +278,19 @@ function require_login(): void
     // Konten mit erzwungenem Passwortwechsel (z. B. altes admin/admin) duerfen
     // erst nach dem Setzen eines neuen Passworts weiterarbeiten.
     $u = current_user();
+    if ($u !== null && !empty($_SESSION['gw_session_token'])) {
+        if (!security_session_valid(db(), (int)$u['id'], (string)$_SESSION['gw_session_token'])) {
+            $_SESSION = [];
+            if (ini_get('session.use_cookies')) {
+                $p = session_get_cookie_params();
+                setcookie(session_name(), '', time() - 42000,
+                    $p['path'], $p['domain'], $p['secure'], $p['httponly']);
+            }
+            session_destroy();
+            header('Location: login.php?expired=1');
+            exit;
+        }
+    }
     if ($u !== null && !empty($u['must_change_password'])) {
         $script = basename(str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? '')));
         if ($script !== 'password.php') {
@@ -396,7 +410,7 @@ function share_script_allowed(): bool
         'person.php', 'family.php', 'event.php', 'place.php', 'source.php',
         'citation.php', 'repository.php', 'note.php', 'media.php', 'media_file.php',
         'tree.php', 'tree_print.php', 'search.php', 'search_suggest.php',
-        'reports.php', 'timeline.php', 'lifespans.php', 'map.php', 'map_data.php',
+        'reports.php', 'timeline.php', 'lifespans.php', 'map.php', 'map_data.php', 'map_geojson.php', 'place_tree.php',
         'lang_switch.php',
     ], true);
 }

@@ -33,6 +33,7 @@ $isolated = [
     'Backup-/Housekeeping-Test' => 'backup_test.php',
     'Sync-Handles-Test' => 'sync_handles_test.php',
     'Optimierungs-Test' => 'optimizations_test.php',
+    'Erweiterungs-Test' => 'extensions_test.php',
 ];
 $runWebsync = getenv('GRAMPS_TEST_BASE') !== false && getenv('GRAMPS_TEST_BASE') !== ''
     || in_array('--all', $argv ?? [], true);

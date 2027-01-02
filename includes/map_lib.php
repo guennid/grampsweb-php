@@ -317,12 +317,219 @@ function map_build_data(PDO $pdo, array $filters): array
         ];
     }
 
+    // Bewegungen: Ereignisorte je Person chronologisch verbinden
+    $personEvents = [];
+    $yearMin = null;
+    $yearMax = null;
+    foreach ($events as $ev) {
+        if ($ev['year'] !== null) {
+            $yearMin = $yearMin === null ? (int)$ev['year'] : min($yearMin, (int)$ev['year']);
+            $yearMax = $yearMax === null ? (int)$ev['year'] : max($yearMax, (int)$ev['year']);
+        }
+        if ($ev['year'] === null) {
+            continue;
+        }
+        foreach ((array)$ev['persons'] as $per) {
+            $pid = (int)($per['id'] ?? 0);
+            if ($pid <= 0) {
+                continue;
+            }
+            $personEvents[$pid][] = [
+                'id' => $ev['id'], 'year' => (int)$ev['year'],
+                'lat' => (float)$ev['lat'], 'lng' => (float)$ev['lng'],
+                'place_name' => (string)$ev['place_name'],
+                'type_label' => (string)$ev['type_label'],
+                'person_name' => (string)($per['name'] ?? ''),
+                'person_url' => (string)($per['url'] ?? ''),
+            ];
+        }
+    }
+    $movements = [];
+    $movementsTruncated = false;
+    $movementLimit = 3000;
+    foreach ($personEvents as $pid => $pevs) {
+        usort($pevs, static function (array $a, array $b): int {
+            return [$a['year'], $a['id']] <=> [$b['year'], $b['id']];
+        });
+        $prev = null;
+        foreach ($pevs as $cur) {
+            if ($prev !== null) {
+                $same = abs($prev['lat'] - $cur['lat']) < 0.000001
+                    && abs($prev['lng'] - $cur['lng']) < 0.000001;
+                if (!$same) {
+                    if (count($movements) >= $movementLimit) {
+                        $movementsTruncated = true;
+                        break 2;
+                    }
+                    $movements[] = [
+                        'person_id'   => (int)$pid,
+                        'person_name' => (string)$cur['person_name'],
+                        'person_url'  => (string)$cur['person_url'],
+                        'from_lat'    => (float)$prev['lat'],
+                        'from_lng'    => (float)$prev['lng'],
+                        'to_lat'      => (float)$cur['lat'],
+                        'to_lng'      => (float)$cur['lng'],
+                        'from_name'   => (string)$prev['place_name'],
+                        'to_name'     => (string)$cur['place_name'],
+                        'from_year'   => (int)$prev['year'],
+                        'to_year'     => (int)$cur['year'],
+                        'year'        => (int)$cur['year'],
+                        'label'       => (string)$prev['type_label'] . ' → ' . (string)$cur['type_label'],
+                    ];
+                }
+            }
+            $prev = $cur;
+        }
+    }
+
+    // Heatmap-Punkte: Ereignisdichte je Ort
+    $heat = [];
+    foreach ($places as $pl) {
+        if ((int)$pl['event_count'] > 0) {
+            $heat[] = [
+                'lat' => (float)$pl['lat'], 'lng' => (float)$pl['lng'],
+                'count' => (int)$pl['event_count'],
+                'name' => (string)$pl['name'], 'url' => (string)$pl['url'],
+            ];
+        }
+    }
+    usort($heat, static function (array $a, array $b): int {
+        return [$b['count'], $a['name']] <=> [$a['count'], $b['name']];
+    });
+
     return [
         'filters'   => $filters,
         'places'    => $places,
         'events'    => $events,
-        'counts'    => ['places' => count($places), 'events' => count($events)],
+        'movements' => $movements,
+        'heat'      => $heat,
+        'year_min'  => $yearMin,
+        'year_max'  => $yearMax,
+        'counts'    => [
+            'places' => count($places), 'events' => count($events),
+            'movements' => count($movements), 'heat' => count($heat),
+        ],
         'truncated' => $truncated,
+        'movements_truncated' => $movementsTruncated,
         'limit'     => (int)MAP_EVENT_LIMIT,
+    ];
+}
+
+/** Hierarchische Ortsliste (parent_id) als Baum aufbauen. */
+function map_place_hierarchy(PDO $pdo): array
+{
+    $rows = [];
+    try {
+        $rows = $pdo->query(
+            'SELECT id, gramps_id, name, place_type, latitude, longitude, parent_id
+               FROM places ORDER BY name, id'
+        )->fetchAll(PDO::FETCH_ASSOC);
+    } catch (Throwable $e) {
+        return [];
+    }
+    $byId = [];
+    foreach ($rows as $r) {
+        $byId[(int)$r['id']] = [
+            'id' => (int)$r['id'], 'gramps_id' => (string)$r['gramps_id'],
+            'name' => (string)$r['name'], 'place_type' => (string)($r['place_type'] ?? ''),
+            'lat' => $r['latitude'] !== null ? (float)$r['latitude'] : null,
+            'lng' => $r['longitude'] !== null ? (float)$r['longitude'] : null,
+            'parent_id' => (int)($r['parent_id'] ?? 0),
+            'children' => [],
+        ];
+    }
+    $children = [];
+    $roots = [];
+    foreach ($byId as $id => $node) {
+        $parent = (int)$node['parent_id'];
+        if ($parent > 0 && $parent !== $id && isset($byId[$parent])) {
+            $children[$parent][] = $id;
+        } else {
+            $roots[] = $id;
+        }
+    }
+    $visited = [];
+    $build = static function (int $id, int $depth = 0) use (&$build, &$byId, &$children, &$visited): array {
+        $node = $byId[$id];
+        $node['children'] = [];
+        $visited[$id] = true;
+        if ($depth < 50 && !empty($children[$id])) {
+            foreach ($children[$id] as $cid) {
+                if (isset($byId[$cid]) && !isset($visited[$cid])) {
+                    $node['children'][] = $build($cid, $depth + 1);
+                }
+            }
+        }
+        return $node;
+    };
+    $tree = [];
+    foreach ($roots as $rid) {
+        if (!isset($visited[$rid])) {
+            $tree[] = $build($rid);
+        }
+    }
+    // Zyklen ohne Wurzel als eigene Wurzeln ausgeben
+    foreach ($byId as $id => $node) {
+        if (!isset($visited[$id])) {
+            $tree[] = $build($id);
+        }
+    }
+    return $tree;
+}
+
+/** GeoJSON-FeatureCollection fuer Orte, Ereignisse und Bewegungen. */
+function map_build_geojson(PDO $pdo, array $filters): array
+{
+    $data = map_build_data($pdo, $filters);
+    $features = [];
+    foreach ($data['places'] as $pl) {
+        $features[] = [
+            'type' => 'Feature',
+            'geometry' => ['type' => 'Point', 'coordinates' => [$pl['lng'], $pl['lat']]],
+            'properties' => [
+                'kind' => 'place', 'id' => $pl['id'], 'gramps_id' => $pl['gramps_id'],
+                'name' => $pl['name'], 'type' => $pl['type'],
+                'event_count' => $pl['event_count'], 'url' => $pl['url'],
+            ],
+        ];
+    }
+    foreach ($data['events'] as $ev) {
+        $features[] = [
+            'type' => 'Feature',
+            'geometry' => ['type' => 'Point', 'coordinates' => [$ev['lng'], $ev['lat']]],
+            'properties' => [
+                'kind' => 'event', 'id' => $ev['id'], 'gramps_id' => $ev['gramps_id'],
+                'type' => $ev['type'], 'type_label' => $ev['type_label'],
+                'date' => $ev['date'], 'year' => $ev['year'],
+                'description' => $ev['description'], 'place_id' => $ev['place_id'],
+                'place_name' => $ev['place_name'], 'place_url' => $ev['place_url'],
+                'url' => $ev['url'],
+            ],
+        ];
+    }
+    foreach ((array)($data['movements'] ?? []) as $mv) {
+        $features[] = [
+            'type' => 'Feature',
+            'geometry' => [
+                'type' => 'LineString',
+                'coordinates' => [[$mv['from_lng'], $mv['from_lat']], [$mv['to_lng'], $mv['to_lat']]],
+            ],
+            'properties' => [
+                'kind' => 'movement', 'person_id' => $mv['person_id'],
+                'person_name' => $mv['person_name'], 'person_url' => $mv['person_url'],
+                'from_name' => $mv['from_name'], 'to_name' => $mv['to_name'],
+                'from_year' => $mv['from_year'], 'to_year' => $mv['to_year'],
+                'year' => $mv['year'], 'label' => $mv['label'],
+            ],
+        ];
+    }
+    return [
+        'type' => 'FeatureCollection',
+        'features' => $features,
+        'properties' => [
+            'filters' => $data['filters'],
+            'year_min' => $data['year_min'], 'year_max' => $data['year_max'],
+            'counts' => $data['counts'],
+        ],
     ];
 }

@@ -115,6 +115,8 @@ function dt_object_media(PDO $pdo, string $objectType, int $objectId, ?int $pers
     if ($objectId <= 0) {
         return [];
     }
+    require_once __DIR__ . '/ocr_lib.php';
+    media_ensure_ocr_schema($pdo);
     $params = [$objectType, $objectId];
     $where  = '(o.obj_type = ? AND o.obj_id = ?';
     if ($personId !== null && $personId > 0) {
@@ -159,6 +161,12 @@ function dt_media_gallery(array $items, string $galleryId = 'media-gallery', boo
             $title = L('media.title_default', $gid);
         }
         $desc  = trim((string)($m['description'] ?? ''));
+        $ocrRaw = trim((string)preg_replace('/\s+/u', ' ', (string)($m['ocr_text'] ?? '')));
+        $ocrSnippet = $ocrRaw !== '' ? mb_strimwidth($ocrRaw, 0, 140, '…') : '';
+        $lightboxDesc = $desc;
+        if ($ocrSnippet !== '') {
+            $lightboxDesc .= ($lightboxDesc !== '' ? ' · ' : '') . L('ocr.gallery_prefix') . ': ' . $ocrSnippet;
+        }
         $has   = $file !== '' && media_file_exists($m);
         $isImg = $has && media_is_image($m['mime_type'] ?? null, $file);
         $detailUrl = 'media.php?id=' . $id;
@@ -175,7 +183,7 @@ function dt_media_gallery(array $items, string $galleryId = 'media-gallery', boo
                    . ' data-lightbox="media" data-gallery="' . e($galleryId) . '"'
                    . ' data-full="' . e(media_url($file)) . '"'
                    . ' data-title="' . e($title) . '"'
-                   . ' data-desc="' . e($desc) . '"'
+                   . ' data-desc="' . e($lightboxDesc) . '"'
                    . ' data-detail="' . e($detailUrl) . '">'
                    . '<picture>' . $sources
                    . '<img class="media-gallery-img" src="' . e(media_url($file, true)) . '"'
@@ -196,6 +204,7 @@ function dt_media_gallery(array $items, string $galleryId = 'media-gallery', boo
             $html .= '<figcaption class="media-gallery-caption">'
                    . '<a class="media-gallery-title" href="' . e($detailUrl) . '">' . e($title) . '</a>'
                    . ($desc !== '' ? '<span class="media-gallery-desc">' . e($desc) . '</span>' : '')
+                   . ($ocrSnippet !== '' ? '<span class="media-gallery-desc media-gallery-ocr">' . e(L('ocr.gallery_prefix') . ': ' . $ocrSnippet) . '</span>' : '')
                    . '</figcaption>';
         }
         if ($withDelete && $id > 0) {

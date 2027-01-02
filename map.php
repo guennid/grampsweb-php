@@ -22,6 +22,14 @@ if ($filters['place_type'] !== '' && !in_array($filters['place_type'], $placeTyp
     $placeTypes[] = $filters['place_type'];
 }
 
+$geoParams = array_filter([
+    'year_from' => $filters['year_from'], 'year_to' => $filters['year_to'],
+    'event_type' => $filters['event_type'], 'place_type' => $filters['place_type'],
+], static function ($v) { return $v !== null && $v !== ''; });
+$geoParams['download'] = '1';
+$geoUrl = 'map_geojson.php?' . http_build_query($geoParams);
+$hasTimeline = $available['year_min'] !== null && $available['year_max'] !== null;
+
 $page_title = L('map.title');
 $active     = 'map';
 $extra_css  = [
@@ -87,16 +95,44 @@ include __DIR__ . '/includes/header.php';
 <div class="card map-card">
     <div class="map-toolbar">
         <span id="map-count" class="u-font-size-13px u-color-text-dim" aria-live="polite"></span>
+        <span class="u-display-flex u-flex-wrap-wrap u-gap-8px u-align-items-center">
+            <a class="btn btn-sm btn-outline" href="place_tree.php">&#127795; <?= e(L('map.place_tree_link')) ?></a>
+            <a class="btn btn-sm btn-outline" href="<?= e($geoUrl) ?>">&#11015; <?= e(L('map.geojson_export')) ?></a>
+        </span>
     </div>
+    <?php if ($hasTimeline): ?>
+    <div class="map-playback" id="map-playback">
+        <button type="button" class="btn btn-sm" id="map-play-btn" aria-label="<?= e(L('map.play')) ?>">&#9654; <span id="map-play-label"><?= e(L('map.play')) ?></span></button>
+        <input type="range" id="map-year-slider" min="<?= (int)$available['year_min'] ?>" max="<?= (int)$available['year_max'] ?>"
+               value="<?= (int)$available['year_max'] ?>" step="1" aria-label="<?= e(L('map.timeline')) ?>">
+        <span id="map-year-label" class="u-font-size-13px u-color-text-dim u-white-space-nowrap"><?= e(L('map.timeline')) ?>: <?= (int)$available['year_max'] ?></span>
+    </div>
+    <?php endif; ?>
     <div id="map" class="gw-map" role="application" aria-label="<?= e(L('map.map_aria')) ?>"
          data-map-url="map_data.php"
          data-count-tpl="<?= e(L('map.count')) ?>"
+         data-count-tpl-filtered="<?= e(L('map.count_filtered')) ?>"
+         data-label-places="<?= e(L('map.layer_places')) ?>"
+         data-label-events="<?= e(L('map.layer_events')) ?>"
+         data-label-year="<?= e(L('map.popup_year')) ?>"
          data-msg-loading="<?= e(L('map.loading')) ?>"
          data-msg-error="<?= e(L('map.error')) ?>"
          data-msg-empty="<?= e(L('map.empty')) ?>"
          data-msg-truncated="<?= e(L('map.truncated')) ?>"
          data-layer-places="<?= e(L('map.layer_places')) ?>"
          data-layer-events="<?= e(L('map.layer_events')) ?>"
+         data-layer-movements="<?= e(L('map.layer_movements')) ?>"
+         data-layer-heat="<?= e(L('map.layer_heat')) ?>"
+         data-label-movement="<?= e(L('map.popup_movement')) ?>"
+         data-label-from="<?= e(L('map.popup_from')) ?>"
+         data-label-to="<?= e(L('map.popup_to')) ?>"
+         data-label-play="<?= e(L('map.play')) ?>"
+         data-label-pause="<?= e(L('map.pause')) ?>"
+         data-label-timeline="<?= e(L('map.timeline')) ?>"
+         data-year-min="<?= $available['year_min'] !== null ? (int)$available['year_min'] : '' ?>"
+         data-year-max="<?= $available['year_max'] !== null ? (int)$available['year_max'] : '' ?>"
+         data-count-tpl-movements="<?= e(L('map.count_movements')) ?>"
+         data-msg-movements-truncated="<?= e(L('map.movements_truncated')) ?>"
          data-label-place="<?= e(L('map.popup_place')) ?>"
          data-label-event="<?= e(L('map.popup_event')) ?>"
          data-label-persons="<?= e(L('map.popup_persons')) ?>"

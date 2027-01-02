@@ -274,6 +274,10 @@ CREATE TABLE IF NOT EXISTS `media` (
   `date_val` date DEFAULT NULL,
   `date_raw` varchar(60) DEFAULT NULL,
   `person_id` int(10) unsigned DEFAULT NULL,
+  `ocr_text` mediumtext DEFAULT NULL,
+  `ocr_status` varchar(20) NOT NULL DEFAULT '',
+  `ocr_updated_at` datetime DEFAULT NULL,
+  `ocr_error` varchar(255) DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   PRIMARY KEY (`id`),
@@ -745,14 +749,18 @@ CREATE TABLE IF NOT EXISTS `tasks` (
   `title` varchar(200) NOT NULL,
   `description` text,
   `status` varchar(20) NOT NULL DEFAULT 'open',
+  `priority` varchar(10) NOT NULL DEFAULT 'normal',
   `object_type` varchar(30) DEFAULT NULL,
   `object_id` int(10) unsigned DEFAULT NULL,
   `due_date` date DEFAULT NULL,
+  `reminder_sent_at` datetime DEFAULT NULL,
   `created_by` int(10) unsigned NOT NULL,
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   PRIMARY KEY (`id`),
-  KEY `idx_task_status` (`status`)
+  KEY `idx_task_status` (`status`),
+  KEY `idx_task_due` (`due_date`),
+  KEY `idx_task_priority` (`priority`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- ------------------------------------------------------------
@@ -872,11 +880,15 @@ CREATE TABLE IF NOT EXISTS `users` (
   `username` varchar(100) NOT NULL,
   `password_hash` varchar(255) NOT NULL,
   `display_name` varchar(100) NOT NULL DEFAULT '',
+  `email` varchar(255) DEFAULT NULL,
   `role` enum('admin','editor','viewer','guest') NOT NULL DEFAULT 'guest',
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   `lang` varchar(5) DEFAULT NULL,
   `must_change_password` tinyint(1) NOT NULL DEFAULT 0,
   `password_changed_at` datetime DEFAULT NULL,
+  `totp_secret` varchar(64) DEFAULT NULL,
+  `totp_enabled` tinyint(1) NOT NULL DEFAULT 0,
+  `totp_recovery` text DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_username` (`username`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

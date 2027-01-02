@@ -32,6 +32,10 @@ $pwPolicy   = $pwPolicy ?? password_policy_settings();
                 <label><?= e(L('common.display_name')) ?></label><br>
                 <input type="text" name="display_name">
             </span>
+            <span>
+                <label><?= e(L('users.email')) ?></label><br>
+                <input type="email" name="email">
+            </span>
         </p>
         <p class="form-row">
             <span>
@@ -65,6 +69,7 @@ $pwPolicy   = $pwPolicy ?? password_policy_settings();
             <tr>
                 <th><?= e(L('type.user')) ?></th>
                 <th><?= e(L('common.display_name')) ?></th>
+                <th><?= e(L('users.email')) ?></th>
                 <th><?= e(L('users.role')) ?></th>
                 <th><?= e(L('users.registered')) ?></th>
                 <th class="u-width-280px"><?= e(L('common.actions')) ?></th>
@@ -81,6 +86,9 @@ $pwPolicy   = $pwPolicy ?? password_policy_settings();
                     <?php if (!empty($u['must_change_password'])): ?>
                         <br><span class="u-color-c62828 u-font-size-11px" title="<?= e(L('users.must_change_set')) ?>"><?= e(L('users.must_change_badge')) ?></span>
                     <?php endif; ?>
+                    <?php if (!empty($u['totp_enabled'])): ?>
+                        <br><span class="stat-pill stat-ok u-font-size-11px">2FA</span>
+                    <?php endif; ?>
                 </td>
                 <td>
                     <?php if ((int)$u['id'] === $me): ?>
@@ -94,6 +102,16 @@ $pwPolicy   = $pwPolicy ?? password_policy_settings();
                     <?php else: ?>
                         <?= e($u['display_name']) ?>
                     <?php endif; ?>
+                </td>
+                <td>
+                    <form class="u-display-flex u-gap-6px" method="post" action="admin.php?section=benutzer">
+                        <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
+                        <input type="hidden" name="action" value="email">
+                        <input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>">
+                        <input class="u-max-width-180px" type="email" name="email" value="<?= e((string)($u['email'] ?? '')) ?>"
+                               aria-label="<?= e(L('users.email')) ?>">
+                        <button type="submit" class="btn btn-sm btn-outline" title="<?= e(L('users.save_email')) ?>">&#10003;</button>
+                    </form>
                 </td>
                 <td>
                     <form class="u-display-flex u-gap-6px u-align-items-center" method="post" action="admin.php?section=benutzer">

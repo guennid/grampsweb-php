@@ -21,7 +21,7 @@
  * verwendet; sonst faellt der Export auf "_" + gramps_id zurueck.
  */
 
-function grampsweb_export_xml(PDO $db, bool $withMedia = false, $out = null): string
+function grampsweb_export_xml(PDO $db, bool $withMedia = false, $out = null, array $mediaPathMap = []): string
 {
     // Die Verknuepfungs-Maps (Tags, Notizen, Zitate, Attribute) brauchen
     // Speicher; grossere Baeume sonst nicht schaffen.
@@ -663,7 +663,10 @@ function grampsweb_export_xml(PDO $db, bool $withMedia = false, $out = null): st
             $add('  <object handle="' . $x($handle($m['gramps_id'])) . '" id="' . $x($m['gramps_id'])
                 . '" change="' . $ts($m['updated_at']) . '">');
             if ($m['file_name']) {
-                $add('    <file src="' . $x($m['file_name']) . '"'
+                $srcName = isset($mediaPathMap[(int)$m['id']])
+                    ? (string)$mediaPathMap[(int)$m['id']]
+                    : (string)$m['file_name'];
+                $add('    <file src="' . $x($srcName) . '"'
                     . ($m['mime_type'] ? ' mime="' . $x($m['mime_type']) . '"' : '')
                     . ' description="' . $x($m['title'] !== '' ? $m['title'] : $m['file_name']) . '"'
                     . ($m['checksum'] ? ' checksum="' . $x($m['checksum']) . '"' : '') . '/>');

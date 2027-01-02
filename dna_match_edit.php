@@ -55,6 +55,7 @@ if ($existing) {
 }
 
 $errors = [];
+$segmentErrors = [];
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     csrf_check();
     $action = (string)($_POST['action'] ?? '');
@@ -63,6 +64,25 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             dna_match_delete($pdo, $id);
         }
         header('Location: dna_matches.php?msg=match_deleted');
+        exit;
+    }
+    if ($action === 'add_segment' && $id > 0 && $existing) {
+        $segRes = dna_segment_add($pdo, $id, [
+            'chromosome' => $_POST['chromosome'] ?? '',
+            'start_pos'  => $_POST['start_pos'] ?? '',
+            'end_pos'    => $_POST['end_pos'] ?? '',
+            'cm'         => $_POST['cm'] ?? '',
+            'notes'      => $_POST['notes'] ?? '',
+        ]);
+        if (!$segRes['errors']) {
+            header('Location: dna_match_edit.php?id=' . $id . '&msg=segment_saved');
+            exit;
+        }
+        $segmentErrors = $segRes['errors'];
+    }
+    if ($action === 'delete_segment' && $id > 0 && $existing) {
+        dna_segment_delete($pdo, (int)($_POST['segment_id'] ?? 0), $id);
+        header('Location: dna_match_edit.php?id=' . $id . '&msg=segment_deleted');
         exit;
     }
     if ($action === 'save') {
@@ -94,6 +114,10 @@ $flash = '';
 $msg = (string)($_GET['msg'] ?? '');
 if ($msg === 'match_saved') {
     $flash = L('dna.msg_match_saved');
+} elseif ($msg === 'segment_saved') {
+    $flash = L('dna.msg_segment_saved');
+} elseif ($msg === 'segment_deleted') {
+    $flash = L('dna.msg_segment_deleted');
 } elseif ($msg === 'not_found') {
     $flash = L('dna.msg_not_found');
 }
@@ -102,6 +126,9 @@ $common = null;
 if ($existing && !empty($existing['person_id']) && (int)$existing['test_person_id'] > 0) {
     $common = dna_common_ancestors($pdo, (int)$existing['test_person_id'], (int)$existing['person_id']);
 }
+$segments = $existing ? dna_segments_for_match($pdo, (int)$existing['id']) : [];
+$sharedMatches = $existing ? dna_shared_matches($pdo, (int)$existing['id']) : [];
+$chrLengths = dna_chromosome_lengths();
 
 $page_title = $existing ? L('dna.edit_match') : L('dna.new_match');
 $active     = 'dna';
@@ -248,6 +275,125 @@ include __DIR__ . '/includes/header.php';
                     <?= e(Lp('dna.common_more', (int)$common['common_count'] - $shown, (string)((int)$common['common_count'] - $shown))) ?>
                 </p>
             <?php endif; ?>
+        <?php endif; ?>
+    </div>
+
+    <div class="card u-max-width-720px u-margin-top-14px">
+        <h3 class="u-margin-top-0"><?= e(L('dna.segments_heading')) ?></h3>
+        <p class="u-margin-0-0-10px u-font-size-13px u-color-text-dim"><?= e(L('dna.segments_hint')) ?></p>
+        <?php if ($segmentErrors): ?>
+            <div class="error-box u-margin-bottom-10px"><?= e(implode(' ', $segmentErrors)) ?></div>
+        <?php endif; ?>
+        <?php if ($segments): ?>
+            <div class="table-wrap u-margin-bottom-12px">
+                <table class="data">
+                    <thead><tr>
+                        <th><?= e(L('dna.field_chromosome')) ?></th>
+                        <th><?= e(L('dna.field_start')) ?></th>
+                        <th><?= e(L('dna.field_end')) ?></th>
+                        <th>cM</th>
+                        <th><?= e(L('dna.field_notes')) ?></th>
+                        <th></th>
+                    </tr></thead>
+                    <tbody>
+                    <?php foreach ($segments as $seg): ?>
+                        <tr>
+                            <td><strong><?= e((string)$seg['chromosome']) ?></strong></td>
+                            <td><?= e(number_format((int)$seg['start_pos'], 0, ',', '.')) ?></td>
+                            <td><?= e(number_format((int)$seg['end_pos'], 0, ',', '.')) ?></td>
+                            <td><?= $seg['cm'] !== null ? e(dna_format_cm($seg['cm'])) : '–' ?></td>
+                            <td><?= e((string)($seg['notes'] ?? '')) ?></td>
+                            <td>
+                                <form method="post" action="dna_match_edit.php" class="u-margin-0" data-confirm="<?= e(L('dna.confirm_delete_segment')) ?>">
+                                    <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
+                                    <input type="hidden" name="action" value="delete_segment">
+                                    <input type="hidden" name="id" value="<?= (int)$existing['id'] ?>">
+                                    <input type="hidden" name="segment_id" value="<?= (int)$seg['id'] ?>">
+                                    <button type="submit" class="btn btn-sm btn-danger"><?= e(L('common.delete')) ?></button>
+                                </form>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php else: ?>
+            <p class="u-margin-0-0-10px u-color-text-dim u-font-size-13px"><?= e(L('dna.segments_empty')) ?></p>
+        <?php endif; ?>
+        <form method="post" action="dna_match_edit.php" class="u-margin-0">
+            <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
+            <input type="hidden" name="action" value="add_segment">
+            <input type="hidden" name="id" value="<?= (int)$existing['id'] ?>">
+            <div class="form-row u-gap-10px">
+                <div class="field">
+                    <label for="seg-chrom"><?= e(L('dna.field_chromosome')) ?></label>
+                    <select id="seg-chrom" name="chromosome">
+                        <?php foreach (dna_chromosomes() as $chr): ?>
+                            <option value="<?= e($chr) ?>"><?= e($chr) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="seg-start"><?= e(L('dna.field_start')) ?> (bp)</label>
+                    <input type="number" id="seg-start" name="start_pos" min="1" step="1" required>
+                </div>
+                <div class="field">
+                    <label for="seg-end"><?= e(L('dna.field_end')) ?> (bp)</label>
+                    <input type="number" id="seg-end" name="end_pos" min="2" step="1" required>
+                </div>
+                <div class="field">
+                    <label for="seg-cm">cM</label>
+                    <input type="text" id="seg-cm" name="cm" inputmode="decimal" placeholder="z. B. 12,5">
+                </div>
+            </div>
+            <div class="field">
+                <label for="seg-notes"><?= e(L('dna.field_notes')) ?></label>
+                <input type="text" id="seg-notes" name="notes" maxlength="255">
+            </div>
+            <button type="submit" class="btn btn-sm">&#43; <?= e(L('dna.segment_add')) ?></button>
+        </form>
+        <p class="u-margin-8px-0-0 u-font-size-12px u-color-text-dim"><?= e(L('dna.segments_browser_link')) ?>
+            <a href="dna_chromosomes.php?test_id=<?= (int)$existing['test_id'] ?>"><?= e(L('dna.tab_chromosomes')) ?></a></p>
+    </div>
+
+    <div class="card u-max-width-720px u-margin-top-14px">
+        <h3 class="u-margin-top-0"><?= e(L('dna.shared_heading')) ?></h3>
+        <p class="u-margin-0-0-10px u-font-size-13px u-color-text-dim"><?= e(L('dna.shared_hint')) ?></p>
+        <?php if (!$sharedMatches): ?>
+            <p class="u-margin-0 u-color-text-dim u-font-size-13px"><?= e(L('dna.shared_empty')) ?></p>
+        <?php else: ?>
+            <div class="table-wrap">
+                <table class="data">
+                    <thead><tr>
+                        <th><?= e(L('dna.col_name')) ?></th>
+                        <th>cM</th>
+                        <th><?= e(L('dna.col_test')) ?></th>
+                        <th><?= e(L('dna.shared_reason')) ?></th>
+                    </tr></thead>
+                    <tbody>
+                    <?php foreach ($sharedMatches as $sm): ?>
+                        <tr>
+                            <td><a href="dna_match_edit.php?id=<?= (int)$sm['id'] ?>"><strong><?= e((string)$sm['name']) ?></strong></a></td>
+                            <td><?= $sm['shared_cm'] !== null ? e(dna_format_cm($sm['shared_cm'])) : '–' ?></td>
+                            <td><?= e((string)$sm['test_name']) ?></td>
+                            <td>
+                                <?php
+                                $reasons = [];
+                                foreach ((array)$sm['reasons'] as $reason) {
+                                    if (strncmp($reason, 'cluster:', 8) === 0) {
+                                        $reasons[] = L('dna.shared_reason_cluster') . ': ' . substr($reason, 8);
+                                    } elseif (strncmp($reason, 'segment:', 8) === 0) {
+                                        $reasons[] = L('dna.shared_reason_segment') . ' Chr ' . substr($reason, 8);
+                                    }
+                                }
+                                echo e(implode(', ', $reasons));
+                                ?>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
         <?php endif; ?>
     </div>
 

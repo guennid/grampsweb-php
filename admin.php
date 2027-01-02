@@ -22,10 +22,11 @@ if ((current_user()['role'] ?? '') !== 'admin') {
 
 $section = (string)($_GET['section'] ?? 'einstellungen');
 if ($section === 'sprache') { $section = 'einstellungen'; } // Alt-Link abfangen
-if (!in_array($section, ['einstellungen', 'benutzer', 'freigaben', 'sprachen', 'system'], true)) {
+if (!in_array($section, ['einstellungen', 'benutzer', 'freigaben', 'sprachen', 'system', 'mail'], true)) {
     $section = 'einstellungen';
 }
 share_ensure_schema();
+security_ensure_schema();
 
 $me    = (int)current_user()['id'];
 $roles = [
@@ -117,7 +118,15 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         require_once __DIR__ . '/includes/backup_lib.php';
         try {
             if ($action === 'backup_create') {
-                $res = backup_create(db(), 'manual');
+                $backupPw = (string)($_POST['backup_password'] ?? '');
+                $backupPw2 = (string)($_POST['backup_password2'] ?? '');
+                if ($backupPw !== $backupPw2) {
+                    throw new RuntimeException(L('backup.err_password_mismatch'));
+                }
+                if ($backupPw !== '' && strlen($backupPw) < 8) {
+                    throw new RuntimeException(L('backup.err_password_short'));
+                }
+                $res = backup_create(db(), 'manual', $backupPw);
                 if (empty($res['ok'])) {
                     throw new RuntimeException((string)($res['error'] ?? '?'));
                 }
@@ -138,7 +147,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 }
             } elseif ($action === 'backup_verify') {
                 $file = (string)($_POST['file'] ?? '');
-                $res = backup_verify_archive($file);
+                $res = backup_verify_archive($file, true, (string)($_POST['backup_password'] ?? ''));
                 if (!empty($res['ok'])) {
                     $flash = L('sys.backup_verify_flash_ok', basename($file),
                         (string)(int)$res['tables'], (string)(int)$res['media'], (string)(int)$res['config']);
@@ -190,6 +199,75 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         }
     }
 
+    // -------- E-Mail/SMTP und Warteschlange --------
+    if ($section === 'mail') {
+        require_once __DIR__ . '/includes/mail_lib.php';
+        require_once __DIR__ . '/includes/tasks_lib.php';
+        try {
+            if ($action === 'mail_settings') {
+                $enabled = isset($_POST['mail_enabled']) ? '1' : '0';
+                $host = trim((string)($_POST['smtp_host'] ?? ''));
+                $port = (int)($_POST['smtp_port'] ?? 587);
+                $user = trim((string)($_POST['smtp_user'] ?? ''));
+                $pass = (string)($_POST['smtp_pass'] ?? '');
+                $secure = (string)($_POST['smtp_secure'] ?? 'tls');
+                $from = trim((string)($_POST['mail_from'] ?? ''));
+                $fromName = trim((string)($_POST['mail_from_name'] ?? ''));
+                $errs = [];
+                if (!in_array($secure, ['none', 'tls', 'ssl'], true)) { $secure = 'tls'; }
+                if ($port < 1 || $port > 65535) { $errs[] = L('mail.err_port'); }
+                if ($enabled === '1') {
+                    if ($host === '') { $errs[] = L('mail.err_host'); }
+                    if ($from === '' || !filter_var($from, FILTER_VALIDATE_EMAIL)) { $errs[] = L('mail.err_from'); }
+                } elseif ($from !== '' && !filter_var($from, FILTER_VALIDATE_EMAIL)) {
+                    $errs[] = L('mail.err_from');
+                }
+                if ($errs) {
+                    $flashError = implode(' ', $errs);
+                } else {
+                    setting_set('mail_enabled', $enabled);
+                    setting_set('smtp_host', $host);
+                    setting_set('smtp_port', (string)$port);
+                    setting_set('smtp_user', $user);
+                    if ($pass !== '') { setting_set('smtp_pass', $pass); }
+                    if (!empty($_POST['smtp_pass_clear'])) { setting_set('smtp_pass', ''); }
+                    setting_set('smtp_secure', $secure);
+                    setting_set('mail_from', $from);
+                    setting_set('mail_from_name', $fromName);
+                    setting_set('task_reminders', isset($_POST['task_reminders']) ? '1' : '0');
+                    $flash = L('mail.settings_saved');
+                }
+            } elseif ($action === 'mail_test') {
+                $to = trim((string)($_POST['test_to'] ?? ''));
+                if (!mail_valid_email($to)) {
+                    $flashError = L('mail.err_address');
+                } else {
+                    $res = mail_smtp_send(mail_config(), $to, L('mail.test_subject', SITE_NAME), L('mail.test_body', SITE_NAME));
+                    if (!empty($res['ok'])) {
+                        $flash = L('mail.test_ok', $to);
+                    } else {
+                        $flashError = L('mail.test_failed', (string)($res['error'] ?? '?'));
+                    }
+                }
+            } elseif ($action === 'mail_process') {
+                $res = mail_process_queue(db(), 30);
+                if ($res['error'] !== '') {
+                    $flashError = $res['error'];
+                } else {
+                    $flash = L('mail.process_done', (string)(int)$res['sent'], (string)(int)$res['failed'], (string)(int)$res['queued']);
+                }
+            } elseif ($action === 'mail_requeue') {
+                $n = db()->exec("UPDATE mail_queue SET status = 'queued', attempts = 0, error = NULL WHERE status = 'failed'");
+                $flash = L('mail.requeued', (string)(int)$n);
+            } elseif ($action === 'task_reminders_run') {
+                $n = tasks_send_reminders(db(), 3);
+                $flash = L('mail.reminders_done', (string)(int)$n);
+            }
+        } catch (Throwable $t) {
+            $flashError = L('mail.err_generic', $t->getMessage());
+        }
+    }
+
     // -------- Benutzerverwaltung --------
     if ($section === 'benutzer') {
         $uid = (int)($_POST['user_id'] ?? 0);
@@ -198,10 +276,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         if ($action === 'create') {
             $username = trim((string)($_POST['username'] ?? ''));
             $display  = trim((string)($_POST['display_name'] ?? ''));
+            $emailNew = trim((string)($_POST['email'] ?? ''));
             $pass     = (string)($_POST['password'] ?? '');
             $role     = (string)($_POST['role'] ?? 'guest');
             if (!preg_match('/^[A-Za-z0-9_.-]{3,50}$/', $username)) {
                 $flashError = L('users.err_username');
+            } elseif ($emailNew !== '' && !filter_var($emailNew, FILTER_VALIDATE_EMAIL)) {
+                $flashError = L('users.err_email');
             } elseif (($pwErrs = password_policy_errors($pass, $username)) !== []) {
                 $flashError = implode(' ', $pwErrs);
             } elseif (!isset($roles[$role])) {
@@ -213,8 +294,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                     $flashError = L('users.err_username_taken');
                 } else {
                     db()->prepare(
-                        'INSERT INTO users (username, password_hash, display_name, role, must_change_password) VALUES (?, ?, ?, ?, 1)'
-                    )->execute([$username, password_hash($pass, PASSWORD_DEFAULT), $display !== '' ? $display : $username, $role]);
+                        'INSERT INTO users (username, password_hash, display_name, email, role, must_change_password) VALUES (?, ?, ?, ?, ?, 1)'
+                    )->execute([$username, password_hash($pass, PASSWORD_DEFAULT), $display !== '' ? $display : $username, $emailNew !== '' ? $emailNew : null, $role]);
                     $flash = L('users.created', $username) . ' ' . L('users.must_change_set');
                 }
             }
@@ -230,8 +311,33 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             } elseif ($role !== 'admin' && last_admin_id() === $uid) {
                 $flashError = L('users.err_last_admin_role');
             } else {
+                $oldSt = db()->prepare('SELECT role, username, display_name, email FROM users WHERE id = ?');
+                $oldSt->execute([$uid]);
+                $oldUser = $oldSt->fetch(PDO::FETCH_ASSOC) ?: [];
                 db()->prepare('UPDATE users SET role = ? WHERE id = ?')->execute([$role, $uid]);
+                if (($oldUser['role'] ?? '') === 'guest' && $role !== 'guest' && !empty($oldUser['email'])) {
+                    try {
+                        require_once __DIR__ . '/includes/mail_lib.php';
+                        if (mail_config()['enabled']) {
+                            mail_queue_add(db(), (string)$oldUser['email'], L('mail.account_approved_subject', SITE_NAME),
+                                L('mail.account_approved_body', (string)($oldUser['display_name'] ?: $oldUser['username']), SITE_NAME, $roles[$role]['label']), 'account_approved');
+                        }
+                    } catch (Throwable $e) {
+                        // Benachrichtigung ist optional
+                    }
+                }
                 $flash = L('users.role_updated');
+            }
+        }
+
+        // E-Mail-Adresse
+        if ($action === 'email' && $uid > 0) {
+            $emailVal = trim((string)($_POST['email'] ?? ''));
+            if ($emailVal !== '' && !filter_var($emailVal, FILTER_VALIDATE_EMAIL)) {
+                $flashError = L('users.err_email');
+            } else {
+                db()->prepare('UPDATE users SET email = ? WHERE id = ?')->execute([$emailVal !== '' ? $emailVal : null, $uid]);
+                $flash = L('users.email_updated');
             }
         }
 
@@ -262,6 +368,15 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 $mustChange = ($uid === $me) ? 0 : 1;
                 db()->prepare('UPDATE users SET password_hash = ?, must_change_password = ?, password_changed_at = NOW() WHERE id = ?')
                     ->execute([password_hash($pass, PASSWORD_DEFAULT), $mustChange, $uid]);
+                try {
+                    if ($uid !== $me) {
+                        security_sessions_revoke_all(db(), $uid, '');
+                    } elseif (!empty($_SESSION['gw_session_token'])) {
+                        security_sessions_revoke_all(db(), $uid, (string)$_SESSION['gw_session_token']);
+                    }
+                } catch (Throwable $e) {
+                    // Sitzungen sind optional
+                }
                 $flash = L('users.password_reset') . ($mustChange ? ' ' . L('users.must_change_set') : '');
             }
         }
@@ -273,6 +388,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             } elseif (last_admin_id() === $uid && (int)db()->query("SELECT COUNT(*) c FROM users WHERE role='admin'")->fetch()['c'] <= 1) {
                 $flashError = L('users.err_last_admin_delete');
             } else {
+                try {
+                    security_sessions_revoke_all(db(), $uid, '');
+                    db()->prepare('DELETE FROM user_sessions WHERE user_id = ?')->execute([$uid]);
+                    db()->prepare('DELETE FROM password_resets WHERE user_id = ?')->execute([$uid]);
+                } catch (Throwable $e) {
+                    // optionale Sicherheitstabellen
+                }
                 db()->prepare('DELETE FROM users WHERE id = ?')->execute([$uid]);
                 $flash = L('users.deleted');
             }
@@ -342,6 +464,20 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
     } catch (Throwable $t) {
         // Automatik darf den Admin-Aufruf nie blockieren
     }
+    try {
+        require_once __DIR__ . '/includes/mail_lib.php';
+        require_once __DIR__ . '/includes/tasks_lib.php';
+        if (mail_config()['enabled'] && (int)setting_get('mail_queue_last_run', '0') < time() - 120) {
+            setting_set('mail_queue_last_run', (string)time());
+            mail_process_queue(db(), 10);
+        }
+        if (setting_get('task_reminders', '0') === '1' && setting_get('task_reminders_last', '') !== date('Y-m-d')) {
+            setting_set('task_reminders_last', date('Y-m-d'));
+            tasks_send_reminders(db(), 3);
+        }
+    } catch (Throwable $t) {
+        // Mail-Automatik darf den Admin-Aufruf nie blockieren
+    }
 }
 
 // aktuelle Website-Standardsprache
@@ -388,6 +524,8 @@ include __DIR__ . '/includes/header.php';
        href="admin.php?section=freigaben"><?= e(L('admin.tab_shares')) ?></a>
     <a class="btn <?= $section === 'sprachen' ? '' : 'btn-outline' ?>"
        href="admin.php?section=sprachen"><?= e(L('admin.tab_languages')) ?></a>
+    <a class="btn <?= $section === 'mail' ? '' : 'btn-outline' ?>"
+       href="admin.php?section=mail"><?= e(L('admin.tab_mail')) ?></a>
     <a class="btn <?= $section === 'system' ? '' : 'btn-outline' ?>"
        href="admin.php?section=system"><?= e(L('admin.tab_system')) ?></a>
 </div>
@@ -504,6 +642,8 @@ include __DIR__ . '/includes/header.php';
     <?php include __DIR__ . '/includes/share_page.php'; ?>
 <?php elseif ($section === 'sprachen'): ?>
     <?php include __DIR__ . '/includes/lang_page.php'; ?>
+<?php elseif ($section === 'mail'): ?>
+    <?php include __DIR__ . '/includes/mail_page.php'; ?>
 <?php else: ?>
     <?php include __DIR__ . '/includes/system_status.php'; ?>
 <?php endif; ?>

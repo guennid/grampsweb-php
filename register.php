@@ -5,6 +5,7 @@
  * Redakteur/Admin wird der Account vom Administrator zugewiesen.
  */
 require_once __DIR__ . '/includes/functions.php';
+require_once __DIR__ . '/includes/mail_lib.php';
 start_session();
 
 if (is_logged_in()) {
@@ -24,6 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $regAllowed) {
     csrf_check();
     $username = trim((string)($_POST['username'] ?? ''));
     $display  = trim((string)($_POST['display_name'] ?? ''));
+    $email    = trim((string)($_POST['email'] ?? ''));
     $pass1    = (string)($_POST['password'] ?? '');
     $pass2    = (string)($_POST['password2'] ?? '');
 
@@ -33,6 +35,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $regAllowed) {
         $error = L('register.error_username');
     } elseif (($pwErrors = password_policy_errors($pass1, $username)) !== []) {
         $error = implode(' ', $pwErrors);
+    } elseif ($email !== '' && !mail_valid_email($email)) {
+        $error = L('register.error_email');
     } elseif ($pass1 !== $pass2) {
         $error = L('register.error_password_mismatch');
     } else {
@@ -42,12 +46,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $regAllowed) {
             $error = L('register.error_username_taken');
         } else {
             users_ensure_security_schema();
+            security_ensure_schema();
             db()->prepare(
-                'INSERT INTO users (username, password_hash, display_name, role, must_change_password, password_changed_at)
-                 VALUES (?, ?, ?, "guest", 0, NOW())'
-            )->execute([$username, password_hash($pass1, PASSWORD_DEFAULT), $display]);
+                'INSERT INTO users (username, password_hash, display_name, email, role, must_change_password, password_changed_at)
+                 VALUES (?, ?, ?, ?, "guest", 0, NOW())'
+            )->execute([$username, password_hash($pass1, PASSWORD_DEFAULT), $display, $email !== '' ? $email : null]);
+            $newId = (int)db()->lastInsertId();
+            try {
+                if (mail_config()['enabled']) {
+                    mail_notify_admins(db(), L('mail.register_admin_subject', $username),
+                        L('mail.register_admin_body', $username, $display, $email), 'registration');
+                    if ($email !== '') {
+                        mail_queue_add(db(), $email, L('mail.register_user_subject'),
+                            L('mail.register_user_body', $display, SITE_NAME, $username), 'registration');
+                    }
+                }
+            } catch (Throwable $e) {
+                app_log('error', 'mail', 'Registrierungsbenachrichtigung fehlgeschlagen: ' . $e->getMessage());
+            }
             session_regenerate_id(true);
-            $_SESSION['user_id'] = (int)db()->lastInsertId();
+            $_SESSION['user_id'] = $newId;
+            try {
+                $_SESSION['gw_session_token'] = security_session_start(db(), $newId);
+                security_record_login(db(), $newId, $username, true);
+            } catch (Throwable $e) {
+                $_SESSION['gw_session_token'] = '';
+            }
             header('Location: index.php');
             exit;
         }
@@ -93,6 +117,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $regAllowed) {
             <label for="display_name"><?= e(L('common.display_name')) ?></label>
             <input type="text" id="display_name" name="display_name" required
                    value="<?= e($_POST['display_name'] ?? '') ?>">
+        </div>
+        <div class="field">
+            <label for="email"><?= e(L('register.email')) ?></label>
+            <input type="email" id="email" name="email" autocomplete="email"
+                   value="<?= e($_POST['email'] ?? '') ?>">
         </div>
         <div class="field">
             <label for="password"><?= e(L('common.password')) ?></label>

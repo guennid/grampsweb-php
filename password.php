@@ -51,6 +51,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             db()->prepare(
                 'UPDATE users SET password_hash = ?, must_change_password = 0, password_changed_at = NOW() WHERE id = ?'
             )->execute([password_hash($new, PASSWORD_DEFAULT), (int)$u['id']]);
+            try {
+                security_sessions_revoke_all(db(), (int)$u['id'], (string)($_SESSION['gw_session_token'] ?? ''));
+            } catch (Throwable $e) {
+                // Sitzungswiderruf darf Passwortwechsel nicht blockieren
+            }
             session_regenerate_id(true);
             header('Location: password.php?changed=1');
             exit;

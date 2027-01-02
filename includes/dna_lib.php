@@ -62,6 +62,22 @@ function dna_ensure_schema(?PDO $pdo = null): void
             CONSTRAINT `fk_dna_matches_person` FOREIGN KEY (`person_id`) REFERENCES `people` (`id`) ON DELETE SET NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci'
     );
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS `dna_segments` (
+            `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+            `match_id` int(10) unsigned NOT NULL,
+            `chromosome` varchar(4) NOT NULL,
+            `start_pos` int(10) unsigned NOT NULL DEFAULT 0,
+            `end_pos` int(10) unsigned NOT NULL DEFAULT 0,
+            `cm` decimal(10,2) DEFAULT NULL,
+            `notes` varchar(255) NOT NULL DEFAULT \'\',
+            `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+            PRIMARY KEY (`id`),
+            KEY `idx_dna_segments_match` (`match_id`),
+            KEY `idx_dna_segments_chr` (`chromosome`,`start_pos`),
+            CONSTRAINT `fk_dna_segments_match` FOREIGN KEY (`match_id`) REFERENCES `dna_matches` (`id`) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci'
+    );
 }
 
 /** Anbieter-Kuerzel => Anzeigename. */
@@ -817,6 +833,7 @@ function dna_tabs_html(string $activeTab): string
     $tabs = [
         'tests'   => ['dna.php', '&#129516;', L('dna.tab_tests')],
         'matches' => ['dna_matches.php', '&#128279;', L('dna.tab_matches')],
+        'chromosomes' => ['dna_chromosomes.php', '&#129516;', L('dna.tab_chromosomes')],
     ];
     $html = '<div class="gw-tabs">';
     foreach ($tabs as $key => $tab) {
@@ -824,4 +841,322 @@ function dna_tabs_html(string $activeTab): string
         $html .= '<a class="' . $cls . '" href="' . e($tab[0]) . '">' . $tab[1] . ' ' . e($tab[2]) . '</a>';
     }
     return $html . '</div>';
+}
+
+/* ============================================================
+ * DNA-Segmente, Chromosomenbrowser und Match-Cluster
+ * ============================================================ */
+
+/** Gueltige Chromosomen (1-22, X, Y). */
+function dna_chromosomes(): array
+{
+    $out = [];
+    for ($i = 1; $i <= 22; $i++) {
+        $out[] = (string)$i;
+    }
+    $out[] = 'X';
+    $out[] = 'Y';
+    return $out;
+}
+
+/** Ungefaehre Chromosomenlaengen (Mbp, GRCh37) fuer die Darstellung. */
+function dna_chromosome_lengths(): array
+{
+    return [
+        '1' => 249, '2' => 243, '3' => 198, '4' => 191, '5' => 181,
+        '6' => 171, '7' => 159, '8' => 146, '9' => 141, '10' => 136,
+        '11' => 135, '12' => 134, '13' => 115, '14' => 107, '15' => 102,
+        '16' => 90, '17' => 83, '18' => 80, '19' => 59, '20' => 64,
+        '21' => 48, '22' => 51, 'X' => 156, 'Y' => 59,
+    ];
+}
+
+function dna_segments_for_match(PDO $pdo, int $matchId): array
+{
+    if ($matchId <= 0) {
+        return [];
+    }
+    dna_ensure_schema($pdo);
+    $st = $pdo->prepare(
+        "SELECT * FROM dna_segments WHERE match_id = ?
+          ORDER BY FIELD(chromosome, '1','2','3','4','5','6','7','8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','X','Y'), start_pos, end_pos"
+    );
+    $st->execute([$matchId]);
+    return $st->fetchAll();
+}
+
+function dna_segment_add(PDO $pdo, int $matchId, array $input): array
+{
+    dna_ensure_schema($pdo);
+    $errors = [];
+    $match = dna_match_by_id($pdo, $matchId);
+    if (!$match) {
+        return ['id' => 0, 'errors' => [L('dna.err_not_found')]];
+    }
+    $chrom = strtoupper(trim((string)($input['chromosome'] ?? '')));
+    if (!in_array($chrom, dna_chromosomes(), true)) {
+        $errors[] = L('dna.err_chromosome');
+    }
+    $start = (int)($input['start_pos'] ?? 0);
+    $end = (int)($input['end_pos'] ?? 0);
+    if ($start <= 0 || $end <= $start || $end > 400000000) {
+        $errors[] = L('dna.err_segment_range');
+    }
+    $cmRaw = trim((string)($input['cm'] ?? ''));
+    $cm = null;
+    if ($cmRaw !== '') {
+        [$cmVal, $cmInvalid] = dna_parse_decimal($cmRaw, 100000.0);
+        if ($cmInvalid) {
+            $errors[] = L('dna.err_shared_cm');
+        } else {
+            $cm = $cmVal;
+        }
+    }
+    if ($errors) {
+        return ['id' => 0, 'errors' => $errors];
+    }
+    $st = $pdo->prepare('INSERT INTO dna_segments (match_id, chromosome, start_pos, end_pos, cm, notes) VALUES (?, ?, ?, ?, ?, ?)');
+    $st->execute([$matchId, $chrom, $start, $end, $cm, mb_substr(trim((string)($input['notes'] ?? '')), 0, 255)]);
+    if (function_exists('app_cache_clear')) {
+        app_cache_clear();
+    }
+    return ['id' => (int)$pdo->lastInsertId(), 'errors' => []];
+}
+
+function dna_segment_delete(PDO $pdo, int $segmentId, int $matchId): bool
+{
+    dna_ensure_schema($pdo);
+    $st = $pdo->prepare('DELETE FROM dna_segments WHERE id = ? AND match_id = ?');
+    $st->execute([$segmentId, $matchId]);
+    if ($st->rowCount() > 0) {
+        if (function_exists('app_cache_clear')) {
+            app_cache_clear();
+        }
+        return true;
+    }
+    return false;
+}
+
+/** Segmente aller Matches gruppiert nach Chromosom (optional Test-Filter). */
+function dna_chromosome_data(PDO $pdo, int $testId = 0, string $chromosome = ''): array
+{
+    dna_ensure_schema($pdo);
+    $sql = 'SELECT s.*, m.name AS match_name, m.shared_cm, m.person_id AS match_person_id, m.test_id,
+                   t.name AS test_name, t.person_id AS test_person_id
+              FROM dna_segments s
+              JOIN dna_matches m ON m.id = s.match_id
+              JOIN dna_tests t ON t.id = m.test_id';
+    $where = [];
+    $params = [];
+    if ($testId > 0) {
+        $where[] = 'm.test_id = ?';
+        $params[] = $testId;
+    }
+    $chromosome = strtoupper(trim($chromosome));
+    if ($chromosome !== '' && in_array($chromosome, dna_chromosomes(), true)) {
+        $where[] = 's.chromosome = ?';
+        $params[] = $chromosome;
+    }
+    if ($where) {
+        $sql .= ' WHERE ' . implode(' AND ', $where);
+    }
+    $sql .= " ORDER BY FIELD(s.chromosome, '1','2','3','4','5','6','7','8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','X','Y'), s.start_pos, s.id";
+    $st = $pdo->prepare($sql);
+    $st->execute($params);
+    $out = [];
+    foreach ($st->fetchAll() as $row) {
+        $out[(string)$row['chromosome']][] = $row;
+    }
+    return $out;
+}
+
+/**
+ * Match-Cluster: gruppiert Matches nach naechstem gemeinsamen Vorfahren
+ * (bzw. Nachname/Unzugeordnet), mit Anzahl und cM-Summe.
+ */
+function dna_match_clusters(PDO $pdo, int $testId = 0): array
+{
+    dna_ensure_schema($pdo);
+    $sql = 'SELECT m.*, t.name AS test_name, t.person_id AS test_person_id
+              FROM dna_matches m
+              JOIN dna_tests t ON t.id = m.test_id';
+    $params = [];
+    if ($testId > 0) {
+        $sql .= ' WHERE m.test_id = ?';
+        $params[] = $testId;
+    }
+    $sql .= ' ORDER BY m.name, m.id';
+    $st = $pdo->prepare($sql);
+    $st->execute($params);
+    $clusters = [];
+    foreach ($st->fetchAll() as $m) {
+        $label = '';
+        $clusterId = '';
+        $type = 'unknown';
+        if (!empty($m['person_id']) && !empty($m['test_person_id'])) {
+            $common = dna_common_ancestors($pdo, (int)$m['test_person_id'], (int)$m['person_id']);
+            if (!empty($common['closest'])) {
+                $anc = $common['closest'][0];
+                $label = (string)$anc['name'];
+                $clusterId = 'anc:' . (int)$anc['id'];
+                $type = 'ancestor';
+            } elseif (!empty($common['ancestors'])) {
+                $anc = $common['ancestors'][0];
+                $label = (string)$anc['name'];
+                $clusterId = 'anc:' . (int)$anc['id'];
+                $type = 'ancestor';
+            }
+        }
+        if ($clusterId === '') {
+            $n = trim((string)$m['name']);
+            $parts = preg_split('/\s+/', $n) ?: [];
+            $surname = count($parts) > 0 ? (string)end($parts) : '';
+            if ($surname !== '') {
+                $label = L('dna.cluster_name', $surname);
+                $clusterId = 'name:' . mb_strtolower($surname);
+                $type = 'name';
+            } else {
+                $label = L('dna.cluster_unassigned');
+                $clusterId = 'unknown';
+            }
+        }
+        if (!isset($clusters[$clusterId])) {
+            $clusters[$clusterId] = [
+                'id' => $clusterId, 'label' => $label, 'type' => $type,
+                'count' => 0, 'total_cm' => 0.0, 'matches' => [],
+            ];
+        }
+        $clusters[$clusterId]['count']++;
+        $clusters[$clusterId]['total_cm'] += (float)($m['shared_cm'] ?? 0);
+        $clusters[$clusterId]['matches'][] = [
+            'id' => (int)$m['id'], 'name' => (string)$m['name'],
+            'shared_cm' => $m['shared_cm'], 'test_name' => (string)$m['test_name'],
+        ];
+    }
+    usort($clusters, static function (array $a, array $b): int {
+        return [$b['count'], $b['total_cm'], $a['label']] <=> [$a['count'], $a['total_cm'], $b['label']];
+    });
+    return array_values($clusters);
+}
+/** CSV-Export aller DNA-Segmente (optional nach Test/Chromosom gefiltert). */
+function dna_segments_csv(PDO $pdo, int $testId = 0, string $chromosome = ''): string
+{
+    $byChr = dna_chromosome_data($pdo, $testId, $chromosome);
+    $fh = fopen('php://temp', 'w+b');
+    if ($fh === false) {
+        return '';
+    }
+    fputcsv($fh, ['test', 'match', 'chromosome', 'start_bp', 'end_bp', 'cm', 'notes'], ';', '"', '');
+    foreach ($byChr as $rows) {
+        foreach ($rows as $r) {
+            fputcsv($fh, [
+                (string)$r['test_name'], (string)$r['match_name'], (string)$r['chromosome'],
+                (int)$r['start_pos'], (int)$r['end_pos'],
+                $r['cm'] !== null ? dna_format_cm($r['cm']) : '', (string)($r['notes'] ?? ''),
+            ], ';', '"', '');
+        }
+    }
+    rewind($fh);
+    $csv = (string)stream_get_contents($fh);
+    fclose($fh);
+    return $csv;
+}
+
+/** CSV-Export der Match-Cluster. */
+function dna_clusters_csv(PDO $pdo, int $testId = 0): string
+{
+    $clusters = dna_match_clusters($pdo, $testId);
+    $fh = fopen('php://temp', 'w+b');
+    if ($fh === false) {
+        return '';
+    }
+    fputcsv($fh, ['cluster', 'type', 'matches', 'total_cm', 'members'], ';', '"', '');
+    foreach ($clusters as $cl) {
+        $names = [];
+        foreach ((array)$cl['matches'] as $m) {
+            $names[] = (string)$m['name'];
+        }
+        fputcsv($fh, [
+            (string)$cl['label'], (string)$cl['type'], (int)$cl['count'],
+            str_replace('.', ',', (string)round((float)$cl['total_cm'], 2)), implode('; ', $names),
+        ], ';', '"', '');
+    }
+    rewind($fh);
+    $csv = (string)stream_get_contents($fh);
+    fclose($fh);
+    return $csv;
+}
+
+/**
+ * Gemeinsame Matches zu einem Match: gleicher Cluster (gemeinsamer Vorfahre
+ * bzw. Nachname) und/oder ueberlappende DNA-Segmente.
+ */
+function dna_shared_matches(PDO $pdo, int $matchId): array
+{
+    dna_ensure_schema($pdo);
+    $match = dna_match_by_id($pdo, $matchId);
+    if (!$match) {
+        return [];
+    }
+    $out = [];
+    foreach (dna_match_clusters($pdo, (int)$match['test_id']) as $cl) {
+        $contains = false;
+        foreach ($cl['matches'] as $m) {
+            if ((int)$m['id'] === $matchId) {
+                $contains = true;
+                break;
+            }
+        }
+        if (!$contains) {
+            continue;
+        }
+        foreach ($cl['matches'] as $m) {
+            $mid = (int)$m['id'];
+            if ($mid === $matchId) {
+                continue;
+            }
+            if (!isset($out[$mid])) {
+                $out[$mid] = [
+                    'id' => $mid, 'name' => (string)$m['name'],
+                    'shared_cm' => $m['shared_cm'], 'test_name' => (string)$m['test_name'],
+                    'reasons' => [],
+                ];
+            }
+            $out[$mid]['reasons'][] = 'cluster:' . (string)$cl['label'];
+        }
+    }
+    try {
+        $st = $pdo->prepare(
+            'SELECT DISTINCT m.id, m.name, m.shared_cm, t.name AS test_name, s2.chromosome
+               FROM dna_segments s1
+               JOIN dna_segments s2 ON s2.chromosome = s1.chromosome AND s2.match_id <> s1.match_id
+                    AND s2.start_pos < s1.end_pos AND s2.end_pos > s1.start_pos
+               JOIN dna_matches m ON m.id = s2.match_id
+               JOIN dna_tests t ON t.id = m.test_id
+              WHERE s1.match_id = ? AND m.test_id = ?
+              ORDER BY m.name, m.id'
+        );
+        $st->execute([$matchId, (int)$match['test_id']]);
+        foreach ($st->fetchAll() as $r) {
+            $mid = (int)$r['id'];
+            if (!isset($out[$mid])) {
+                $out[$mid] = [
+                    'id' => $mid, 'name' => (string)$r['name'],
+                    'shared_cm' => $r['shared_cm'], 'test_name' => (string)$r['test_name'],
+                    'reasons' => [],
+                ];
+            }
+            $reason = 'segment:' . (string)$r['chromosome'];
+            if (!in_array($reason, $out[$mid]['reasons'], true)) {
+                $out[$mid]['reasons'][] = $reason;
+            }
+        }
+    } catch (Throwable $e) {
+        // Segmenttabelle fehlt in alten Installationen
+    }
+    $list = array_values($out);
+    usort($list, static function (array $a, array $b): int {
+        return [(float)($b['shared_cm'] ?? 0), $a['name']] <=> [(float)($a['shared_cm'] ?? 0), $b['name']];
+    });
+    return $list;
 }

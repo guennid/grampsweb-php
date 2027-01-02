@@ -44,6 +44,14 @@ function install_apply_schema(PDO $pdo, string $schemaFile): void
     app_errors_ensure_schema($pdo);
     require_once __DIR__ . '/backup_lib.php';
     housekeeping_ensure_schema($pdo);
+    require_once __DIR__ . '/security_lib.php';
+    security_ensure_schema($pdo);
+    require_once __DIR__ . '/mail_lib.php';
+    mail_ensure_schema($pdo);
+    require_once __DIR__ . '/tasks_lib.php';
+    tasks_ensure_schema($pdo);
+    require_once __DIR__ . '/ocr_lib.php';
+    media_ensure_ocr_schema($pdo);
 
     // Verifikation: zentrale Tabellen inkl. der neueren Module muessen vorhanden sein
     $required = [
@@ -53,6 +61,7 @@ function install_apply_schema(PDO $pdo, string $schemaFile): void
         'tasks', 'bookmarks', 'sync_handles', 'sync_tokens', 'sync_tasks',
         'sync_conflicts', 'dna_tests', 'dna_matches',
         'login_attempts_archive', 'import_jobs_archive', 'changes_archive',
+        'dna_segments', 'user_sessions', 'login_history', 'password_resets', 'mail_queue',
     ];
     $placeholders = implode(',', array_fill(0, count($required), '?'));
     $st = $pdo->prepare(

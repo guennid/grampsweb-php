@@ -42,8 +42,15 @@ $lastBackupLabel = $lastBackup !== null
         <form method="post" action="admin.php?section=system" class="u-margin-0">
             <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
             <input type="hidden" name="action" value="backup_create">
+            <span class="u-display-flex u-flex-wrap-wrap u-gap-6px u-align-items-center">
+                <input type="password" name="backup_password" placeholder="<?= e(L('sys.backup_password_placeholder')) ?>"
+                       autocomplete="new-password" class="u-padding-6px-8px u-border-1px-solid-border u-border-radius-8px u-max-width-180px">
+                <input type="password" name="backup_password2" placeholder="<?= e(L('sys.backup_password2_placeholder')) ?>"
+                       autocomplete="new-password" class="u-padding-6px-8px u-border-1px-solid-border u-border-radius-8px u-max-width-180px">
+            </span>
             <button type="submit" class="btn btn-sm">&#128190; <?= e(L('sys.backup_create_btn')) ?></button>
         </form>
+        <a class="btn btn-sm btn-outline" href="restore.php">&#8635; <?= e(L('sys.backup_restore_link')) ?></a>
         <form method="post" action="admin.php?section=system" class="u-margin-0"
               data-confirm="<?= e(L('sys.backup_housekeeping_confirm')) ?>">
             <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
@@ -123,7 +130,12 @@ $lastBackupLabel = $lastBackup !== null
                     $ver = is_array($b['verify']) ? $b['verify'] : null;
                 ?>
                     <tr>
-                        <td class="mono"><?= e((string)$b['name']) ?></td>
+                        <td class="mono">
+                            <?= e((string)$b['name']) ?>
+                            <?php if (!empty($b['encrypted']) || substr((string)$b['name'], -5) === '.gbak'): ?>
+                                <br><span class="stat-pill stat-ok">&#128274; <?= e(L('sys.backup_encrypted_badge')) ?></span>
+                            <?php endif; ?>
+                        </td>
                         <td class="u-white-space-nowrap"><?= e(fmt_datetime((string)$b['created_at'])) ?></td>
                         <td class="u-white-space-nowrap"><?= e(monitoring_format_bytes((int)$b['size'])) ?></td>
                         <td><?= e($srcLabel) ?></td>
@@ -147,10 +159,14 @@ $lastBackupLabel = $lastBackup !== null
                                     <input type="hidden" name="file" value="<?= e((string)$b['name']) ?>">
                                     <button type="submit" class="btn btn-sm">&#11015; <?= e(L('sys.backup_download_btn')) ?></button>
                                 </form>
-                                <form method="post" action="admin.php?section=system" class="u-margin-0">
+                                <form method="post" action="admin.php?section=system" class="u-display-flex u-flex-wrap-wrap u-gap-4px u-align-items-center u-margin-0">
                                     <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                                     <input type="hidden" name="action" value="backup_verify">
                                     <input type="hidden" name="file" value="<?= e((string)$b['name']) ?>">
+                                    <?php if (!empty($b['encrypted']) || substr((string)$b['name'], -5) === '.gbak'): ?>
+                                        <input type="password" name="backup_password" placeholder="<?= e(L('sys.backup_password_placeholder')) ?>"
+                                               autocomplete="off" class="u-padding-6px-8px u-border-1px-solid-border u-border-radius-8px u-max-width-140px">
+                                    <?php endif; ?>
                                     <button type="submit" class="btn btn-sm btn-outline"><?= e(L('sys.backup_verify_btn')) ?></button>
                                 </form>
                                 <form method="post" action="admin.php?section=system" class="u-margin-0"

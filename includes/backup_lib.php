@@ -65,7 +65,84 @@ function backup_setting_int(string $key, int $default, int $min, int $max): int
 /** Dateinamen-Muster fuer Backups (keine Pfade, keine Sonderzeichen). */
 function backup_valid_name(string $name): bool
 {
-    return preg_match('/^grampsweb-backup-\d{8}-\d{6}(?:-\d+)?\.zip$/', $name) === 1;
+    return preg_match('/^grampsweb-backup-\d{8}-\d{6}(?:-\d+)?\.(?:zip|gbak)$/', $name) === 1;
+}
+
+const BACKUP_ENC_MAGIC = 'GRAMPSBK1';
+
+/** Ist die Datei ein verschluesselter Backup-Container (.gbak)? */
+function backup_file_is_encrypted(string $path): bool
+{
+    if (!is_file($path)) {
+        return false;
+    }
+    $fh = @fopen($path, 'rb');
+    if ($fh === false) {
+        return false;
+    }
+    $head = (string)fread($fh, strlen(BACKUP_ENC_MAGIC));
+    fclose($fh);
+    return $head === BACKUP_ENC_MAGIC;
+}
+
+/**
+ * Datei mit Passwort AES-256-GCM verschluesseln (PBKDF2-SHA256).
+ * Container: Magic(9) + Salt(16) + IV(12) + Tag(16) + Ciphertext.
+ */
+function backup_encrypt_file(string $src, string $dest, string $password): void
+{
+    if (!function_exists('openssl_encrypt')) {
+        throw new RuntimeException(L('backup.err_openssl'));
+    }
+    $plain = @file_get_contents($src);
+    if ($plain === false) {
+        throw new RuntimeException(L('backup.err_read', $src));
+    }
+    $salt = random_bytes(16);
+    $iv = random_bytes(12);
+    $key = hash_pbkdf2('sha256', $password, $salt, 100000, 32, true);
+    $tag = '';
+    $cipher = openssl_encrypt($plain, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag, BACKUP_ENC_MAGIC, 16);
+    if ($cipher === false || strlen($tag) !== 16) {
+        throw new RuntimeException(L('backup.err_encrypt'));
+    }
+    $out = BACKUP_ENC_MAGIC . $salt . $iv . $tag . $cipher;
+    if (@file_put_contents($dest, $out, LOCK_EX) === false) {
+        throw new RuntimeException(L('backup.err_write'));
+    }
+}
+
+/** Verschluesselte Backup-Datei entschluesseln und in Temp-ZIP schreiben. */
+function backup_decrypt_to_temp(string $src, string $password): string
+{
+    if (!function_exists('openssl_decrypt')) {
+        throw new RuntimeException(L('backup.err_openssl'));
+    }
+    $raw = @file_get_contents($src);
+    if ($raw === false) {
+        throw new RuntimeException(L('backup.err_read', $src));
+    }
+    $magicLen = strlen(BACKUP_ENC_MAGIC);
+    if (strlen($raw) < $magicLen + 16 + 12 + 16 || substr($raw, 0, $magicLen) !== BACKUP_ENC_MAGIC) {
+        throw new RuntimeException(L('backup.err_decrypt'));
+    }
+    $salt = substr($raw, $magicLen, 16);
+    $iv = substr($raw, $magicLen + 16, 12);
+    $tag = substr($raw, $magicLen + 28, 16);
+    $cipher = substr($raw, $magicLen + 44);
+    $key = hash_pbkdf2('sha256', $password, $salt, 100000, 32, true);
+    $plain = openssl_decrypt($cipher, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag, BACKUP_ENC_MAGIC);
+    if ($plain === false) {
+        throw new RuntimeException(L('backup.err_decrypt'));
+    }
+    $tmp = tempnam(sys_get_temp_dir(), 'gwdec');
+    if ($tmp === false || @file_put_contents($tmp, $plain, LOCK_EX) === false) {
+        if ($tmp !== false) {
+            @unlink($tmp);
+        }
+        throw new RuntimeException(L('backup.err_write'));
+    }
+    return $tmp;
 }
 
 /** Pfad zu einem Backup im Backup-Ordner aufloesen (oder null). */
@@ -104,14 +181,15 @@ function backup_write_meta(string $zipPath, array $meta): void
 }
 
 /** Neuen eindeutigen Backup-Dateinamen im Ordner erzeugen. */
-function backup_new_name(string $dir): string
+function backup_new_name(string $dir, bool $encrypted = false): string
 {
+    $ext = $encrypted ? '.gbak' : '.zip';
     $base = 'grampsweb-backup-' . date('Ymd-His');
-    $name = $base . '.zip';
+    $name = $base . $ext;
     $n = 2;
     while (file_exists($dir . DIRECTORY_SEPARATOR . $name)
         || file_exists($dir . DIRECTORY_SEPARATOR . $name . '.meta.json')) {
-        $name = $base . '-' . $n . '.zip';
+        $name = $base . '-' . $n . $ext;
         $n++;
     }
     return $name;
@@ -748,19 +826,20 @@ function backup_collect_config(): array
 }
 
 /** Backup erstellen (mit Lock). */
-function backup_create(?PDO $pdo = null, string $source = 'manual'): array
+function backup_create(?PDO $pdo = null, string $source = 'manual', string $password = ''): array
 {
     $pdo = $pdo ?: db();
-    return backup_with_lock(static function (string $dir) use ($pdo, $source): array {
-        return backup_create_unlocked($pdo, $source, $dir);
+    return backup_with_lock(static function (string $dir) use ($pdo, $source, $password): array {
+        return backup_create_unlocked($pdo, $source, $dir, $password);
     });
 }
 
-function backup_create_unlocked(PDO $pdo, string $source, string $dir): array
+function backup_create_unlocked(PDO $pdo, string $source, string $dir, string $password = ''): array
 {
     @set_time_limit(0);
     $tmpDump = $dir . DIRECTORY_SEPARATOR . '.dump-' . bin2hex(random_bytes(6)) . '.sql.gz';
     $tmpZip  = $dir . DIRECTORY_SEPARATOR . '.part-' . bin2hex(random_bytes(6)) . '.zip';
+    $tmpEnc  = null;
     $final   = null;
     try {
         $dump = backup_dump_database($pdo, $tmpDump);
@@ -828,12 +907,24 @@ function backup_create_unlocked(PDO $pdo, string $source, string $dir): array
         }
         backup_zip_close($w);
 
-        $name = backup_new_name($dir);
+        $encrypted = $password !== '';
+        $name = backup_new_name($dir, $encrypted);
         $final = $dir . DIRECTORY_SEPARATOR . $name;
-        if (!@rename($tmpZip, $final)) {
-            throw new RuntimeException(L('backup.err_write'));
+        if ($encrypted) {
+            $tmpEnc = $dir . DIRECTORY_SEPARATOR . '.enc-' . bin2hex(random_bytes(6)) . '.gbak';
+            backup_encrypt_file($tmpZip, $tmpEnc, $password);
+            if (!@rename($tmpEnc, $final)) {
+                throw new RuntimeException(L('backup.err_write'));
+            }
+            $tmpEnc = null;
+            @unlink($tmpZip);
+            $tmpZip = null;
+        } else {
+            if (!@rename($tmpZip, $final)) {
+                throw new RuntimeException(L('backup.err_write'));
+            }
+            $tmpZip = null;
         }
-        $tmpZip = null;
 
         $size = (int)@filesize($final);
         $meta = [
@@ -841,6 +932,7 @@ function backup_create_unlocked(PDO $pdo, string $source, string $dir): array
             'file'       => $name,
             'created_at' => (string)$manifest['created_at'],
             'source'     => $source,
+            'encrypted'  => $encrypted,
             'size'       => $size,
             'sha256'     => (string)@hash_file('sha256', $final),
             'summary'    => [
@@ -854,20 +946,21 @@ function backup_create_unlocked(PDO $pdo, string $source, string $dir): array
         ];
         backup_write_meta($final, $meta);
 
-        $verify = backup_verify_archive($final);
+        $verify = backup_verify_archive($final, true, $password);
         $keep = backup_setting_int('backup_keep', 7, 1, 60);
         $removed = backup_rotate($keep, $dir);
         setting_set('backup_last_run', date('Y-m-d H:i:s'));
         setting_set('backup_last_source', $source);
 
         return [
-            'ok'      => true,
-            'file'    => $name,
-            'size'    => $size,
-            'source'  => $source,
-            'summary' => $meta['summary'],
-            'verify'  => $verify,
-            'removed' => $removed,
+            'ok'        => true,
+            'file'      => $name,
+            'size'      => $size,
+            'source'    => $source,
+            'encrypted' => $encrypted,
+            'summary'   => $meta['summary'],
+            'verify'    => $verify,
+            'removed'   => $removed,
         ];
     } finally {
         if ($tmpDump !== null && is_file($tmpDump)) {
@@ -875,6 +968,9 @@ function backup_create_unlocked(PDO $pdo, string $source, string $dir): array
         }
         if ($tmpZip !== null && is_file($tmpZip)) {
             @unlink($tmpZip);
+        }
+        if ($tmpEnc !== null && is_file($tmpEnc)) {
+            @unlink($tmpEnc);
         }
     }
 }
@@ -939,7 +1035,7 @@ function backup_scan_sql_gz(string $gzPath): array
  * auf Tabellen/Trailer geprueft), Konfiguration und Medien-Pruefsummen.
  * Veraendert die Datenbank nicht.
  */
-function backup_verify_archive(string $nameOrPath, bool $writeMeta = true): array
+function backup_verify_archive(string $nameOrPath, bool $writeMeta = true, string $password = ''): array
 {
     @set_time_limit(0);
     $checkedAt = date('Y-m-d H:i:s');
@@ -951,11 +1047,31 @@ function backup_verify_archive(string $nameOrPath, bool $writeMeta = true): arra
         'media'      => 0,
         'config'     => 0,
         'sql_bytes'  => 0,
+        'encrypted'  => false,
     ];
-    $path = is_file($nameOrPath) ? $nameOrPath : backup_resolve_path($nameOrPath);
-    if ($path === null || !is_file($path)) {
+    $originalPath = is_file($nameOrPath) ? $nameOrPath : backup_resolve_path($nameOrPath);
+    if ($originalPath === null || !is_file($originalPath)) {
         $result['errors'][] = L('backup.err_not_found');
         return $result;
+    }
+    $path = $originalPath;
+    $tmpDec = null;
+    if (backup_file_is_encrypted($originalPath)) {
+        $result['encrypted'] = true;
+        if ($password === '') {
+            $result['errors'][] = L('backup.err_password_required');
+            return $result;
+        }
+        try {
+            $tmpDec = backup_decrypt_to_temp($originalPath, $password);
+            $path = $tmpDec;
+        } catch (Throwable $e) {
+            $result['errors'][] = $e->getMessage();
+            if ($writeMeta) {
+                backup_meta_store_verify($originalPath, $result);
+            }
+            return $result;
+        }
     }
     $tmpSql = null;
     try {
@@ -1041,24 +1157,33 @@ function backup_verify_archive(string $nameOrPath, bool $writeMeta = true): arra
         if ($tmpSql !== null && is_file($tmpSql)) {
             @unlink($tmpSql);
         }
+        if ($tmpDec !== null && is_file($tmpDec)) {
+            @unlink($tmpDec);
+        }
     }
     if ($writeMeta) {
-        $meta = backup_read_meta($path);
-        if (!$meta) {
-            $meta = ['format' => 1, 'file' => basename($path), 'created_at' => date('c', (int)@filemtime($path))];
-        }
-        $meta['verify'] = [
-            'ok'         => $result['ok'],
-            'checked_at' => $result['checked_at'],
-            'errors'     => $result['errors'],
-            'tables'     => $result['tables'],
-            'media'      => $result['media'],
-            'config'     => $result['config'],
-            'sql_bytes'  => $result['sql_bytes'],
-        ];
-        backup_write_meta($path, $meta);
+        backup_meta_store_verify($originalPath, $result);
     }
     return $result;
+}
+
+/** Ergebnis des Restore-Tests in die Sidecar-Metadaten schreiben. */
+function backup_meta_store_verify(string $path, array $result): void
+{
+    $meta = backup_read_meta($path);
+    if (!$meta) {
+        $meta = ['format' => 1, 'file' => basename($path), 'created_at' => date('c', (int)@filemtime($path))];
+    }
+    $meta['verify'] = [
+        'ok'         => !empty($result['ok']),
+        'checked_at' => (string)($result['checked_at'] ?? date('Y-m-d H:i:s')),
+        'errors'     => (array)($result['errors'] ?? []),
+        'tables'     => (int)($result['tables'] ?? 0),
+        'media'      => (int)($result['media'] ?? 0),
+        'config'     => (int)($result['config'] ?? 0),
+        'sql_bytes'  => (int)($result['sql_bytes'] ?? 0),
+    ];
+    backup_write_meta($path, $meta);
 }
 
 /* ------------------------------------------------------------ Housekeeping */
@@ -1322,6 +1447,16 @@ function backup_run_nightly(?PDO $pdo = null, string $source = 'auto'): array
         } else {
             setting_set('maintenance_last_auto_error', implode('; ', $res['errors']));
             app_log('error', 'backup', 'Automatischer Backup-/Housekeeping-Lauf fehlgeschlagen: ' . implode('; ', $res['errors']));
+            try {
+                require_once __DIR__ . '/mail_lib.php';
+                if (mail_config()['enabled']) {
+                    mail_notify_admins($pdo, L('mail.backup_error_subject', SITE_NAME),
+                        L('mail.backup_error_body', SITE_NAME, implode('; ', $res['errors'])), 'backup_error');
+                    mail_process_queue($pdo, 5);
+                }
+            } catch (Throwable $e) {
+                // Benachrichtigung darf den Lauf nicht weiter stoeren
+            }
         }
         return $res;
     });
@@ -1357,4 +1492,274 @@ function backup_ui_dir(): string
     } catch (Throwable $e) {
         return backup_dir();
     }
+}
+
+/* ------------------------------------------------------------ Restore-Assistent */
+
+/**
+ * SQL-Dump (gzip) einspielen: Tabellen werden wie im Dump neu angelegt und
+ * befuellt. Kommentare und String-Literale werden beim Trennen der Befehle
+ * respektiert; FOREIGN_KEY_CHECKS wird am Ende wieder aktiviert.
+ */
+function backup_restore_sql_gz(PDO $pdo, string $gzPath): array
+{
+    @set_time_limit(0);
+    $gz = @gzopen($gzPath, 'rb');
+    if ($gz === false) {
+        throw new RuntimeException(L('backup.err_read', $gzPath));
+    }
+    $statements = 0;
+    $tables = 0;
+    $exec = static function (string $stmt) use ($pdo, &$statements, &$tables): void {
+        $sql = trim($stmt);
+        if ($sql === '') {
+            return;
+        }
+        try {
+            $pdo->exec($sql);
+        } catch (Throwable $e) {
+            throw new RuntimeException(L('backup.err_restore_sql', $e->getMessage()));
+        }
+        $statements++;
+        if (preg_match('/^CREATE\s+TABLE\b/i', $sql)) {
+            $tables++;
+        }
+    };
+    try {
+        $pdo->exec('SET FOREIGN_KEY_CHECKS=0');
+        $stmt = '';
+        $inSingle = false;
+        $inDouble = false;
+        $inBacktick = false;
+        $escapeNext = false;
+        while (!gzeof($gz)) {
+            $line = gzgets($gz, 262144);
+            if ($line === false) {
+                break;
+            }
+            $len = strlen($line);
+            if (!$inSingle && !$inDouble && !$inBacktick && $stmt === '') {
+                $trim = ltrim($line);
+                if ($trim === '' || strncmp($trim, '--', 2) === 0 || strncmp($trim, '#', 1) === 0) {
+                    continue;
+                }
+            }
+            for ($i = 0; $i < $len; $i++) {
+                $ch = $line[$i];
+                if ($escapeNext) {
+                    $stmt .= $ch;
+                    $escapeNext = false;
+                    continue;
+                }
+                if ($inSingle || $inDouble) {
+                    $quote = $inSingle ? "'" : '"';
+                    if ($ch === '\\') {
+                        $stmt .= $ch;
+                        $escapeNext = true;
+                        continue;
+                    }
+                    if ($ch === $quote) {
+                        if ($i + 1 < $len && $line[$i + 1] === $quote) {
+                            $stmt .= $ch . $line[$i + 1];
+                            $i++;
+                            continue;
+                        }
+                        $inSingle = false;
+                        $inDouble = false;
+                        $stmt .= $ch;
+                        continue;
+                    }
+                    $stmt .= $ch;
+                    continue;
+                }
+                if ($inBacktick) {
+                    if ($ch === '`') {
+                        if ($i + 1 < $len && $line[$i + 1] === '`') {
+                            $stmt .= '``';
+                            $i++;
+                            continue;
+                        }
+                        $inBacktick = false;
+                    }
+                    $stmt .= $ch;
+                    continue;
+                }
+                if ($ch === '-' && $i + 2 < $len && $line[$i + 1] === '-'
+                    && ($line[$i + 2] === ' ' || $line[$i + 2] === "\t" || $line[$i + 2] === "\r" || $line[$i + 2] === "\n")) {
+                    break; // Kommentar bis Zeilenende
+                }
+                if ($ch === '#') {
+                    break;
+                }
+                if ($ch === "'") {
+                    $inSingle = true;
+                    $stmt .= $ch;
+                    continue;
+                }
+                if ($ch === '"') {
+                    $inDouble = true;
+                    $stmt .= $ch;
+                    continue;
+                }
+                if ($ch === '`') {
+                    $inBacktick = true;
+                    $stmt .= $ch;
+                    continue;
+                }
+                if ($ch === ';') {
+                    $exec($stmt);
+                    $stmt = '';
+                    continue;
+                }
+                $stmt .= $ch;
+            }
+        }
+        $exec($stmt);
+    } finally {
+        @gzclose($gz);
+        try {
+            $pdo->exec('SET FOREIGN_KEY_CHECKS=1');
+        } catch (Throwable $e) {
+            // ignorieren
+        }
+    }
+    return ['statements' => $statements, 'tables' => $tables];
+}
+
+/**
+ * Gefuehrter Restore: prueft das Archiv (inkl. Passwort bei .gbak) und stellt
+ * ausgewaehlte Bestandteile wieder her.
+ * $parts: Teilmenge aus ['database', 'media', 'config'].
+ * Rueckgabe: ['ok'=>bool, 'errors'=>[], 'verify'=>[], 'database'=>[], 'media'=>int, 'config'=>int]
+ */
+function backup_restore_archive(string $nameOrPath, string $password = '', array $parts = ['database'], ?PDO $pdo = null): array
+{
+    @set_time_limit(0);
+    $pdo = $pdo ?: db();
+    $allowed = ['database', 'media', 'config'];
+    $parts = array_values(array_intersect($allowed, array_map('strval', $parts)));
+    $out = [
+        'ok' => false, 'errors' => [], 'verify' => [],
+        'database' => ['statements' => 0, 'tables' => 0],
+        'media' => 0, 'config' => 0,
+    ];
+    if (!$parts) {
+        $out['errors'][] = L('backup.err_restore_parts');
+        return $out;
+    }
+    $original = is_file($nameOrPath) ? $nameOrPath : backup_resolve_path($nameOrPath);
+    if ($original === null || !is_file($original)) {
+        $out['errors'][] = L('backup.err_not_found');
+        return $out;
+    }
+    $verify = backup_verify_archive($original, false, $password);
+    $out['verify'] = $verify;
+    if (empty($verify['ok'])) {
+        $out['errors'] = array_merge($out['errors'], (array)($verify['errors'] ?? [L('backup.err_invalid')]));
+        return $out;
+    }
+    $work = $original;
+    $tmpDec = null;
+    $tmpSql = null;
+    try {
+        if (backup_file_is_encrypted($original)) {
+            $tmpDec = backup_decrypt_to_temp($original, $password);
+            $work = $tmpDec;
+        }
+        $entries = backup_zip_scan($work);
+        $manifest = json_decode(backup_zip_read_entry($work, $entries['manifest.json'], 4 * 1048576), true);
+        if (!is_array($manifest)) {
+            throw new RuntimeException(L('backup.err_manifest'));
+        }
+        if (in_array('database', $parts, true)) {
+            $sqlInfo = is_array($manifest['sql'] ?? null) ? $manifest['sql'] : [];
+            $sqlEntry = (string)($sqlInfo['entry'] ?? 'database.sql.gz');
+            if (!isset($entries[$sqlEntry])) {
+                throw new RuntimeException(L('backup.err_sql_missing'));
+            }
+            $tmpSql = tempnam(sys_get_temp_dir(), 'gwrestore');
+            if ($tmpSql === false) {
+                throw new RuntimeException(L('backup.err_write'));
+            }
+            backup_zip_extract_entry($work, $entries[$sqlEntry], $tmpSql);
+            $run = backup_restore_sql_gz($pdo, $tmpSql);
+            $out['database'] = $run;
+        }
+        if (in_array('media', $parts, true)) {
+            $root = rtrim(media_dir(), '/\\');
+            if (!is_dir($root) && !@mkdir($root, 0775, true) && !is_dir($root)) {
+                throw new RuntimeException(L('backup.err_restore_media'));
+            }
+            foreach ((array)($manifest['media'] ?? []) as $m) {
+                $entryName = (string)($m['entry'] ?? '');
+                $prefix = 'assets/media/';
+                if ($entryName === '' || strncmp($entryName, $prefix, strlen($prefix)) !== 0 || !isset($entries[$entryName])) {
+                    continue;
+                }
+                $rel = str_replace('\\', '/', substr($entryName, strlen($prefix)));
+                if ($rel === '' || strpos($rel, "\0") !== false || preg_match('#(^|/)\.\.(/|$)#', $rel)
+                    || strpos($rel, '/') === 0) {
+                    continue;
+                }
+                $target = $root . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $rel);
+                $dir = dirname($target);
+                if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
+                    continue;
+                }
+                $tmpFile = $target . '.restore-' . bin2hex(random_bytes(4));
+                backup_zip_extract_entry($work, $entries[$entryName], $tmpFile);
+                if (!@rename($tmpFile, $target)) {
+                    @unlink($tmpFile);
+                    throw new RuntimeException(L('backup.err_restore_media'));
+                }
+                $out['media']++;
+            }
+        }
+        if (in_array('config', $parts, true)) {
+            $siteRoot = dirname(__DIR__);
+            $allowedConfig = ['config.php', 'config.db.php', '.htaccess', 'includes/websync_jwt.key'];
+            foreach ((array)($manifest['config'] ?? []) as $c) {
+                $entryName = (string)($c['entry'] ?? '');
+                $prefix = 'config/';
+                if ($entryName === '' || strncmp($entryName, $prefix, strlen($prefix)) !== 0 || !isset($entries[$entryName])) {
+                    continue;
+                }
+                $rel = substr($entryName, strlen($prefix));
+                if (!in_array($rel, $allowedConfig, true)) {
+                    continue;
+                }
+                $target = $siteRoot . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $rel);
+                $dir = dirname($target);
+                if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
+                    continue;
+                }
+                $tmpFile = $target . '.restore-' . bin2hex(random_bytes(4));
+                backup_zip_extract_entry($work, $entries[$entryName], $tmpFile);
+                if (!@rename($tmpFile, $target)) {
+                    @unlink($tmpFile);
+                    throw new RuntimeException(L('backup.err_restore_config'));
+                }
+                $out['config']++;
+            }
+        }
+        $out['ok'] = true;
+        try {
+            if (function_exists('app_cache_clear')) {
+                app_cache_clear();
+            }
+        } catch (Throwable $e) {
+            // Cache darf Restore nicht scheitern lassen
+        }
+    } catch (Throwable $e) {
+        $out['errors'][] = $e->getMessage();
+        $out['ok'] = false;
+    } finally {
+        if ($tmpSql !== null && is_file($tmpSql)) {
+            @unlink($tmpSql);
+        }
+        if ($tmpDec !== null && is_file($tmpDec)) {
+            @unlink($tmpDec);
+        }
+    }
+    return $out;
 }

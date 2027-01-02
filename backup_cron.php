@@ -45,6 +45,20 @@ if (!empty($res['ok'])) {
     echo 'Restore-Test: ' . (!empty($b['verify']['ok']) ? 'OK' : 'FEHLER') . "\n";
     echo 'Housekeeping: ' . (int)($h['login_attempts'] ?? 0) . ' login_attempts, '
         . (int)($h['import_jobs'] ?? 0) . ' import_jobs, ' . (int)($h['changes'] ?? 0) . " changes archiviert\n";
+    try {
+        require_once __DIR__ . '/includes/mail_lib.php';
+        require_once __DIR__ . '/includes/tasks_lib.php';
+        if (mail_config()['enabled']) {
+            $q = mail_process_queue(db(), 20);
+            echo 'Mail-Queue: ' . (int)$q['sent'] . ' gesendet, ' . (int)$q['failed'] . " fehlgeschlagen\n";
+        }
+        if (setting_get('task_reminders', '0') === '1') {
+            $r = tasks_send_reminders(db(), 3);
+            echo 'Aufgaben-Erinnerungen: ' . (int)$r . " eingereiht\n";
+        }
+    } catch (Throwable $e) {
+        echo 'Hinweis: ' . $e->getMessage() . "\n";
+    }
     exit(0);
 }
 

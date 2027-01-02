@@ -92,6 +92,7 @@ function nav_link(string $href, string $label, string $key, string $active, stri
                 $navGroups['nav.section.plan'][] = ['bookmarks.php', L('nav.bookmarks'), 'bookmarks', ui_icon('bookmarks')];
                 $navGroups['nav.section.plan'][] = ['tasks.php', L('nav.tasks'), 'tasks', ui_icon('tasks')];
                 if (!is_privacy_restricted()) {
+                    $navGroups['nav.section.plan'][] = ['quality.php', L('nav.quality'), 'quality', ui_icon('reports')];
                     $navGroups['nav.section.manage'][] = ['duplicates.php', L('nav.duplicates'), 'duplicates', ui_icon('duplicates')];
                     $navGroups['nav.section.manage'][] = ['importexport.php', L('nav.import_export'), 'importexport', ui_icon('importexport')];
                 }
@@ -137,6 +138,7 @@ function nav_link(string $href, string $label, string $key, string $active, stri
         <div class="sidebar-footer sidebar-user">
             <?php if ($user !== null): ?>
                 <?= e(L('common.logged_in_as')) ?> <strong><?= e($user['display_name'] ?: $user['username']) ?></strong><br>
+                <a href="security.php"><?= e(L('security.menu')) ?></a> &middot;
                 <a href="password.php"><?= e(L('common.change_password')) ?></a> &middot;
                 <a href="logout.php"><?= e(L('common.logout')) ?></a>
             <?php else: ?>

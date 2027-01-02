@@ -496,10 +496,10 @@ function search_build_type_query(string $type, array $f, array $placeIds, array 
             }
         }
     } elseif ($type === 'media') {
-        $select = 'm.id, m.gramps_id, m.title, m.description, m.file_name, m.date_val';
+        $select = 'm.id, m.gramps_id, m.title, m.description, m.file_name, m.date_val, m.ocr_text';
         $from = 'FROM media m';
         if ($q !== '') {
-            [$c1, $p1] = search_like_cond(['m.title', 'm.description', 'm.file_name', 'm.gramps_id'], $q);
+            [$c1, $p1] = search_like_cond(['m.title', 'm.description', 'm.file_name', 'm.gramps_id', 'm.ocr_text'], $q);
             $conds[] = $c1;
             $params = array_merge($params, $p1);
         }
@@ -641,6 +641,10 @@ function search_format_item(string $type, array $row): array
             $meta = [];
             if (!empty($row['file_name'])) $meta[] = (string)$row['file_name'];
             if (!empty($row['date_val'])) $meta[] = fmt_date((string)$row['date_val']);
+            $ocr = trim((string)preg_replace('/\s+/u', ' ', (string)($row['ocr_text'] ?? '')));
+            if ($ocr !== '') {
+                $meta[] = L('ocr.search_snippet') . ': ' . mb_strimwidth($ocr, 0, 70, '…');
+            }
             $base['meta'] = implode(' · ', $meta);
             break;
     }
@@ -661,6 +665,10 @@ function search_run(PDO $pdo, array $filters, int $perType = 10, int $page = 1, 
     $placeIds  = $filters['place'] !== '' ? search_resolve_place_ids($pdo, $filters['place']) : [];
     $sourceIds = $filters['source'] !== '' ? search_resolve_source_ids($pdo, $filters['source']) : [];
     $types = $filters['type'] === 'all' ? search_type_keys() : [$filters['type']];
+    if (in_array('media', $types, true)) {
+        require_once __DIR__ . '/ocr_lib.php';
+        media_ensure_ocr_schema($pdo);
+    }
     $perType = max(1, min(100, $perType));
     $page = max(1, $page);
     $total = 0;

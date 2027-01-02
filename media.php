@@ -5,6 +5,8 @@
  */
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/detail_helpers.php';
+require_once __DIR__ . '/includes/ocr_lib.php';
+media_ensure_ocr_schema();
 require_login();
 require_once __DIR__ . '/includes/crud_form.php';
 crud_edit_mode('media', $_GET['id'] ?? $_GET['gid'] ?? '', 'media.php');
@@ -21,6 +23,34 @@ if (!$media) {
 
 $mid    = (int)$media['id'];
 $mediaError = null;
+$ocrError = '';
+
+// OCR-Text manuell bearbeiten / OCR starten
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && strncmp((string)($_POST['media_action'] ?? ''), 'ocr_', 4) === 0) {
+    require_editor();
+    csrf_check();
+    $ocrAction = (string)$_POST['media_action'];
+    if ($ocrAction === 'ocr_run') {
+        $res = ocr_run_media(db(), $mid);
+        if (!empty($res['ok'])) {
+            header('Location: media.php?id=' . $mid . '&saved=1');
+            exit;
+        }
+        $ocrError = (string)$res['error'];
+        ocr_mark_failed(db(), $mid, $ocrError);
+        $media['ocr_status'] = 'failed';
+        $media['ocr_error'] = $ocrError;
+    } elseif ($ocrAction === 'ocr_save') {
+        $ocrText = trim((string)($_POST['ocr_text'] ?? ''));
+        ocr_save_text(db(), $mid, $ocrText, $ocrText !== '' ? 'manual' : '');
+        header('Location: media.php?id=' . $mid . '&saved=1');
+        exit;
+    } elseif ($ocrAction === 'ocr_clear') {
+        ocr_clear(db(), $mid);
+        header('Location: media.php?id=' . $mid . '&saved=1');
+        exit;
+    }
+}
 
 // Datei nachliefern, wenn sie fehlt (z.B. nach XML-Import ohne Binardaten)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['media_action'] ?? '') === 'upload_file') {
@@ -235,6 +265,65 @@ include __DIR__ . '/includes/header.php';
             <?php endif; ?>
         </div>
     </div>
+</div>
+
+<div class="card" id="ocr">
+    <h3 class="u-margin-top-0">&#128221; <?= e(L('ocr.heading')) ?></h3>
+    <p class="u-margin-0-0-10px u-font-size-13px u-color-text-dim"><?= e(L('ocr.hint')) ?></p>
+    <?php
+    $ocrStatus = (string)($media['ocr_status'] ?? '');
+    $ocrTextVal = (string)($media['ocr_text'] ?? '');
+    $ocrStatusLabels = [
+        'tesseract' => L('ocr.source_tesseract'),
+        'manual'    => L('ocr.source_manual'),
+        'failed'    => L('ocr.source_failed'),
+    ];
+    ?>
+    <?php if ($ocrStatus !== ''): ?>
+        <p class="u-margin-0-0-8px">
+            <span class="stat-pill <?= $ocrStatus === 'failed' ? 'stat-bad' : 'stat-ok' ?>"><?= e($ocrStatusLabels[$ocrStatus] ?? $ocrStatus) ?></span>
+            <?php if (!empty($media['ocr_updated_at'])): ?>
+                <span class="u-font-size-12px u-color-text-dim"><?= e(fmt_datetime((string)$media['ocr_updated_at'])) ?></span>
+            <?php endif; ?>
+        </p>
+    <?php endif; ?>
+    <?php if ($ocrError !== '' || !empty($media['ocr_error'])): ?>
+        <div class="error-box u-margin-bottom-10px"><?= e($ocrError !== '' ? $ocrError : (string)$media['ocr_error']) ?></div>
+    <?php endif; ?>
+    <?php if (is_editor()): ?>
+        <form method="post" action="media.php?id=<?= $mid ?>" class="u-margin-0-0-10px">
+            <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
+            <input type="hidden" name="media_action" value="ocr_save">
+            <label for="ocr_text" class="u-font-size-13px u-color-text-dim"><?= e(L('ocr.text_label')) ?></label>
+            <textarea id="ocr_text" name="ocr_text" rows="6" class="u-width-100 u-padding-8px u-border-1px-solid-border u-border-radius-8px u-font-inherit"><?= e($ocrTextVal) ?></textarea>
+            <p class="u-margin-8px-0-0 u-display-flex u-flex-wrap-wrap u-gap-8px">
+                <button type="submit" class="btn btn-sm"><?= e(L('common.save')) ?></button>
+            </p>
+        </form>
+        <div class="u-display-flex u-flex-wrap-wrap u-gap-8px u-margin-0">
+            <?php if ($hasFile && media_is_image_file((string)($media['file_name'] ?? ''))): ?>
+                <form method="post" action="media.php?id=<?= $mid ?>" class="u-margin-0">
+                    <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
+                    <input type="hidden" name="media_action" value="ocr_run">
+                    <button type="submit" class="btn btn-sm btn-outline">&#128269; <?= e(L('ocr.run_btn')) ?></button>
+                </form>
+            <?php endif; ?>
+            <?php if ($ocrTextVal !== ''): ?>
+                <form method="post" action="media.php?id=<?= $mid ?>" class="u-margin-0" data-confirm="<?= e(L('ocr.confirm_clear')) ?>">
+                    <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
+                    <input type="hidden" name="media_action" value="ocr_clear">
+                    <button type="submit" class="btn btn-sm btn-outline"><?= e(L('ocr.clear_btn')) ?></button>
+                </form>
+            <?php endif; ?>
+        </div>
+        <p class="u-margin-8px-0-0 u-font-size-12px u-color-text-dim"><?= e(L('ocr.run_hint')) ?></p>
+    <?php else: ?>
+        <?php if ($ocrTextVal !== ''): ?>
+            <p class="u-margin-0 u-white-space-pre-line"><?= e($ocrTextVal) ?></p>
+        <?php else: ?>
+            <p class="u-margin-0 u-color-text-dim u-font-size-13px"><?= e(L('ocr.empty')) ?></p>
+        <?php endif; ?>
+    <?php endif; ?>
 </div>
 
 <?php include __DIR__ . '/includes/footer.php'; ?>

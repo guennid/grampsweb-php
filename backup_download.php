@@ -37,7 +37,8 @@ while (ob_get_level() > 0) {
 }
 $name = basename($path);
 $size = (int)filesize($path);
-header('Content-Type: application/zip');
+$isEncrypted = substr($name, -5) === '.gbak';
+header('Content-Type: ' . ($isEncrypted ? 'application/octet-stream' : 'application/zip'));
 header('Content-Disposition: attachment; filename="' . $name . '"');
 header('Content-Length: ' . $size);
 header('X-Content-Type-Options: nosniff');
