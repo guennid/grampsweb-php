@@ -22,6 +22,70 @@ function derived_ref_tables(): array
     ];
 }
 
+/** Existiert eine Tabelle in der aktuellen Datenbank? (gecacht je PDO) */
+function derived_table_exists(PDO $pdo, string $table): bool
+{
+    if (!preg_match('/^[A-Za-z0-9_]+$/', $table)) {
+        return false;
+    }
+    static $cache = [];
+    $key = spl_object_id($pdo) . ':' . $table;
+    if (!array_key_exists($key, $cache)) {
+        try {
+            $st = $pdo->prepare(
+                'SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?'
+            );
+            $st->execute([$table]);
+            $cache[$key] = ((int)$st->fetchColumn()) > 0;
+        } catch (Throwable $e) {
+            $cache[$key] = false;
+        }
+    }
+    return $cache[$key];
+}
+
+/**
+ * Verwaiste Verknuepfungen in einer Link-Tabelle (z. B. tag_links/note_links)
+ * je ref_type effizient ueber den Index (ref_type, ref_id) und NOT EXISTS
+ * ermitteln. Rueckgabe: [ref_type => ['count' => int, 'sample' => mixed]]
+ */
+function derived_link_ref_orphans(PDO $pdo, string $linkTable, string $refCol, string $idCol, array $refMap): array
+{
+    foreach ([$linkTable, $refCol, $idCol] as $ident) {
+        if (!preg_match('/^[A-Za-z0-9_]+$/', $ident)) {
+            return [];
+        }
+    }
+    if (!derived_table_exists($pdo, $linkTable)) {
+        return [];
+    }
+    $out = [];
+    $sql = 'SELECT COUNT(*) AS cnt, MIN(l.`' . $idCol . '`) AS sample'
+        . ' FROM `' . $linkTable . '` l'
+        . ' WHERE l.`' . $refCol . '` = ?'
+        . ' AND NOT EXISTS (SELECT 1 FROM `%s` t WHERE t.id = l.`' . $idCol . '`)';
+    foreach ($refMap as $rt => $tbl) {
+        $rt = (string)$rt;
+        $tbl = (string)$tbl;
+        if ($rt === '' || $tbl === '' || !preg_match('/^[A-Za-z0-9_]+$/', $tbl)
+            || !derived_table_exists($pdo, $tbl)) {
+            continue;
+        }
+        try {
+            $st = $pdo->prepare(sprintf($sql, $tbl));
+            $st->execute([$rt]);
+            $r = $st->fetch(PDO::FETCH_ASSOC);
+            $cnt = (int)($r['cnt'] ?? 0);
+            if ($cnt > 0) {
+                $out[$rt] = ['count' => $cnt, 'sample' => $r['sample'] ?? null];
+            }
+        } catch (Throwable $e) {
+            // Tabelle/Index fehlt in sehr alten Installationen
+        }
+    }
+    return $out;
+}
+
 /** Prueft die abgeleiteten Tabellen auf fehlende/orphaned Verknuepfungen. */
 function derived_tables_audit(PDO $pdo): array
 {
@@ -80,32 +144,24 @@ function derived_tables_audit(PDO $pdo): array
         )->fetchColumn();
     });
     $c['event_participants_orphans'] = $safe(static function () use ($pdo): int {
-        $a = (int)$pdo->query(
-            'SELECT COUNT(*) FROM event_participants ep
-              LEFT JOIN events e ON e.id = ep.event_id WHERE e.id IS NULL'
-        )->fetchColumn();
-        $b = (int)$pdo->query(
-            'SELECT COUNT(*) FROM event_participants ep
-              LEFT JOIN people p ON p.id = ep.person_id WHERE p.id IS NULL'
-        )->fetchColumn();
-        return $a + $b;
+        $r = $pdo->query(
+            'SELECT SUM(CASE WHEN e.id IS NULL THEN 1 ELSE 0 END) AS ev,
+                    SUM(CASE WHEN p.id IS NULL THEN 1 ELSE 0 END) AS pe
+               FROM event_participants ep
+               LEFT JOIN events e ON e.id = ep.event_id
+               LEFT JOIN people p ON p.id = ep.person_id'
+        )->fetch(PDO::FETCH_ASSOC);
+        return (int)($r['ev'] ?? 0) + (int)($r['pe'] ?? 0);
     });
+    $refMap = derived_ref_tables();
     $noteOrphans = $safe(static function () use ($pdo): int {
         return (int)$pdo->query(
             'SELECT COUNT(*) FROM note_links l
               LEFT JOIN notes n ON n.id = l.note_id WHERE n.id IS NULL'
         )->fetchColumn();
     });
-    foreach (derived_ref_tables() as $rt => $table) {
-        $noteOrphans += $safe(static function () use ($pdo, $rt, $table): int {
-            $st = $pdo->prepare(
-                'SELECT COUNT(*) FROM note_links l
-                  LEFT JOIN `' . $table . '` t ON t.id = l.ref_id
-                 WHERE l.ref_type = ? AND t.id IS NULL'
-            );
-            $st->execute([$rt]);
-            return (int)$st->fetchColumn();
-        });
+    foreach (derived_link_ref_orphans($pdo, 'note_links', 'ref_type', 'ref_id', $refMap) as $info) {
+        $noteOrphans += (int)($info['count'] ?? 0);
     }
     $c['note_links_orphans'] = $noteOrphans;
 
@@ -115,16 +171,8 @@ function derived_tables_audit(PDO $pdo): array
               LEFT JOIN tags t ON t.id = l.tag_id WHERE t.id IS NULL'
         )->fetchColumn();
     });
-    foreach (derived_ref_tables() as $rt => $table) {
-        $tagOrphans += $safe(static function () use ($pdo, $rt, $table): int {
-            $st = $pdo->prepare(
-                'SELECT COUNT(*) FROM tag_links l
-                  LEFT JOIN `' . $table . '` t ON t.id = l.ref_id
-                 WHERE l.ref_type = ? AND t.id IS NULL'
-            );
-            $st->execute([$rt]);
-            return (int)$st->fetchColumn();
-        });
+    foreach (derived_link_ref_orphans($pdo, 'tag_links', 'ref_type', 'ref_id', $refMap) as $info) {
+        $tagOrphans += (int)($info['count'] ?? 0);
     }
     $c['tag_links_orphans'] = $tagOrphans;
     $issues = array_sum($c);

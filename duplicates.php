@@ -76,6 +76,9 @@ include __DIR__ . '/includes/header.php';
 <div class="card">
     <h2 class="u-margin-0-0-4px u-font-size-18px">&#128269; <?= e(L('nav.duplicates')) ?></h2>
     <p class="u-margin-0-0-14px u-font-size-13px u-color-text-dim"><?= e(L('duplicates.intro')) ?></p>
+    <p class="u-margin-0-0-12px u-display-flex u-flex-wrap-wrap u-gap-8px u-align-items-center">
+        <a class="btn btn-sm btn-outline" href="quality.php">&larr; <?= e(L('nav.quality')) ?></a>
+    </p>
 
     <?php if ($flash): ?>
         <div class="<?= $flash['type'] === 'ok' ? 'success-box' : 'error-box' ?> u-margin-bottom-12px">

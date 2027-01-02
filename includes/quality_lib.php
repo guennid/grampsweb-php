@@ -9,6 +9,9 @@
 /** Existiert eine Tabelle in der aktuellen Datenbank? */
 function quality_table_exists(PDO $pdo, string $table): bool
 {
+    if (function_exists('derived_table_exists')) {
+        return derived_table_exists($pdo, $table);
+    }
     static $cache = [];
     $key = spl_object_id($pdo) . ':' . $table;
     if (!array_key_exists($key, $cache)) {
@@ -25,10 +28,216 @@ function quality_table_exists(PDO $pdo, string $table): bool
     return $cache[$key];
 }
 
+/**
+ * Verwaiste Werte in mehreren Fremdschluessel-Spalten einer Link-Tabelle
+ * je Spalte ueber NOT EXISTS zaehlen (nutzt vorhandene Indizes).
+ * Rueckgabe: [spalte => ['count'=>int, 'sample'=>mixed]].
+ */
+function quality_link_column_orphans(PDO $pdo, string $table, array $colTargets): array
+{
+    if (!preg_match('/^[A-Za-z0-9_]+$/', $table) || !quality_table_exists($pdo, $table)) {
+        return [];
+    }
+    $out = [];
+    foreach ($colTargets as $col => $target) {
+        $col = (string)$col;
+        $target = (string)$target;
+        if (!preg_match('/^[A-Za-z0-9_]+$/', $col) || !preg_match('/^[A-Za-z0-9_]+$/', $target)
+            || !quality_table_exists($pdo, $target)) {
+            continue;
+        }
+        try {
+            $sql = 'SELECT COUNT(*) AS cnt, MIN(l.`' . $col . '`) AS sample'
+                . ' FROM `' . $table . '` l'
+                . ' WHERE l.`' . $col . '` IS NOT NULL'
+                . ' AND NOT EXISTS (SELECT 1 FROM `' . $target . '` t WHERE t.id = l.`' . $col . '`)';
+            $r = $pdo->query($sql)->fetch(PDO::FETCH_ASSOC);
+            $out[$col] = [
+                'count'  => (int)($r['cnt'] ?? 0),
+                'sample' => $r['sample'] ?? null,
+            ];
+        } catch (Throwable $e) {
+            // ignorieren
+        }
+    }
+    return $out;
+}
+
+/**
+ * Schnelle Dubletten-Zaehlung fuer Personen nach Schweregrad (ein Lesezugriff
+ * auf die Namensgruppen, ohne Aufbau aller Anzeige-Gruppen).
+ * Rueckgabe: ['counts' => [sev => int], 'samples' => [sev => string]].
+ */
+function quality_people_duplicate_stats(PDO $pdo): array
+{
+    require_once __DIR__ . '/merge_lib.php';
+    $out = [
+        'counts' => ['identical' => 0, 'likely' => 0, 'possible' => 0],
+        'samples' => ['identical' => '', 'likely' => '', 'possible' => ''],
+    ];
+    try {
+        people_ensure_name_key($pdo);
+        // Gleiche Schluesselbasis wie merge_find_duplicate_people_page(); die
+        // Namensgruppen werden in einer Abfrage geladen und exakt nach dem
+        // zurueckgegebenen Schluessel (nicht nur kollationsgleich) gebildet.
+        $keys = $pdo->query(
+            "SELECT name_key FROM people WHERE name_key <> '' GROUP BY name_key HAVING COUNT(*) >= 2"
+        )->fetchAll(PDO::FETCH_COLUMN);
+        $keySet = [];
+        foreach ($keys as $k) {
+            $keySet[(string)$k] = true;
+        }
+        if (!$keySet) {
+            return $out;
+        }
+        $sql = "SELECT p.id, p.gramps_id, p.prefix, p.given_name, p.surname, p.sex,
+                       p.birth_date, p.birth_place, p.death_date, p.death_place, p.name_key
+                  FROM people p
+                  JOIN (SELECT name_key FROM people
+                         WHERE name_key <> ''
+                         GROUP BY name_key HAVING COUNT(*) >= 2) d ON d.name_key = p.name_key";
+        $rows = $pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+        $groups = [];
+        foreach ($rows as $r) {
+            $rk = (string)$r['name_key'];
+            if (!isset($keySet[$rk])) {
+                continue;
+            }
+            $groups[$rk][] = $r;
+        }
+        unset($rows, $keySet);
+        foreach ($groups as $members) {
+            if (count($members) < 2) {
+                continue;
+            }
+            $sev = merge_people_group_severity($members);
+            if (!isset($out['counts'][$sev])) {
+                continue;
+            }
+            $out['counts'][$sev]++;
+            if ($out['samples'][$sev] === '') {
+                $labels = [];
+                foreach (array_slice($members, 0, 3) as $m) {
+                    $label = merge_label($pdo, 'people', $m);
+                    if ($label !== '') {
+                        $labels[] = $label;
+                    }
+                }
+                $out['samples'][$sev] = implode(', ', $labels);
+            }
+        }
+    } catch (Throwable $e) {
+        // bei Fehlern leere Statistik -> Aufrufer arbeitet weiter
+    }
+    return $out;
+}
+
+/** Schnelle Dubletten-Zaehlung fuer Familien nach Schweregrad (ohne Anzeige-Items). */
+function quality_family_duplicate_stats(PDO $pdo): array
+{
+    require_once __DIR__ . '/merge_lib.php';
+    $out = [
+        'counts' => ['identical' => 0, 'likely' => 0, 'possible' => 0],
+        'samples' => ['identical' => '', 'likely' => '', 'possible' => ''],
+    ];
+    try {
+        $fams = $pdo->query(
+            'SELECT f.id, f.gramps_id, f.husband_id, f.wife_id, f.rel_type,
+                    f.marriage_date, f.marriage_place,
+                    h.given_name AS h_given, h.surname AS h_surname,
+                    w.given_name AS w_given, w.surname AS w_surname
+               FROM families f
+               LEFT JOIN people h ON h.id = f.husband_id
+               LEFT JOIN people w ON w.id = f.wife_id
+               ORDER BY f.id'
+        )->fetchAll(PDO::FETCH_ASSOC);
+        $children = [];
+        $chRows = $pdo->query(
+            'SELECT fc.family_id, p.given_name, p.surname
+               FROM family_children fc
+               JOIN people p ON p.id = fc.child_id
+               ORDER BY fc.family_id, fc.child_id'
+        )->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($chRows as $cr) {
+            $children[(int)$cr['family_id']][] = merge_norm_text((string)$cr['given_name'] . ' ' . (string)$cr['surname']);
+        }
+        $byKey = [];
+        foreach ($fams as $f) {
+            $hn = merge_norm_text((string)($f['h_given'] ?? '') . ' ' . (string)($f['h_surname'] ?? ''));
+            $wn = merge_norm_text((string)($f['w_given'] ?? '') . ' ' . (string)($f['w_surname'] ?? ''));
+            $pair = [$hn, $wn];
+            sort($pair);
+            $pairKey = trim($pair[0] . ' & ' . $pair[1]);
+            $childNames = $children[(int)$f['id']] ?? [];
+            sort($childNames);
+            $childKey = implode('|', $childNames);
+            if ($pairKey !== '' && $pairKey !== '&') {
+                $key = 'p:' . $pairKey;
+            } elseif ($childKey !== '') {
+                $key = 'c:' . $childKey;
+            } else {
+                continue;
+            }
+            $f['_children'] = $childNames;
+            $byKey[$key][] = $f;
+        }
+        unset($fams, $chRows);
+        foreach ($byKey as $members) {
+            if (count($members) < 2) {
+                continue;
+            }
+            $pairs = [];
+            $childSets = [];
+            $marriageDates = [];
+            $marriagePlaces = [];
+            foreach ($members as $m) {
+                $hn = merge_norm_text((string)($m['h_given'] ?? '') . ' ' . (string)($m['h_surname'] ?? ''));
+                $wn = merge_norm_text((string)($m['w_given'] ?? '') . ' ' . (string)($m['w_surname'] ?? ''));
+                $pair = [$hn, $wn];
+                sort($pair);
+                $pairs[] = implode(' & ', $pair);
+                $childSets[] = implode('|', $m['_children']);
+                if (!empty($m['marriage_date'])) {
+                    $marriageDates[] = (string)$m['marriage_date'];
+                }
+                if (!empty($m['marriage_place'])) {
+                    $marriagePlaces[] = merge_norm_text((string)$m['marriage_place']);
+                }
+            }
+            $samePair = count(array_unique($pairs)) === 1;
+            $sameChildren = count(array_unique($childSets)) === 1;
+            if ($samePair && $sameChildren
+                && (!$marriageDates || count(array_unique($marriageDates)) === 1)
+                && (!$marriagePlaces || count(array_unique($marriagePlaces)) === 1)) {
+                $sev = 'identical';
+            } elseif ($samePair || ($sameChildren && $childSets[0] !== '')) {
+                $sev = 'likely';
+            } else {
+                $sev = 'possible';
+            }
+            $out['counts'][$sev]++;
+            if ($out['samples'][$sev] === '') {
+                $labels = [];
+                foreach (array_slice($members, 0, 3) as $m) {
+                    $label = merge_label($pdo, 'families', $m);
+                    if ($label !== '') {
+                        $labels[] = $label;
+                    }
+                }
+                $out['samples'][$sev] = implode(', ', $labels);
+            }
+        }
+    } catch (Throwable $e) {
+        // ignorieren
+    }
+    return $out;
+}
+
 function quality_checks(PDO $pdo, int $limit = 100): array
 {
     $checks = [];
     $limit = max(1, $limit);
+    require_once __DIR__ . '/derived_lib.php';
     $add = static function (string $key, string $labelKey, string $descKey, int $count, array $items, string $sev = 'warn') use (&$checks): void {
         $checks[$key] = [
             'key' => $key, 'label_key' => $labelKey, 'desc_key' => $descKey,
@@ -96,7 +305,7 @@ function quality_checks(PDO $pdo, int $limit = 100): array
             $rows = $pdo->query(
                 "SELECT id, gramps_id, prefix, given_name, surname, birth_date, death_date FROM people
                   WHERE birth_date IS NOT NULL AND death_date IS NOT NULL AND death_date < birth_date
-                  ORDER BY birth_date, id LIMIT " . $limit
+                  ORDER BY id LIMIT " . $limit
             )->fetchAll();
             foreach ($rows as $r) {
                 $items[] = [
@@ -260,71 +469,48 @@ function quality_checks(PDO $pdo, int $limit = 100): array
     } catch (Throwable $e) {
     }
 
-    // 9) Verwaiste Verknuepfungen
+    // 9) Verwaiste Verknuepfungen (effizient: eine Abfrage je Link-Tabelle)
     try {
-        $refMap = [
-            'person' => 'people', 'people' => 'people',
-            'family' => 'families', 'families' => 'families',
-            'event' => 'events', 'events' => 'events',
-            'place' => 'places', 'places' => 'places',
-            'source' => 'sources', 'sources' => 'sources',
-            'citation' => 'citations', 'citations' => 'citations',
-            'repository' => 'repositories', 'repositories' => 'repositories',
-            'note' => 'notes', 'notes' => 'notes',
-            'media' => 'media',
-        ];
         $orphanCount = 0;
         $orphanItems = [];
-        $orphanLink = static function (PDO $pdo, string $linkTable, string $refCol, string $idCol) use (&$orphanCount, &$orphanItems, $refMap, $limit): void {
-            if (!quality_table_exists($pdo, $linkTable)) {
+        $orphanAdd = static function (string $title, int $n, string $sample) use (&$orphanCount, &$orphanItems, $limit): void {
+            if ($n <= 0) {
                 return;
             }
-            $types = $pdo->query('SELECT DISTINCT `' . $refCol . '` FROM `' . $linkTable . '`')->fetchAll(PDO::FETCH_COLUMN);
-            foreach ($types as $rt) {
-                $rt = (string)$rt;
-                if (!isset($refMap[$rt])) {
-                    continue;
-                }
-                $table = $refMap[$rt];
-                if (!quality_table_exists($pdo, $table)) {
-                    continue;
-                }
-                $sql = 'SELECT l.`' . $idCol . '` AS ref_id, l.`' . $refCol . '` AS ref_type
-                          FROM `' . $linkTable . '` l
-                          LEFT JOIN `' . $table . '` t ON t.id = l.`' . $idCol . '`
-                         WHERE t.id IS NULL';
-                $n = (int)$pdo->query('SELECT COUNT(*) FROM (' . $sql . ') x')->fetchColumn();
-                if ($n <= 0) {
-                    continue;
-                }
-                $orphanCount += $n;
-                if (count($orphanItems) < $limit) {
-                    $orphanItems[] = [
-                        'gramps_id' => '',
-                        'title' => L('quality.orphan_in', $linkTable, $rt),
-                        'detail' => L('quality.orphan_count', (string)$n, (string)(int)$pdo->query(
-                            'SELECT l.`' . $idCol . '` FROM `' . $linkTable . '` l LEFT JOIN `' . $table . '` t ON t.id = l.`' . $idCol . '` WHERE t.id IS NULL LIMIT 1'
-                        )->fetchColumn()),
-                        'url' => '',
-                        'edit' => '',
-                    ];
-                }
+            $orphanCount += $n;
+            if (count($orphanItems) < $limit) {
+                $orphanItems[] = [
+                    'gramps_id' => '',
+                    'title' => $title,
+                    'detail' => L('quality.orphan_count', (string)$n, $sample),
+                    'url' => '',
+                    'edit' => '',
+                ];
             }
         };
-        $orphanLink($pdo, 'tag_links', 'ref_type', 'ref_id');
-        $orphanLink($pdo, 'note_links', 'ref_type', 'ref_id');
-        $orphanLink($pdo, 'object_objrefs', 'obj_type', 'obj_id');
-        if (quality_table_exists($pdo, 'object_objrefs')) {
-            $n = (int)$pdo->query('SELECT COUNT(*) FROM object_objrefs o LEFT JOIN media m ON m.id = o.media_id WHERE m.id IS NULL')->fetchColumn();
-            if ($n > 0) {
-                $orphanCount += $n;
-                if (count($orphanItems) < $limit) {
-                    $orphanItems[] = [
-                        'gramps_id' => '', 'title' => L('quality.orphan_in', 'object_objrefs', 'media'),
-                        'detail' => L('quality.orphan_count', (string)$n, '–'), 'url' => '', 'edit' => '',
-                    ];
-                }
+        $refMap = derived_ref_tables();
+        $refMap = array_merge($refMap, [
+            'people' => 'people', 'families' => 'families', 'events' => 'events',
+            'places' => 'places', 'sources' => 'sources', 'citations' => 'citations',
+            'repositories' => 'repositories', 'notes' => 'notes', 'name' => 'person_names',
+        ]);
+        foreach ([
+            ['tag_links', 'ref_type', 'ref_id'],
+            ['note_links', 'ref_type', 'ref_id'],
+            ['object_objrefs', 'obj_type', 'obj_id'],
+        ] as [$linkTable, $refCol, $idCol]) {
+            $found = derived_link_ref_orphans($pdo, $linkTable, $refCol, $idCol, $refMap);
+            foreach ($found as $rt => $info) {
+                $n = (int)($info['count'] ?? 0);
+                $sample = $info['sample'] !== null ? (string)$info['sample'] : '–';
+                $orphanAdd(L('quality.orphan_in', $linkTable, (string)$rt), $n, $sample);
             }
+        }
+        if (quality_table_exists($pdo, 'object_objrefs')) {
+            $st = $pdo->query('SELECT COUNT(*) AS cnt, MIN(o.obj_id) AS sample FROM object_objrefs o LEFT JOIN media m ON m.id = o.media_id WHERE m.id IS NULL');
+            $r = $st !== false ? $st->fetch(PDO::FETCH_ASSOC) : null;
+            $orphanAdd(L('quality.orphan_in', 'object_objrefs', 'media'), (int)($r['cnt'] ?? 0),
+                $r['sample'] !== null && isset($r['sample']) ? (string)$r['sample'] : '–');
         }
         $linkChecks = [
             ['person_citations', ['person_id' => 'people', 'citation_id' => 'citations']],
@@ -337,28 +523,11 @@ function quality_checks(PDO $pdo, int $limit = 100): array
             ['person_associations', ['person_id' => 'people', 'other_id' => 'people']],
         ];
         foreach ($linkChecks as [$tbl, $cols]) {
-            if (!quality_table_exists($pdo, $tbl)) {
-                continue;
-            }
-            foreach ($cols as $col => $target) {
-                if (!quality_table_exists($pdo, $target)) {
-                    continue;
-                }
-                $sql = 'SELECT l.`' . $col . '` FROM `' . $tbl . '` l LEFT JOIN `' . $target . '` t ON t.id = l.`' . $col . '` WHERE l.`' . $col . '` IS NOT NULL AND t.id IS NULL';
-                $n = (int)$pdo->query('SELECT COUNT(*) FROM (' . $sql . ') x')->fetchColumn();
-                if ($n > 0) {
-                    $orphanCount += $n;
-                    if (count($orphanItems) < $limit) {
-                        $first = $pdo->query($sql . ' LIMIT 1')->fetchColumn();
-                        $orphanItems[] = [
-                            'gramps_id' => '',
-                            'title' => L('quality.orphan_in', $tbl, $col),
-                            'detail' => L('quality.orphan_count', (string)$n, (string)$first),
-                            'url' => '',
-                            'edit' => '',
-                        ];
-                    }
-                }
+            $found = quality_link_column_orphans($pdo, $tbl, $cols);
+            foreach ($found as $col => $info) {
+                $n = (int)($info['count'] ?? 0);
+                $sample = $info['sample'] !== null ? (string)$info['sample'] : '–';
+                $orphanAdd(L('quality.orphan_in', $tbl, (string)$col), $n, $sample);
             }
         }
         $add('orphan_links', 'quality.check_orphan_links', 'quality.check_orphan_links_desc',
@@ -367,6 +536,8 @@ function quality_checks(PDO $pdo, int $limit = 100): array
     }
 
     // 10) Dubletten nach Kategorie (identisch / wahrscheinlich / moeglich)
+    //     Personen/Familien ueber schnelle Ein-Pass-Statistiken, Orte ueber
+    //     die vorhandene (sehr schnelle) Orts-Dublettenlogik.
     try {
         require_once __DIR__ . '/merge_lib.php';
         $catLabels = [
@@ -375,36 +546,65 @@ function quality_checks(PDO $pdo, int $limit = 100): array
             'possible'  => ['quality.check_duplicates_possible', 'quality.check_duplicates_possible_desc'],
         ];
         $typeLabels = ['people' => 'quality.dup_type_people', 'families' => 'quality.dup_type_families', 'places' => 'quality.dup_type_places'];
+        $dupHits = ['identical' => [], 'likely' => [], 'possible' => []];
+        foreach (['people', 'families'] as $type) {
+            $stats = $type === 'people'
+                ? quality_people_duplicate_stats($pdo)
+                : quality_family_duplicate_stats($pdo);
+            foreach ($catLabels as $sev => $_lbl) {
+                $n = (int)($stats['counts'][$sev] ?? 0);
+                if ($n > 0) {
+                    $dupHits[$sev][$type] = [
+                        'count' => $n,
+                        'sample' => (string)($stats['samples'][$sev] ?? ''),
+                    ];
+                }
+            }
+        }
+        $places = [];
+        try {
+            $res = merge_duplicates_page($pdo, 'places', 0, 0, '');
+            foreach ((array)($res['groups'] ?? []) as $g) {
+                $sev = (string)($g['severity'] ?? '');
+                if (!isset($dupHits[$sev])) {
+                    continue;
+                }
+                if (!isset($dupHits[$sev]['places'])) {
+                    $dupHits[$sev]['places'] = ['count' => 0, 'sample' => ''];
+                }
+                $dupHits[$sev]['places']['count']++;
+                if ($dupHits[$sev]['places']['sample'] === '') {
+                    $labels = [];
+                    foreach ((array)($g['items'] ?? []) as $it) {
+                        $label = (string)($it['label'] ?? '');
+                        if ($label !== '') {
+                            $labels[] = $label;
+                        }
+                        if (count($labels) >= 3) {
+                            break;
+                        }
+                    }
+                    $dupHits[$sev]['places']['sample'] = implode(', ', $labels);
+                }
+            }
+            unset($res);
+        } catch (Throwable $e) {
+        }
         foreach ($catLabels as $cat => [$lblKey, $descKey]) {
             $total = 0;
             $items = [];
             foreach ($typeLabels as $type => $typeKey) {
-                try {
-                    $res = merge_duplicates_page($pdo, $type, 3, 0, $cat);
-                    $n = (int)($res['total'] ?? 0);
-                } catch (Throwable $e) {
-                    $n = 0;
-                    $res = ['groups' => []];
-                }
+                $n = (int)($dupHits[$cat][$type]['count'] ?? 0);
                 if ($n <= 0) {
                     continue;
                 }
                 $total += $n;
-                $sample = '';
-                $groups = (array)($res['groups'] ?? []);
-                if ($groups) {
-                    $g = $groups[0];
-                    $labels = [];
-                    foreach ((array)($g['items'] ?? []) as $it) {
-                        $labels[] = (string)($it['label'] ?? '');
-                    }
-                    $sample = ' – ' . implode(', ', array_filter($labels));
-                }
+                $sample = (string)($dupHits[$cat][$type]['sample'] ?? '');
                 $url = 'duplicates.php?type=' . urlencode($type) . '&category=' . urlencode($cat);
                 $items[] = [
                     'gramps_id' => '',
                     'title' => L($typeKey),
-                    'detail' => L('quality.duplicate_groups', (string)$n) . $sample,
+                    'detail' => L('quality.duplicate_groups', (string)$n) . ($sample !== '' ? ' – ' . $sample : ''),
                     'url' => $url,
                     'edit' => $url,
                 ];
@@ -458,4 +658,22 @@ function quality_export_csv(PDO $pdo, string $onlyKey = ''): string
     $csv = (string)stream_get_contents($fh);
     fclose($fh);
     return $csv;
+}
+
+/**
+ * Gecachte Qualitaetspruefung fuer die Anzeige (app_cache, Invalidierung
+ * ueber app_data_revision()/app_cache_clear()). Der erste Aufruf berechnet
+ * frisch, weitere Aufrufe innerhalb der TTL liefern sofort das Ergebnis.
+ */
+function quality_checks_cached(PDO $pdo, int $limit = 100, int $ttl = 300): array
+{
+    if (!function_exists('app_cache_remember') || !function_exists('app_data_revision')) {
+        return quality_checks($pdo, $limit);
+    }
+    $limit = max(1, $limit);
+    $key = 'quality:checks:v2:' . $limit . ':' . (string)app_data_revision();
+    $val = app_cache_remember($key, max(30, min(3600, $ttl)), static function () use ($pdo, $limit): array {
+        return quality_checks($pdo, $limit);
+    });
+    return is_array($val) ? $val : quality_checks($pdo, $limit);
 }

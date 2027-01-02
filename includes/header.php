@@ -93,7 +93,6 @@ function nav_link(string $href, string $label, string $key, string $active, stri
                 $navGroups['nav.section.plan'][] = ['tasks.php', L('nav.tasks'), 'tasks', ui_icon('tasks')];
                 if (!is_privacy_restricted()) {
                     $navGroups['nav.section.plan'][] = ['quality.php', L('nav.quality'), 'quality', ui_icon('reports')];
-                    $navGroups['nav.section.manage'][] = ['duplicates.php', L('nav.duplicates'), 'duplicates', ui_icon('duplicates')];
                     $navGroups['nav.section.manage'][] = ['importexport.php', L('nav.import_export'), 'importexport', ui_icon('importexport')];
                 }
                 $navGroups['nav.section.manage'][] = ['trash.php', L('nav.trash'), 'trash', ui_icon('trash')];

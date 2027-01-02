@@ -20,7 +20,7 @@ if (($_GET['export'] ?? '') === 'csv') {
     exit;
 }
 
-$checks = quality_checks($pdo);
+$checks = quality_checks_cached($pdo);
 if ($only !== '' && !isset($checks[$only])) {
     $only = '';
 }
@@ -59,6 +59,7 @@ include __DIR__ . '/includes/header.php';
         </select>
         <noscript><button type="submit" class="btn btn-sm"><?= e(L('common.filter')) ?></button></noscript>
         <a class="btn btn-sm btn-outline" href="quality.php?export=csv<?= $only !== '' ? '&amp;check=' . urlencode($only) : '' ?>">&#11015; <?= e(L('quality.export_csv')) ?></a>
+        <a class="btn btn-sm btn-outline" href="duplicates.php">&#128269; <?= e(L('nav.duplicates')) ?></a>
     </form>
 </div>
 
