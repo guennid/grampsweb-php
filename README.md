@@ -80,14 +80,25 @@ Webspace oder mit XAMPP/LAMP läuft.
    Französisch und Spanisch; die gewählte Sprache wird Standardsprache der
    Website und für das neu angelegte Administratorkonto gespeichert.
 
-**Nightly-Installationspaket:** Der GitHub-Actions-Workflow
-`.github/workflows/nightly-install-zip.yml` erstellt jede Nacht (ca. 02:15 UTC)
-sowie bei manuellem Start ein Installations-ZIP ohne Test-/Entwicklungsdateien
-(`test/`, `.github/`, Composer/PHPStan usw.). Download unter **Releases →
-„Nightly Build“ → `grampsweb-php-nightly.zip`** (dazu `.sha256`; tagesaktuelles
-ZIP zusätzlich 14 Tage als Actions-Artifact). Das Archiv entpackt sich in den
-Ordner `grampsweb-php/` mit `install.php`, `config.php`, `sql/schema.sql`,
-Medien-/Log-Schutzdateien und der vollständigen Anwendung.
+**Beta-Installationspaket (bei jedem Push):** Der GitHub-Actions-Workflow
+`.github/workflows/release.yml` erstellt nach jedem erfolgreichen CI-Lauf auf
+`main` (und bei manuellem Start) ein Installations-ZIP ohne
+Test-/Entwicklungsdateien (`test/`, `.github/`, Composer/PHPStan usw.).
+Download im GitHub-Release **„Beta“** (Prerelease):
+`grampsweb-php-beta.zip` (immer die neueste Beta) sowie die versionierte Datei
+`grampsweb-php-<VERSION>-build.<BUILD>.zip`, jeweils mit `.sha256`; zusätzlich
+bleibt das ZIP 30 Tage als Actions-Artifact verfügbar. Das Archiv entpackt sich
+in den Ordner `grampsweb-php/` mit `install.php`, `config.php`,
+`sql/schema.sql`, Medien-/Log-Schutzdateien und der vollständigen Anwendung.
+
+**Versionierung:** Die Anwendungsversion steht zentral in `VERSION`
+(aktuell Beta `0.9.0-beta.1`) und wird nur bei Bedarf manuell erhöht
+(SemVer, z. B. `0.9.0-beta.2` oder `1.0.0`). Die **Build-Nummer** wird vom
+Paket-Workflow automatisch pro Lauf hochgezählt (GitHub-Run-Nummer) und als
+`BUILD` ins Installationspaket geschrieben. Version und Build werden in der
+Seitenleiste (Fußbereich), auf der Anmeldeseite und im Systemstatus
+(`admin.php?section=system`) angezeigt. In einer reinen Git-/Live-Installation
+ohne `BUILD`-Datei wird nur die Version angezeigt.
 
 **Schema:** Der Installer (`includes/install_lib.php`, `install_apply_schema()`) spielt
 `sql/schema.sql` (55 Basistabellen) ein und ergänzt danach über

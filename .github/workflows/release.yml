@@ -1,0 +1,189 @@
+name: Beta-Installationspaket
+
+# Nach jedem erfolgreichen CI-Lauf auf main wird ein Installations-ZIP gebaut
+# und im rollierenden Prerelease "Beta" bereitgestellt. Manueller Start moeglich.
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: install-package-main
+  cancel-in-progress: false
+
+jobs:
+  package:
+    name: Installations-ZIP bauen und bereitstellen
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 1
+
+      - name: Determine version and build
+        id: meta
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          VERSION="$(tr -d '\r\n' < VERSION)"
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "Ungueltige VERSION-Datei: $VERSION" >&2
+            exit 1
+          fi
+          SHORT_SHA="$(git rev-parse --short HEAD)"
+          {
+            echo "version=$VERSION"
+            echo "build=$BUILD_NUMBER"
+            echo "short_sha=$SHORT_SHA"
+          } >> "$GITHUB_OUTPUT"
+          echo "Version $VERSION, Build $BUILD_NUMBER, Commit $SHORT_SHA"
+
+      - name: Build install zip
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          BUILD: ${{ steps.meta.outputs.build }}
+          SHORT_SHA: ${{ steps.meta.outputs.short_sha }}
+        run: |
+          set -euo pipefail
+          STAGE="$RUNNER_TEMP/stage"
+          rm -rf "$STAGE"
+          mkdir -p "$STAGE/grampsweb-php"
+          # export-ignore in .gitattributes blendet test/, .github/ und Entwicklungsdateien aus
+          git archive --format=tar HEAD | tar -x -C "$STAGE/grampsweb-php"
+          printf 'build=%s\nversion=%s\ncommit=%s\ndate=%s\n' \
+            "$BUILD" "$VERSION" "$SHORT_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            > "$STAGE/grampsweb-php/BUILD"
+          ZIP_VERSIONED="grampsweb-php-${VERSION}-build.${BUILD}.zip"
+          ZIP_LATEST="grampsweb-php-beta.zip"
+          (cd "$STAGE" && zip -qr "$GITHUB_WORKSPACE/$ZIP_VERSIONED" grampsweb-php)
+          (cd "$STAGE" && zip -qr "$GITHUB_WORKSPACE/$ZIP_LATEST" grampsweb-php)
+          (cd "$GITHUB_WORKSPACE" \
+            && sha256sum "$ZIP_VERSIONED" > "$ZIP_VERSIONED.sha256" \
+            && sha256sum "$ZIP_LATEST" > "$ZIP_LATEST.sha256")
+          {
+            echo "ZIP_VERSIONED=$ZIP_VERSIONED"
+            echo "ZIP_LATEST=$ZIP_LATEST"
+          } >> "$GITHUB_ENV"
+          ls -lh "$ZIP_VERSIONED" "$ZIP_VERSIONED.sha256" "$ZIP_LATEST" "$ZIP_LATEST.sha256"
+
+      - name: Validate zip contents
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          BUILD: ${{ steps.meta.outputs.build }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          import sys
+          import zipfile
+
+          z = zipfile.ZipFile('grampsweb-php-beta.zip')
+          names = set(z.namelist())
+          required = [
+              'grampsweb-php/VERSION',
+              'grampsweb-php/BUILD',
+              'grampsweb-php/install.php',
+              'grampsweb-php/config.php',
+              'grampsweb-php/includes/functions.php',
+              'grampsweb-php/sql/schema.sql',
+              'grampsweb-php/assets/css/style.css',
+              'grampsweb-php/lang/de.php',
+              'grampsweb-php/.htaccess',
+              'grampsweb-php/logs/.htaccess',
+              'grampsweb-php/assets/media/.htaccess',
+          ]
+          forbidden_exact = {
+              'grampsweb-php/config.db.php',
+              'grampsweb-php/includes/websync_jwt.key',
+              'grampsweb-php/.gitignore',
+              'grampsweb-php/.gitattributes',
+              'grampsweb-php/phpstan.neon',
+              'grampsweb-php/composer.json',
+              'grampsweb-php/composer.lock',
+          }
+          missing = [p for p in required if p not in names]
+          forbidden = sorted(
+              n for n in names
+              if n in forbidden_exact
+              or n.startswith((
+                  'grampsweb-php/test/',
+                  'grampsweb-php/.github/',
+                  'grampsweb-php/.git/',
+                  'grampsweb-php/vendor/',
+              ))
+          )
+          expected_version = os.environ['VERSION']
+          expected_build = os.environ['BUILD']
+          version = z.read('grampsweb-php/VERSION').decode('utf-8').strip()
+          build_lines = z.read('grampsweb-php/BUILD').decode('utf-8').splitlines()
+          errors = []
+          if missing:
+              errors.append(f'missing: {missing}')
+          if forbidden:
+              errors.append(f'forbidden: {forbidden[:30]}')
+          if version != expected_version:
+              errors.append(f'VERSION mismatch: {version!r} != {expected_version!r}')
+          if f'build={expected_build}' not in build_lines:
+              errors.append(f'BUILD mismatch: {build_lines!r}')
+          if errors:
+              print('\n'.join(errors))
+              sys.exit(1)
+          print(f'ZIP OK: {len(names)} entries, version {version}, build {expected_build}')
+          PY
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: grampsweb-php-${{ steps.meta.outputs.version }}-build.${{ steps.meta.outputs.build }}
+          path: |
+            ${{ env.ZIP_VERSIONED }}
+            ${{ env.ZIP_VERSIONED }}.sha256
+            ${{ env.ZIP_LATEST }}
+            ${{ env.ZIP_LATEST }}.sha256
+          retention-days: 30
+
+      - name: Update beta release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          BUILD: ${{ steps.meta.outputs.build }}
+          SHORT_SHA: ${{ steps.meta.outputs.short_sha }}
+        run: |
+          set -euo pipefail
+          TARGET_SHA="$(git rev-parse HEAD)"
+          DATE_UTC="$(date -u +'%Y-%m-%d %H:%M UTC')"
+          TITLE="Beta ${VERSION} (Build ${BUILD})"
+          NOTES="$(printf '%s\n' \
+            "Automatisch erstelltes Installationspaket (Beta)." \
+            "" \
+            "- Version: ${VERSION}" \
+            "- Build: ${BUILD}" \
+            "- Commit: ${SHORT_SHA}" \
+            "- Erstellt: ${DATE_UTC}" \
+            "" \
+            "Download: grampsweb-php-beta.zip (immer die neueste Beta) oder ${ZIP_VERSIONED}." \
+            "SHA-256-Pruefsummen liegen jeweils als .sha256 daneben." \
+            "Enthalten sind nur die Installationsdateien; test/, .github/ und Composer-/PHPStan-Dateien fehlen bewusst." \
+            "Nach dem Entpacken install.php im Browser aufrufen.")"
+          if gh release view beta >/dev/null 2>&1; then
+            gh release edit beta --title "$TITLE" --notes "$NOTES"
+          else
+            gh release create beta --target "$TARGET_SHA" --title "$TITLE" --prerelease --notes "$NOTES"
+          fi
+          gh release upload beta \
+            "$ZIP_VERSIONED" "$ZIP_VERSIONED.sha256" "$ZIP_LATEST" "$ZIP_LATEST.sha256" --clobber
+          echo "Release: https://github.com/${GITHUB_REPOSITORY}/releases/download/beta/${ZIP_LATEST}"

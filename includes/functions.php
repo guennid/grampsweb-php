@@ -1260,6 +1260,49 @@ function L(string $key, string ...$args): string
 }
 
 /** Darf der aktuelle Benutzer Inhalte bearbeiten/pflelegen? */
+/** Version der Anwendung aus der Datei VERSION (z. B. 0.9.0-beta.1). */
+function app_version(): string
+{
+    static $version = null;
+    if ($version === null) {
+        $raw = @file_get_contents(__DIR__ . '/../VERSION');
+        $version = $raw !== false ? trim($raw) : '';
+        if ($version === '') {
+            $version = '0.0.0-dev';
+        }
+    }
+    return $version;
+}
+
+/** Build-Nummer aus der im Installationspaket enthaltenen Datei BUILD (leer ohne Paket). */
+function app_build(): string
+{
+    static $build = null;
+    if ($build === null) {
+        $build = '';
+        $raw = @file_get_contents(__DIR__ . '/../BUILD');
+        if ($raw !== false) {
+            if (preg_match('/^\s*build\s*=\s*([A-Za-z0-9._-]+)/mi', $raw, $m)) {
+                $build = $m[1];
+            } elseif (preg_match('/^\s*([0-9]+)\s*$/', $raw, $m)) {
+                $build = $m[1];
+            }
+        }
+    }
+    return $build;
+}
+
+/** Anzeigetext fuer Version und Build (lokalisiert). */
+function app_version_label(): string
+{
+    $version = app_version();
+    $build = app_build();
+    if ($build !== '') {
+        return L('app.version_build', $version, $build);
+    }
+    return L('app.version', $version);
+}
+
 function is_editor(): bool
 {
     $u = current_user();

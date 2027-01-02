@@ -237,6 +237,7 @@ if ($step === '2fa' && !empty($_SESSION['2fa_user_id'])) {
         <a href="register.php"><strong><?= e(L('login.register_now')) ?></strong></a>
     </p>
     <?php endif; ?>
+    <p class="login-hint u-margin-bottom-0 app-version"><?= e(app_version_label()) ?></p>
 </div>
 
 </body>

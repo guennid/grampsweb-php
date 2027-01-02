@@ -1982,4 +1982,6 @@ return [
     'duplicates.context_close' => 'Close',
     'duplicates.compare_btn' => 'Compare details (parents, children, events)',
     'duplicates.compare_col' => 'Field',
+    'app.version' => 'Version %s',
+    'app.version_build' => 'Version %s · Build %s',
 ];

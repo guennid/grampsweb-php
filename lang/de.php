@@ -1984,4 +1984,6 @@ return [
     'duplicates.context_close' => 'Schließen',
     'duplicates.compare_btn' => 'Details vergleichen (Eltern, Kinder, Ereignisse)',
     'duplicates.compare_col' => 'Merkmal',
+    'app.version' => 'Version %s',
+    'app.version_build' => 'Version %s · Build %s',
 ];

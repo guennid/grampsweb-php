@@ -1957,4 +1957,6 @@ return [
     'duplicates.context_close' => 'Chiudi',
     'duplicates.compare_btn' => 'Confronta dettagli (genitori, figli, eventi)',
     'duplicates.compare_col' => 'Caratteristica',
+    'app.version' => 'Versione %s',
+    'app.version_build' => 'Versione %s · Build %s',
 ];

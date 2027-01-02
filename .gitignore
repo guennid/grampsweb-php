@@ -1,6 +1,7 @@
 # Lokale Konfiguration mit Umgebungsdaten (nicht versionieren);
 # config.php (allgemeine Konfiguration) wird versioniert.
 config.db.php
+/BUILD
 /vendor/
 # Laufzeit erzeugtes Geheimnis fuer WebSync-JWT
 includes/websync_jwt.key

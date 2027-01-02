@@ -646,4 +646,13 @@ foreach ($reqChecks as $file => $needle) {
 }
 test_ok('Neue Seiten vorhanden und geschuetzt/verdrahtet', $allFilesOk);
 
+echo "== Version und Build ==\n";
+$versionRaw = trim((string)file_get_contents(__DIR__ . '/../VERSION'));
+test_ok('VERSION-Datei enthaelt Semver', preg_match('/^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/', $versionRaw) === 1, $versionRaw);
+test_ok('app_version liefert Inhalt der VERSION-Datei', app_version() === $versionRaw);
+test_ok('Versionsanzeige in Sidebar, Anmeldeseite und Systemstatus',
+    strpos((string)file_get_contents(__DIR__ . '/../includes/header.php'), 'app_version_label()') !== false
+    && strpos((string)file_get_contents(__DIR__ . '/../login.php'), 'app_version_label()') !== false
+    && strpos((string)file_get_contents(__DIR__ . '/../includes/system_status.php'), 'app_version_label()') !== false);
+
 test_finish();

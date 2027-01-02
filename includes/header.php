@@ -149,6 +149,9 @@ function nav_link(string $href, string $label, string $key, string $active, stri
                 <a href="login.php"><?= e(L('common.login')) ?></a>
             <?php endif; ?>
         </div>
+        <div class="sidebar-footer sidebar-version">
+            <span class="app-version"><?= e(app_version_label()) ?></span>
+        </div>
     </aside>
 
     <!-- Hauptbereich -->

@@ -35,6 +35,14 @@ laufenden Betrieb des Gramps-Web-Nachbaus (PHP/MySQL).
 6. Anmelden über `login.php`; unter **Verwaltung → Import/Export** Daten
    importieren.
 
+**Paket-Installation (Beta):** Fertige Installations-ZIPs stellt der
+GitHub-Actions-Workflow `.github/workflows/release.yml` nach jedem
+erfolgreichen CI-Lauf auf `main` im Release **„Beta“** bereit
+(`grampsweb-php-beta.zip` sowie versionierte Dateien mit Build-Nummer und
+`.sha256`-Prüfsummen). Die Version steht in `VERSION`, die Build-Nummer wird
+automatisch vergeben; beide werden in der Seitenleiste, auf der Anmeldeseite
+und im Systemstatus angezeigt.
+
 Das Basisschema umfasst 55 Tabellen (`sql/schema.sql`); der Installer führt über
 `includes/install_lib.php` (`install_apply_schema()`) zusätzlich `GrampsImporter::ensureSchema()`
 und die Modul-Migrationen (`dna_ensure_schema()`, `ws_ensure_schema()`,

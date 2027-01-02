@@ -75,7 +75,8 @@ $fmtTime = static function (string $dt): string {
 <div class="card">
     <h3 class="u-margin-top-0"><?= e(L('sys.php_heading')) ?></h3>
     <p class="u-margin-0-0-12px u-color-text-dim u-font-size-13px">
-        PHP <strong><?= e($phpInfo['version']) ?></strong>
+        <span class="app-version"><?= e(app_version_label()) ?></span>
+        &middot; PHP <strong><?= e($phpInfo['version']) ?></strong>
         &middot; SAPI: <?= e($phpInfo['sapi']) ?>
         &middot; memory_limit: <?= e($phpInfo['memory_limit']) ?>
         &middot; max_execution_time: <?= e($phpInfo['max_execution_time']) ?> s
