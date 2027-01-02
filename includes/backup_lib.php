@@ -16,6 +16,19 @@ require_once __DIR__ . '/maintenance_lib.php';
 
 /* ------------------------------------------------------------ Pfade/Helfer */
 
+/**
+ * PDO-Attribut fuer gepufferte/ungepufferte Abfragen. Ab PHP 8.5 ist die
+ * Konstante PDO::MYSQL_ATTR_USE_BUFFERED_QUERY deprecated; Pdo\Mysql wird
+ * bevorzugt, auf PHP 7.4-8.4 bleibt die klassische PDO-Konstante aktiv.
+ */
+function backup_pdo_buffered_attr(): int
+{
+    if (defined('Pdo\\Mysql::ATTR_USE_BUFFERED_QUERY')) {
+        return (int)constant('Pdo\\Mysql::ATTR_USE_BUFFERED_QUERY');
+    }
+    return (int)PDO::MYSQL_ATTR_USE_BUFFERED_QUERY;
+}
+
 /** Geschuetzter Backup-Ordner (Umgebung GRAMPS_BACKUP_DIR hat Vorrang). */
 function backup_dir(): string
 {
@@ -675,6 +688,7 @@ function backup_dump_database(PDO $pdo, string $gzPath): array
         }
     };
     $useUnbuffered = false;
+    $bufferedAttr = backup_pdo_buffered_attr();
     try {
         $dbName = (string)$pdo->query('SELECT DATABASE()')->fetchColumn();
         $write("-- Gramps-Web Backup\n");
@@ -693,9 +707,9 @@ function backup_dump_database(PDO $pdo, string $gzPath): array
         sort($tables, SORT_STRING);
         $manifestTables = [];
         $batchSize = 500;
-        if (defined('PDO::MYSQL_ATTR_USE_BUFFERED_QUERY')) {
+        if (defined('Pdo\\Mysql::ATTR_USE_BUFFERED_QUERY') || defined('PDO::MYSQL_ATTR_USE_BUFFERED_QUERY')) {
             try {
-                $pdo->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, false);
+                $pdo->setAttribute($bufferedAttr, false);
                 $useUnbuffered = true;
             } catch (Throwable $e) {
                 $useUnbuffered = false;
@@ -768,7 +782,7 @@ function backup_dump_database(PDO $pdo, string $gzPath): array
     } finally {
         if ($useUnbuffered) {
             try {
-                $pdo->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, true);
+                $pdo->setAttribute($bufferedAttr, true);
             } catch (Throwable $e) {
                 // ignorieren
             }

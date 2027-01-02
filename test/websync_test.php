@@ -59,7 +59,9 @@ function http(string $method, string $url, ?array $body = null, array $headers =
     $resp = curl_exec($ch);
     $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
     $err  = curl_error($ch);
-    curl_close($ch);
+    if (PHP_VERSION_ID < 80000) {
+        curl_close($ch);
+    }
     return [
         'code' => $code,
         'body' => $resp === false ? $err : (string)$resp,
@@ -79,7 +81,9 @@ function http_raw(string $method, string $url, string $bytes, array $headers = [
     ]);
     $resp = curl_exec($ch);
     $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-    curl_close($ch);
+    if (PHP_VERSION_ID < 80000) {
+        curl_close($ch);
+    }
     return ['code' => $code, 'body' => $resp === false ? '' : (string)$resp];
 }
 

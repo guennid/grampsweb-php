@@ -66,7 +66,9 @@ if (function_exists('imagecreatetruecolor')) {
     $bg = imagecolorallocate($im, 40, 120, 200);
     imagefilledrectangle($im, 0, 0, 799, 399, $bg);
     imagepng($im, $src);
-    imagedestroy($im);
+    if (PHP_VERSION_ID < 80000) {
+        imagedestroy($im);
+    }
 } else {
     // 1x1-PNG als gueltige Bilddatei fuer den Fallback-Test
     file_put_contents($src, (string)base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/lWQ8WQAAAABJRU5ErkJggg=='));

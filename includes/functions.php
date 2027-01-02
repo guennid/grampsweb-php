@@ -1848,8 +1848,10 @@ function media_generate_thumbnail(string $source, string $target, int $max = 0, 
                         } elseif ($format === 'jpg' && function_exists('imagejpeg')) {
                             $ok = @imagejpeg($dst, $tmp, 82);
                         }
-                        imagedestroy($dst);
-                        imagedestroy($src);
+                        if (PHP_VERSION_ID < 80000) {
+                            imagedestroy($dst);
+                            imagedestroy($src);
+                        }
                         if ($ok && is_file($tmp) && (int)@filesize($tmp) > 0) {
                             if (@rename($tmp, $target)) {
                                 return true;
@@ -1858,10 +1860,10 @@ function media_generate_thumbnail(string $source, string $target, int $max = 0, 
                         } else {
                             @unlink($tmp);
                         }
-                    } else {
+                    } elseif (PHP_VERSION_ID < 80000) {
                         imagedestroy($src);
                     }
-                } else {
+                } elseif (PHP_VERSION_ID < 80000) {
                     imagedestroy($src);
                 }
             }
