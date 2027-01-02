@@ -122,7 +122,7 @@ $row = test_row($pdo, 'SELECT * FROM dna_tests WHERE id = ?', [$test1]);
 test_ok('Testfelder gespeichert', $row !== null && $row['name'] === 'Peter Autosomal'
     && $row['provider'] === 'ancestry' && $row['test_type'] === 'autosomal'
     && (int)$row['person_id'] === $pid['I1005'] && $row['kit_id'] === 'KIT-001'
-    && $row['test_date'] === '2024-05-01' && $row['created_by'] === $uids['editor']);
+    && $row['test_date'] === '2024-05-01' && (int)$row['created_by'] === $uids['editor']);
 
 $res = dna_test_save($pdo, null, [
     'name' => '',

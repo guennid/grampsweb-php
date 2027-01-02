@@ -325,7 +325,7 @@ $qid = mail_queue_add($pdo, 'empfaenger@example.test', 'Betreff', 'Inhalt mit Um
 test_ok('E-Mail in Warteschlange einreihen', $qid > 0);
 $qList = mail_queue_list($pdo, 50);
 test_ok('Warteschlange listet neue E-Mail', count($qList) >= 1 && (int)$qList[0]['id'] === $qid
-    && $qList[0]['status'] === 'queued' && $qList[0]['attempts'] === 0);
+    && $qList[0]['status'] === 'queued' && (int)$qList[0]['attempts'] === 0);
 $qRes = mail_process_queue($pdo, 5);
 test_ok('Deaktivierter Versand liefert Hinweis', $qRes['sent'] === 0 && $qRes['error'] !== '');
 $sendDisabled = mail_smtp_send($cfg0, 'empfaenger@example.test', 'Betreff', 'Text');
