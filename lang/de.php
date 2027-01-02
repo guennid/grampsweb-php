@@ -1958,4 +1958,10 @@ return [
     'users.email_updated' => 'E-Mail-Adresse gespeichert.',
     'users.err_email' => 'Ungültige E-Mail-Adresse.',
     'users.save_email' => 'E-Mail speichern',
+    'quality.orphan_detail_title' => 'Verwaiste Verknüpfungen',
+    'quality.orphan_detail_intro' => 'Detailansicht der verwaisten Verknüpfungen in %s (%s).',
+    'quality.orphan_detail_empty' => 'Keine verwaisten Verknüpfungen in dieser Gruppe.',
+    'quality.orphan_detail_total' => '%s verwaiste Verknüpfung(en)',
+    'quality.orphan_detail_condition' => 'Die Spalten zeigen die Verknüpfungszeilen, deren Zielobjekt nicht mehr existiert.',
+    'quality.orphan_detail_invalid' => 'Unbekannte Verknüpfungsgruppe.',
 ];

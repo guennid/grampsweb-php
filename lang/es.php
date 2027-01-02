@@ -1931,4 +1931,10 @@ return [
     'users.email_updated' => 'Dirección de correo electrónico guardada.',
     'users.err_email' => 'Dirección de correo electrónico no válida.',
     'users.save_email' => 'Guardar correo electrónico',
+    'quality.orphan_detail_title' => 'Vínculos huérfanos',
+    'quality.orphan_detail_intro' => 'Vista detallada de los vínculos huérfanos en %s (%s).',
+    'quality.orphan_detail_empty' => 'No hay vínculos huérfanos en este grupo.',
+    'quality.orphan_detail_total' => '%s vínculo(s) huérfano(s)',
+    'quality.orphan_detail_condition' => 'Las columnas muestran las filas de vínculo cuyo objeto de destino ya no existe.',
+    'quality.orphan_detail_invalid' => 'Grupo de vínculos desconocido.',
 ];

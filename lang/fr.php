@@ -1931,4 +1931,10 @@ return [
     'users.email_updated' => 'Adresse e-mail enregistrée.',
     'users.err_email' => 'Adresse e-mail invalide.',
     'users.save_email' => 'Enregistrer l\'e-mail',
+    'quality.orphan_detail_title' => 'Liens orphelins',
+    'quality.orphan_detail_intro' => 'Vue détaillée des liens orphelins dans %s (%s).',
+    'quality.orphan_detail_empty' => 'Aucun lien orphelin dans ce groupe.',
+    'quality.orphan_detail_total' => '%s lien(s) orphelin(s)',
+    'quality.orphan_detail_condition' => 'Les colonnes affichent les lignes de lien dont l’objet cible n’existe plus.',
+    'quality.orphan_detail_invalid' => 'Groupe de liens inconnu.',
 ];

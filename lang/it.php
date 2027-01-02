@@ -1931,4 +1931,10 @@ return [
     'users.email_updated' => 'Indirizzo e-mail salvato.',
     'users.err_email' => 'Indirizzo e-mail non valido.',
     'users.save_email' => 'Salva e-mail',
+    'quality.orphan_detail_title' => 'Collegamenti orfani',
+    'quality.orphan_detail_intro' => 'Vista dettagliata dei collegamenti orfani in %s (%s).',
+    'quality.orphan_detail_empty' => 'Nessun collegamento orfano in questo gruppo.',
+    'quality.orphan_detail_total' => '%s collegamento/i orfano/i',
+    'quality.orphan_detail_condition' => 'Le colonne mostrano le righe di collegamento il cui oggetto di destinazione non esiste più.',
+    'quality.orphan_detail_invalid' => 'Gruppo di collegamenti sconosciuto.',
 ];

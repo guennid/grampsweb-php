@@ -411,6 +411,7 @@ grampsweb-php/
 ├── map_geojson.php         # GeoJSON-Export der Kartendaten (Orte/Ereignisse/Bewegungen)
 ├── place_tree.php          # Hierarchische Ortsansicht (places.parent_id)
 ├── quality.php             # Datenqualitätszentrum (Prüfungen, Filter, CSV, Korrekturlink)
+├── quality_orphans.php     # Detailansicht verwaister Verknüpfungen (Zeilen je Gruppe, paginiert)
 ├── dna.php                 # DNA-Tests (Übersicht und Liste)
 ├── dna_test_edit.php       # DNA-Test anlegen/bearbeiten/löschen
 ├── dna_matches.php         # Match-Liste mit Suche, Filtern, gemeinsamen Vorfahren
@@ -965,6 +966,8 @@ entfernt, sofern sie nicht mehr referenziert ist.
   Verknüpfungen (Tags, Notizen, Objrefs, Zitat-/Kinder-/Assoziations-Tabellen),
   Dubletten nach Kategorie (identisch/wahrscheinlich/möglich, mit Direktlink
   zur Dublettenzentrale `duplicates.php`) und inkonsistente abgeleitete Tabellen.
+  Verwaiste Verknüpfungen lassen sich je Gruppe in `quality_orphans.php`
+  seitenweise im Detail ansehen (konkrete Verknüpfungszeilen mit Tabellenspalten).
   Jede Prüfung lässt sich filtern, als CSV exportieren und verlinkt auf Detail-/
   Korrekturseiten. Die Ergebnisse werden im App-Cache (Schlüssel mit
   Datenrevision, TTL 5 Minuten) vorgehalten und bei Datenänderungen invalidiert;

@@ -233,6 +233,111 @@ function quality_family_duplicate_stats(PDO $pdo): array
     return $out;
 }
 
+/** Gemeinsame ref_type-/obj_type-Zuordnung fuer Verknuepfungspruefungen. */
+function quality_ref_map(): array
+{
+    $map = derived_ref_tables();
+    return array_merge($map, [
+        'people' => 'people', 'families' => 'families', 'events' => 'events',
+        'places' => 'places', 'sources' => 'sources', 'citations' => 'citations',
+        'repositories' => 'repositories', 'notes' => 'notes', 'name' => 'person_names',
+    ]);
+}
+
+/** Link-Tabellen mit Fremdschluessel-Spalten und ihren Zieltabellen. */
+function quality_orphan_link_columns(): array
+{
+    return [
+        'person_citations'     => ['person_id' => 'people', 'citation_id' => 'citations'],
+        'event_citations'      => ['event_id' => 'events', 'citation_id' => 'citations'],
+        'family_citations'     => ['family_id' => 'families', 'citation_id' => 'citations'],
+        'place_citations'      => ['place_id' => 'places', 'citation_id' => 'citations'],
+        'name_citations'       => ['name_id' => 'person_names', 'citation_id' => 'citations'],
+        'childref_citations'   => ['family_id' => 'families', 'child_id' => 'people', 'citation_id' => 'citations'],
+        'family_children'      => ['family_id' => 'families', 'child_id' => 'people'],
+        'person_associations'  => ['person_id' => 'people', 'other_id' => 'people'],
+    ];
+}
+
+/** Detailansicht verwaister Verknuepfungen einer Gruppe (Tabelle + Art/Spalte). */
+function quality_orphan_detail(PDO $pdo, string $table, string $ref, int $page = 1, int $perPage = 100): array
+{
+    require_once __DIR__ . '/derived_lib.php';
+    $page = max(1, $page);
+    $perPage = max(1, min(500, $perPage));
+    $out = [
+        'ok' => false, 'table' => $table, 'ref' => $ref, 'count' => 0, 'rows' => [],
+        'columns' => [], 'page' => 1, 'page_count' => 1, 'per_page' => $perPage,
+        'error' => L('quality.orphan_detail_invalid'),
+    ];
+    if (!preg_match('/^[A-Za-z0-9_]+$/', $table) || $ref === '' || !quality_table_exists($pdo, $table)) {
+        return $out;
+    }
+    $refMap = quality_ref_map();
+    $cond = '';
+    $params = [];
+    $order = '';
+    if (in_array($table, ['tag_links', 'note_links'], true)) {
+        if (!isset($refMap[$ref]) || !quality_table_exists($pdo, $refMap[$ref])) {
+            return $out;
+        }
+        $target = $refMap[$ref];
+        $cond = 'l.ref_type = ? AND NOT EXISTS (SELECT 1 FROM `' . $target . '` t WHERE t.id = l.ref_id)';
+        $params = [$ref];
+        $order = $table === 'tag_links' ? 'l.tag_id, l.ref_id' : 'l.note_id, l.ref_id';
+    } elseif ($table === 'object_objrefs') {
+        if ($ref === 'media') {
+            $cond = 'l.media_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM media m WHERE m.id = l.media_id)';
+            $order = 'l.id';
+        } else {
+            if (!isset($refMap[$ref]) || !quality_table_exists($pdo, $refMap[$ref])) {
+                return $out;
+            }
+            $target = $refMap[$ref];
+            $cond = 'l.obj_type = ? AND NOT EXISTS (SELECT 1 FROM `' . $target . '` t WHERE t.id = l.obj_id)';
+            $params = [$ref];
+            $order = 'l.id';
+        }
+    } else {
+        $cols = quality_orphan_link_columns();
+        if (!isset($cols[$table]) || !isset($cols[$table][$ref])) {
+            return $out;
+        }
+        $target = $cols[$table][$ref];
+        if (!quality_table_exists($pdo, $target)) {
+            return $out;
+        }
+        $cond = 'l.`' . $ref . '` IS NOT NULL AND NOT EXISTS (SELECT 1 FROM `' . $target . '` t WHERE t.id = l.`' . $ref . '`)';
+        $firstCol = (string)array_key_first($cols[$table]);
+        $order = 'l.`' . $firstCol . '`';
+    }
+    try {
+        $st = $pdo->prepare('SELECT COUNT(*) FROM `' . $table . '` l WHERE ' . $cond);
+        $st->execute($params);
+        $count = (int)$st->fetchColumn();
+        $pageCount = max(1, (int)ceil($count / $perPage));
+        if ($page > $pageCount) {
+            $page = $pageCount;
+        }
+        $offset = ($page - 1) * $perPage;
+        $sql = 'SELECT l.* FROM `' . $table . '` l WHERE ' . $cond . ' ORDER BY ' . $order
+            . ' LIMIT ' . $perPage . ' OFFSET ' . $offset;
+        $st = $pdo->prepare($sql);
+        $st->execute($params);
+        $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+        $out['ok'] = true;
+        $out['count'] = $count;
+        $out['rows'] = $rows;
+        $out['columns'] = $rows ? array_map('strval', array_keys($rows[0])) : [];
+        $out['page'] = $page;
+        $out['page_count'] = $pageCount;
+        $out['error'] = '';
+    } catch (Throwable $e) {
+        $out['error'] = L('quality.orphan_detail_invalid');
+    }
+    return $out;
+}
+
 function quality_checks(PDO $pdo, int $limit = 100): array
 {
     $checks = [];
@@ -473,7 +578,7 @@ function quality_checks(PDO $pdo, int $limit = 100): array
     try {
         $orphanCount = 0;
         $orphanItems = [];
-        $orphanAdd = static function (string $title, int $n, string $sample) use (&$orphanCount, &$orphanItems, $limit): void {
+        $orphanAdd = static function (string $title, int $n, string $sample, string $url = '') use (&$orphanCount, &$orphanItems, $limit): void {
             if ($n <= 0) {
                 return;
             }
@@ -483,17 +588,12 @@ function quality_checks(PDO $pdo, int $limit = 100): array
                     'gramps_id' => '',
                     'title' => $title,
                     'detail' => L('quality.orphan_count', (string)$n, $sample),
-                    'url' => '',
+                    'url' => $url,
                     'edit' => '',
                 ];
             }
         };
-        $refMap = derived_ref_tables();
-        $refMap = array_merge($refMap, [
-            'people' => 'people', 'families' => 'families', 'events' => 'events',
-            'places' => 'places', 'sources' => 'sources', 'citations' => 'citations',
-            'repositories' => 'repositories', 'notes' => 'notes', 'name' => 'person_names',
-        ]);
+        $refMap = quality_ref_map();
         foreach ([
             ['tag_links', 'ref_type', 'ref_id'],
             ['note_links', 'ref_type', 'ref_id'],
@@ -503,31 +603,35 @@ function quality_checks(PDO $pdo, int $limit = 100): array
             foreach ($found as $rt => $info) {
                 $n = (int)($info['count'] ?? 0);
                 $sample = $info['sample'] !== null ? (string)$info['sample'] : '–';
-                $orphanAdd(L('quality.orphan_in', $linkTable, (string)$rt), $n, $sample);
+                $orphanAdd(
+                    L('quality.orphan_in', $linkTable, (string)$rt),
+                    $n,
+                    $sample,
+                    'quality_orphans.php?table=' . rawurlencode($linkTable) . '&ref=' . rawurlencode((string)$rt)
+                );
             }
         }
         if (quality_table_exists($pdo, 'object_objrefs')) {
             $st = $pdo->query('SELECT COUNT(*) AS cnt, MIN(o.obj_id) AS sample FROM object_objrefs o LEFT JOIN media m ON m.id = o.media_id WHERE m.id IS NULL');
             $r = $st !== false ? $st->fetch(PDO::FETCH_ASSOC) : null;
-            $orphanAdd(L('quality.orphan_in', 'object_objrefs', 'media'), (int)($r['cnt'] ?? 0),
-                $r['sample'] !== null && isset($r['sample']) ? (string)$r['sample'] : '–');
+            $orphanAdd(
+                L('quality.orphan_in', 'object_objrefs', 'media'),
+                (int)($r['cnt'] ?? 0),
+                $r['sample'] !== null && isset($r['sample']) ? (string)$r['sample'] : '–',
+                'quality_orphans.php?table=object_objrefs&ref=media'
+            );
         }
-        $linkChecks = [
-            ['person_citations', ['person_id' => 'people', 'citation_id' => 'citations']],
-            ['event_citations', ['event_id' => 'events', 'citation_id' => 'citations']],
-            ['family_citations', ['family_id' => 'families', 'citation_id' => 'citations']],
-            ['place_citations', ['place_id' => 'places', 'citation_id' => 'citations']],
-            ['name_citations', ['name_id' => 'person_names', 'citation_id' => 'citations']],
-            ['childref_citations', ['family_id' => 'families', 'child_id' => 'people', 'citation_id' => 'citations']],
-            ['family_children', ['family_id' => 'families', 'child_id' => 'people']],
-            ['person_associations', ['person_id' => 'people', 'other_id' => 'people']],
-        ];
-        foreach ($linkChecks as [$tbl, $cols]) {
+        foreach (quality_orphan_link_columns() as $tbl => $cols) {
             $found = quality_link_column_orphans($pdo, $tbl, $cols);
             foreach ($found as $col => $info) {
                 $n = (int)($info['count'] ?? 0);
                 $sample = $info['sample'] !== null ? (string)$info['sample'] : '–';
-                $orphanAdd(L('quality.orphan_in', $tbl, (string)$col), $n, $sample);
+                $orphanAdd(
+                    L('quality.orphan_in', $tbl, (string)$col),
+                    $n,
+                    $sample,
+                    'quality_orphans.php?table=' . rawurlencode($tbl) . '&ref=' . rawurlencode((string)$col)
+                );
             }
         }
         $add('orphan_links', 'quality.check_orphan_links', 'quality.check_orphan_links_desc',

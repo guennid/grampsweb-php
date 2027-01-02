@@ -130,6 +130,30 @@ test_ok('Qualitaetsseite bietet Filter, Export und Login-Schutz',
     strpos($qualityPhp, 'require_login()') !== false && strpos($qualityPhp, 'export=csv') !== false
     && strpos($qualityPhp, "name=\"check\"") !== false
     && strpos($qualityPhp, 'quality_checks_cached') !== false);
+$orphanDetailUrl = '';
+foreach ((array)($checks['orphan_links']['items'] ?? []) as $oi) {
+    if (strpos((string)($oi['url'] ?? ''), 'quality_orphans.php?table=') === 0) {
+        $orphanDetailUrl = (string)$oi['url'];
+        break;
+    }
+}
+test_ok('Verwaiste Verknuepfungen verlinken auf Detailansicht', $orphanDetailUrl !== '',
+    json_encode($checks['orphan_links']['items'] ?? []));
+$orphanDetail = quality_orphan_detail($pdo, 'tag_links', 'person', 1, 100);
+test_ok('Detailansicht liefert konkrete verwaiste Zeilen',
+    !empty($orphanDetail['ok']) && (int)$orphanDetail['count'] >= 1
+    && count($orphanDetail['rows']) >= 1
+    && (int)($orphanDetail['rows'][0]['ref_id'] ?? 0) === 999999
+    && in_array('ref_type', $orphanDetail['columns'], true));
+$orphanBad1 = quality_orphan_detail($pdo, 'tag_links', 'quatsch');
+$orphanBad2 = quality_orphan_detail($pdo, 'users; DROP TABLE people', 'x');
+test_ok('Detailansicht lehnt unbekannte Gruppen und ungueltige Tabellen ab',
+    empty($orphanBad1['ok']) && empty($orphanBad2['ok']));
+$qualityOrphansPhp = (string)file_get_contents(__DIR__ . '/../quality_orphans.php');
+test_ok('Detailseite ist geschuetzt und seitenweise',
+    strpos($qualityOrphansPhp, 'require_login()') !== false
+    && strpos($qualityOrphansPhp, 'quality_orphan_detail') !== false
+    && strpos($qualityOrphansPhp, 'common.page_of') !== false);
 $headerPhpQ = (string)file_get_contents(__DIR__ . '/../includes/header.php');
 $qualityLibPhpQ = (string)file_get_contents(__DIR__ . '/../includes/quality_lib.php');
 test_ok('Dublettenzentrale nicht im Hauptmenue/Button, aber ueber Dublettenbefunde erreichbar',

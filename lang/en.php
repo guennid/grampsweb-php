@@ -1956,4 +1956,10 @@ return [
     'users.email_updated' => 'Email address saved.',
     'users.err_email' => 'Invalid email address.',
     'users.save_email' => 'Save email',
+    'quality.orphan_detail_title' => 'Orphaned links',
+    'quality.orphan_detail_intro' => 'Detailed view of orphaned links in %s (%s).',
+    'quality.orphan_detail_empty' => 'No orphaned links in this group.',
+    'quality.orphan_detail_total' => '%s orphaned link(s)',
+    'quality.orphan_detail_condition' => 'The columns show the link rows whose target object no longer exists.',
+    'quality.orphan_detail_invalid' => 'Unknown link group.',
 ];
