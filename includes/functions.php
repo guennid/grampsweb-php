@@ -375,10 +375,11 @@ function share_link_current(bool $refresh = false): ?array
         share_ensure_schema();
         $st = db()->prepare(
             'SELECT * FROM share_links
-              WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > NOW()
+              WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ?
               LIMIT 1'
         );
-        $st->execute([share_token_hash($token)]);
+        // Ablauf in PHP-Zeitzone vergleichen (Anlage nutzt ebenfalls date())
+        $st->execute([share_token_hash($token), date('Y-m-d H:i:s')]);
         $row = $st->fetch();
         if ($row) {
             $link = $row;
@@ -1526,6 +1527,8 @@ function media_path(string $fileName, ?string $dir = null): ?string
 function media_sanitize_file_name(string $name): string
 {
     $name = str_replace('\\', '/', $name);
+    // Windows-Laufwerkspraefix (z. B. C:/ oder a:) plattformunabhaengig entfernen
+    $name = (string)preg_replace('#^[A-Za-z]:#', '', $name);
     $name = basename($name);
     $clean = preg_replace('/[\x00-\x1F\x7F<>:"\/\\\\|?*]/u', '_', $name);
     if ($clean === null) {

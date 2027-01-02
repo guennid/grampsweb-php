@@ -80,9 +80,12 @@ test_ok('Medien- und Konfigurationsanzahl plausibel',
     json_encode($res['summary'] ?? []));
 
 $entries = backup_zip_scan((string)$zipPath);
-test_ok('ZIP enthaelt Manifest, SQL-Dump und Konfiguration',
-    isset($entries['manifest.json'], $entries['database.sql.gz'], $entries['config/config.php'],
-        $entries['config/config.db.php']));
+$configEntryOk = isset($entries['manifest.json'], $entries['database.sql.gz'], $entries['config/config.php'],
+    $entries['config/.htaccess']);
+if (is_file(__DIR__ . '/../config.db.php')) {
+    $configEntryOk = $configEntryOk && isset($entries['config/config.db.php']);
+}
+test_ok('ZIP enthaelt Manifest, SQL-Dump und Konfiguration', $configEntryOk);
 test_ok('ZIP enthaelt Medien inkl. Unterordner, ohne .thumbs-Cache',
     isset($entries['assets/media/foto eins.jpg'], $entries['assets/media/sub/notiz.txt'])
     && !isset($entries['assets/media/.thumbs/cache.jpg']));

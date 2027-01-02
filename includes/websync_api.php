@@ -124,6 +124,10 @@ function ws_b64u(string $bin): string
 /** Minimal-JWT (HS256) erzeugen */
 function ws_jwt(array $claims): string
 {
+    // Eindeutige Token-ID, damit zwei Tokens derselben Sekunde nicht kollidieren
+    if (!isset($claims['jti'])) {
+        $claims['jti'] = bin2hex(random_bytes(8));
+    }
     $header  = ws_b64u(json_encode(['alg' => 'HS256', 'typ' => 'JWT'], JSON_UNESCAPED_SLASHES));
     $payload = ws_b64u(json_encode($claims, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
     $sig     = ws_b64u(hash_hmac('sha256', $header . '.' . $payload, ws_jwt_secret(), true));

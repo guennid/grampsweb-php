@@ -1,0 +1,2 @@
+# Sprachdateien immer mit CRLF auschecken (UTF-8 ohne BOM, CRLF)
+lang/*.php text eol=crlf
