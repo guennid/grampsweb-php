@@ -84,6 +84,7 @@ function install_apply_schema(PDO $pdo, string $schemaFile): void
         'users' => ['email', 'totp_secret', 'totp_enabled', 'totp_recovery'],
         'tasks' => ['priority', 'reminder_sent_at'],
         'media' => ['ocr_text', 'ocr_status', 'ocr_updated_at', 'ocr_error'],
+        'dna_matches' => ['shared_with', 'leeds_group', 'leeds_manual'],
     ];
     foreach ($requiredColumns as $table => $cols) {
         $existing = [];

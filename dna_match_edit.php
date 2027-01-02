@@ -384,6 +384,8 @@ include __DIR__ . '/includes/header.php';
                                         $reasons[] = L('dna.shared_reason_cluster') . ': ' . substr($reason, 8);
                                     } elseif (strncmp($reason, 'segment:', 8) === 0) {
                                         $reasons[] = L('dna.shared_reason_segment') . ' Chr ' . substr($reason, 8);
+                                    } elseif ($reason === 'import') {
+                                        $reasons[] = L('dna.shared_reason_import');
                                     }
                                 }
                                 echo e(implode(', ', $reasons));

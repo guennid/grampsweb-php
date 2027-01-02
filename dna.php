@@ -89,7 +89,7 @@ include __DIR__ . '/includes/header.php';
                         <th><?= e(L('dna.col_date')) ?></th>
                         <th><?= e(L('dna.col_matches')) ?></th>
                         <?php if (is_editor()): ?>
-                            <th class="u-width-200px"><?= e(L('common.actions')) ?></th>
+                            <th class="u-width-300px"><?= e(L('common.actions')) ?></th>
                         <?php endif; ?>
                     </tr>
                 </thead>
@@ -144,6 +144,7 @@ include __DIR__ . '/includes/header.php';
                                 <div class="u-display-flex u-gap-6px u-flex-wrap-wrap">
                                     <a class="btn btn-sm btn-outline" href="dna_test_edit.php?id=<?= $tid ?>"><?= e(L('common.edit')) ?></a>
                                     <a class="btn btn-sm btn-outline" href="dna_matches.php?test_id=<?= $tid ?>"><?= e(L('dna.tab_matches')) ?></a>
+                                    <a class="btn btn-sm btn-outline" href="dna_import.php?test_id=<?= $tid ?>"><?= e(L('dna.import_link')) ?></a>
                                 </div>
                             </td>
                         <?php endif; ?>

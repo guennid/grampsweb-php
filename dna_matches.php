@@ -35,7 +35,13 @@ $msgMap = [
 ];
 $flash = '';
 $msg = (string)($_GET['msg'] ?? '');
-if (isset($msgMap[$msg])) {
+if ($msg === 'imported') {
+    $flash = L('dna.import_done',
+        (string)(int)($_GET['new'] ?? 0),
+        (string)(int)($_GET['dup'] ?? 0),
+        (string)(int)($_GET['invalid'] ?? 0),
+        (string)(int)($_GET['assigned'] ?? 0));
+} elseif (isset($msgMap[$msg])) {
     $flash = L($msgMap[$msg]);
 }
 
@@ -58,7 +64,10 @@ include __DIR__ . '/includes/header.php';
             <p class="u-margin-0 u-font-size-13px u-color-text-dim"><?= e(L('dna.matches_intro')) ?></p>
         </div>
         <?php if (is_editor()): ?>
-            <a class="btn" href="<?= e($newMatchHref) ?>">&#43; <?= e(L('dna.new_match')) ?></a>
+            <div class="u-display-flex u-gap-8px u-flex-wrap-wrap">
+                <a class="btn btn-outline" href="dna_import.php<?= $filters['test_id'] > 0 ? '?test_id=' . (int)$filters['test_id'] : '' ?>">&#11015; <?= e(L('dna.import_link')) ?></a>
+                <a class="btn" href="<?= e($newMatchHref) ?>">&#43; <?= e(L('dna.new_match')) ?></a>
+            </div>
         <?php endif; ?>
     </div>
 </div>

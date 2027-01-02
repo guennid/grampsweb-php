@@ -103,7 +103,7 @@
 
 - Jeder neue UI-Text in **allen fünf** Sprachdateien `lang/de.php`,
   `lang/en.php`, `lang/it.php`, `lang/fr.php` und `lang/es.php`; UTF-8 ohne BOM,
-  CRLF-Zeilenenden, identische Schlüssel in gleicher Reihenfolge (1955 Schlüssel).
+  CRLF-Zeilenenden, identische Schlüssel in gleicher Reihenfolge (2023 Schlüssel).
 - Ausgabe im PHP-Code über `L('schluessel', ...)`; Platzhalter mit `%s`/`%d` und
   `vsprintf`-sicheren Argumenten. Platzhalter und HTML-Auszeichnungen
   (`<strong>`, `<code>`, `&rarr;` …) müssen in allen Übersetzungen unverändert
@@ -158,6 +158,9 @@
   - `crud_test.php`: Validierung, Anlegen/Bearbeiten/Löschen aller
     Objekttypen, Referenzauflösung, `person_names`-Spiegelung,
     Änderungsprotokoll, Papierkorb/Wiederherstellen/endgültig Löschen
+  - `dna_import_test.php`: DNA-Match-CSV-Import (Anbieter-Exporte, Spaltenzuordnung,
+    Vorschau, Duplikatprüfung, automatische Zuordnung) und Leeds-Method-Cluster
+    inkl. manueller Korrektur und CSV-Export
   - `search_ui_test.php`: FULLTEXT-Indizes (Personen, Notizen, Zitate, Quellen,
     Orte, Medien-OCR) und Suche inkl. Umlaut-Varianten, LIKE-Fallback,
     Familiensuche ohne korreliertes `EXISTS`,

@@ -51,6 +51,9 @@ function dna_ensure_schema(?PDO $pdo = null): void
             `relationship` varchar(100) NOT NULL DEFAULT \'\',
             `match_url` varchar(500) NOT NULL DEFAULT \'\',
             `notes` text DEFAULT NULL,
+            `shared_with` text DEFAULT NULL,
+            `leeds_group` tinyint(3) unsigned DEFAULT NULL,
+            `leeds_manual` tinyint(1) NOT NULL DEFAULT 0,
             `created_by` int(10) unsigned NOT NULL DEFAULT 0,
             `created_at` datetime NOT NULL DEFAULT current_timestamp(),
             `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
@@ -78,6 +81,24 @@ function dna_ensure_schema(?PDO $pdo = null): void
             CONSTRAINT `fk_dna_segments_match` FOREIGN KEY (`match_id`) REFERENCES `dna_matches` (`id`) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci'
     );
+    // Migration fuer bestehende Installationen: Import-/Leeds-Spalten idempotent ergaenzen.
+    try {
+        $cols = [];
+        foreach ($pdo->query('SHOW COLUMNS FROM dna_matches')->fetchAll(PDO::FETCH_ASSOC) as $c) {
+            $cols[(string)$c['Field']] = true;
+        }
+        if (!isset($cols['shared_with'])) {
+            $pdo->exec('ALTER TABLE dna_matches ADD COLUMN shared_with TEXT NULL');
+        }
+        if (!isset($cols['leeds_group'])) {
+            $pdo->exec('ALTER TABLE dna_matches ADD COLUMN leeds_group TINYINT(3) UNSIGNED NULL');
+        }
+        if (!isset($cols['leeds_manual'])) {
+            $pdo->exec('ALTER TABLE dna_matches ADD COLUMN leeds_manual TINYINT(1) NOT NULL DEFAULT 0');
+        }
+    } catch (Throwable $e) {
+        // Tabelle fehlt in sehr alten/fremden Umgebungen; CREATE oben deckt Normalfall ab.
+    }
 }
 
 /** Anbieter-Kuerzel => Anzeigename. */
@@ -835,6 +856,9 @@ function dna_tabs_html(string $activeTab): string
         'matches' => ['dna_matches.php', '&#128279;', L('dna.tab_matches')],
         'chromosomes' => ['dna_chromosomes.php', '&#129516;', L('dna.tab_chromosomes')],
     ];
+    if (is_editor()) {
+        $tabs['import'] = ['dna_import.php', '&#11015;', L('dna.tab_import')];
+    }
     $html = '<div class="gw-tabs">';
     foreach ($tabs as $key => $tab) {
         $cls = 'gw-tab' . ($key === $activeTab ? ' active' : '');
@@ -1153,6 +1177,72 @@ function dna_shared_matches(PDO $pdo, int $matchId): array
         }
     } catch (Throwable $e) {
         // Segmenttabelle fehlt in alten Installationen
+    }
+    // Gemeinsame Matches aus CSV-Import (Spalte shared_with), symmetrisch ausgewertet
+    try {
+        require_once __DIR__ . '/dna_import_lib.php';
+        $all = $pdo->prepare('SELECT id, name, shared_cm, shared_with FROM dna_matches WHERE test_id = ?');
+        $all->execute([(int)$match['test_id']]);
+        $rows = $all->fetchAll();
+        $byName = [];
+        $selfNorm = function_exists('dna_import_normalize_name')
+            ? dna_import_normalize_name((string)$match['name'])
+            : mb_strtolower(trim((string)$match['name']));
+        foreach ($rows as $r) {
+            $nn = function_exists('dna_import_normalize_name')
+                ? dna_import_normalize_name((string)$r['name'])
+                : mb_strtolower(trim((string)$r['name']));
+            if ($nn !== '') {
+                $byName[$nn][] = (int)$r['id'];
+            }
+        }
+        $splitNames = static function (string $raw): array {
+            if (function_exists('dna_import_split_shared')) {
+                return dna_import_split_shared($raw);
+            }
+            return [];
+        };
+        $ownNames = $splitNames((string)($match['shared_with'] ?? ''));
+        $ownNorm = [];
+        foreach ($ownNames as $sn) {
+            $ownNorm[] = function_exists('dna_import_normalize_name')
+                ? dna_import_normalize_name($sn) : mb_strtolower(trim($sn));
+        }
+        foreach ($rows as $r) {
+            $rid = (int)$r['id'];
+            if ($rid === $matchId) {
+                continue;
+            }
+            $otherNorm = function_exists('dna_import_normalize_name')
+                ? dna_import_normalize_name((string)$r['name'])
+                : mb_strtolower(trim((string)$r['name']));
+            $linked = in_array($otherNorm, $ownNorm, true);
+            if (!$linked) {
+                foreach ($splitNames((string)($r['shared_with'] ?? '')) as $sn) {
+                    $sn = function_exists('dna_import_normalize_name')
+                        ? dna_import_normalize_name($sn) : mb_strtolower(trim($sn));
+                    if ($sn === $selfNorm) {
+                        $linked = true;
+                        break;
+                    }
+                }
+            }
+            if (!$linked) {
+                continue;
+            }
+            if (!isset($out[$rid])) {
+                $out[$rid] = [
+                    'id' => $rid, 'name' => (string)$r['name'],
+                    'shared_cm' => $r['shared_cm'], 'test_name' => (string)$match['test_name'],
+                    'reasons' => [],
+                ];
+            }
+            if (!in_array('import', $out[$rid]['reasons'], true)) {
+                $out[$rid]['reasons'][] = 'import';
+            }
+        }
+    } catch (Throwable $e) {
+        // Spalte shared_with fehlt in alten Installationen
     }
     $list = array_values($out);
     usort($list, static function (array $a, array $b): int {

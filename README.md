@@ -44,7 +44,7 @@ Webspace oder mit XAMPP/LAMP läuft.
 | **Übersetzungsverwaltung:** Admin-Reiter „Übersetzungen“ mit Schlüsselabdeckung, fehlenden/überzähligen Schlüsseln, Platzhalter- und Pluralprüfung je Sprache; `lang_audit()` | ✅ `admin.php?section=sprachen`, `includes/lang_page.php` |
 | **Modernes UI & Barrierefreiheit:** helles Designsystem mit Systemschriften, Sticky-Topbar, mobile Off-Canvas-Navigation, Skip-Link, Fokus-Indikatoren, Dialog-Fokusfallen, Touch-Ziele und `prefers-reduced-motion` | ✅ `assets/css/style.css`, `assets/js/ui.js`, `includes/header.php` |
 | **Interaktive Landkarte:** Orte und Ereignisse mit Koordinaten auf OpenStreetMap (Leaflet + MarkerCluster, lokal eingebunden), Cluster, Filter nach Zeitraum, Ereignis- und Ortstyp, **Person/Stammbaum** (Personenauswahl mit Umfang Vorfahren + Nachkommen, nur Vorfahren, nur Nachkommen oder nähere Familie), Popups mit Links zu Ort, Ereignis und Personen (DSGVO-gefiltert für Gäste); **Bewegungen als Linien, Zeitachse/Playback, Heatmap, hierarchische Ortsansicht (`place_tree.php`) und GeoJSON-Export (`map_geojson.php`)** | ✅ `map.php`, `map_data.php`, `map_geojson.php`, `place_tree.php`, `includes/map_lib.php`, `assets/js/map.js` |
-| **DNA-Verwaltung:** DNA-Tests (Anbieter, Testart, Kit-ID, Testdatum, Link, Notizen) und genetische Matches mit Zuordnung zu Personen im Baum; gemeinsame Vorfahren werden automatisch aus dem Stammbaum berechnet (Verwandtschaftsgrad, Generationenabstand); Match-Liste mit Suche und Filtern nach Test, Zuordnung, cM-Bereich und Sortierung; **DNA-Segmente je Match, Chromosomenbrowser, Match-Cluster (gemeinsamer Vorfahre/Nachname), gemeinsame Matches (Cluster/überlappende Segmente), Filter nach Test/Chromosom und CSV-Export**; nur für `admin`/`editor`/`viewer`, für Gäste und Lese-Links gesperrt | ✅ `dna.php`, `dna_test_edit.php`, `dna_matches.php`, `dna_match_edit.php`, `dna_chromosomes.php`, `includes/dna_lib.php` |
+| **DNA-Verwaltung:** DNA-Tests (Anbieter, Testart, Kit-ID, Testdatum, Link, Notizen) und genetische Matches mit Zuordnung zu Personen im Baum; gemeinsame Vorfahren werden automatisch aus dem Stammbaum berechnet (Verwandtschaftsgrad, Generationenabstand); Match-Liste mit Suche und Filtern nach Test, Zuordnung, cM-Bereich und Sortierung; **DNA-Segmente je Match, Chromosomenbrowser, Match-Cluster (gemeinsamer Vorfahre/Nachname), gemeinsame Matches (Cluster/überlappende Segmente), Filter nach Test/Chromosom und CSV-Export; CSV-Import typischer Anbieter-Exporte (AncestryDNA, MyHeritage, FTDNA, 23andMe, GEDmatch) mit Spaltenzuordnung, Vorschau, Duplikatprüfung und automatischer Personenzuordnung; Leeds-Methode mit bis zu vier Gruppen, manuellen Korrekturen und Shared-Matches-Export**; nur für `admin`/`editor`/`viewer`, für Gäste und Lese-Links gesperrt | ✅ `dna.php`, `dna_test_edit.php`, `dna_matches.php`, `dna_match_edit.php`, `dna_chromosomes.php`, `dna_import.php`, `includes/dna_lib.php`, `includes/dna_import_lib.php` |
 | **Datenqualitätszentrum:** zentrale Prüfungen (fehlende Geburtsdaten, unplausibles Alter, Tod vor Geburt, Personen ohne Quelle, Orte ohne Koordinaten, Medien ohne Datei, Ereignisse in der Zukunft, Selbstbeziehungen, verwaiste Verknüpfungen, Dubletten nach Kategorie identisch/wahrscheinlich/möglich, inkonsistente abgeleitete Tabellen), Filter je Prüfung, CSV-Export und Direktlinks zum Ansehen/Korrigieren | ✅ `quality.php`, `includes/quality_lib.php` |
 | **E-Mail & Benachrichtigungen:** SMTP-Konfiguration im Admin (STARTTLS/SSL, Testmail), Warteschlange mit bis zu drei Wiederholversuchen, Passwort-Reset per E-Mail-Link (`forgot_password.php`, `reset_password.php`), Registrierungs-/Freigabehinweise und Backup-Fehlerbenachrichtigungen an Admins, optionale Aufgaben-Erinnerungen | ✅ `includes/mail_lib.php`, `includes/mail_page.php`, `forgot_password.php`, `reset_password.php` |
 | **Kontosicherheit:** optionale TOTP-Zwei-Faktor-Anmeldung (RFC 6238, Wiederherstellungscodes), aktive Sitzungen anzeigen/beenden, Login-Historie, E-Mail-Verwaltung | ✅ `security.php`, `includes/security_lib.php` |
@@ -201,12 +201,28 @@ auf SQL-Skripte bzw. Include-Dateien.
   (Chromosom, Start/Ende in bp, cM, Notiz) werden direkt in
   `dna_match_edit.php` gepflegt. `dna_chromosomes.php` zeigt den
   Chromosomenbrowser mit Filter nach Test und Chromosom, Match-Cluster nach
-  gemeinsamem Vorfahren bzw. Nachname, gemeinsame Matches (Cluster oder
-  überlappende Segmente) und CSV-Export für Segmente und Cluster. DNA-Daten
-  sind genetische Daten und damit nur für `admin`, `editor` und `viewer`
-  sichtbar; Gäste und öffentliche Lese-Links haben keinen Zugriff. Tabellen:
-  `dna_tests`, `dna_matches`, `dna_segments` (Anlage über `sql/schema.sql`
-  bzw. `dna_ensure_schema()`).
+  gemeinsamem Vorfahren bzw. Nachname, gemeinsame Matches (Cluster,
+  überlappende Segmente oder CSV-Shared-Matches) und CSV-Export für Segmente,
+  Cluster, Leeds-Gruppen und gemeinsame Matches.
+  **CSV-Import (`dna_import.php`, Redakteure/Admins):** typische Exporte von
+  AncestryDNA, MyHeritage, FTDNA, 23andMe und GEDmatch (Komma/Semikolon/Tab/
+  Pipe, UTF-8/UTF-16/Windows-1252) werden eingelesen; die Spaltenzuordnung
+  (Match-Name, cM, längstes Segment, Segmente, Beziehung, URL, Notizen,
+  optionale Shared-Matches-Namen) wird automatisch erkannt und kann vor der
+  Vorschau angepasst werden. Die Vorschau validiert jede Zeile, erkennt
+  Duplikate innerhalb der Datei und gegenüber vorhandenen Matches desselben
+  Tests und ordnet Matches automatisch einer Person zu (frühere Zuordnung mit
+  gleichem Namen oder eindeutiger Name im Baum; mehrdeutige Namen bleiben
+  offen). Der Import überspringt Duplikate/Fehler und ist wiederholbar
+  (idempotent); Shared-Matches-Namen werden in `dna_matches.shared_with`
+  gespeichert. **Leeds-Methode:** `dna_chromosomes.php` gruppiert Matches mit
+  90–400 cM anhand gemeinsamer Matches (Import) und überlappender Segmente in
+  bis zu vier Gruppen (`leeds_group`/`leeds_manual`), inklusive manueller
+  Zuordnung/Korrektur und Neuberechnung unter Erhalt manueller Gruppen.
+  DNA-Daten sind genetische Daten und damit nur für `admin`, `editor` und
+  `viewer` sichtbar; Gäste und öffentliche Lese-Links haben keinen Zugriff.
+  Tabellen: `dna_tests`, `dna_matches` (inkl. Import-/Leeds-Spalten),
+  `dna_segments` (Anlage über `sql/schema.sql` bzw. `dna_ensure_schema()`).
 - **Produktionsmodus & Fehlerbehandlung:** `APP_ENV` ist standardmäßig
   `production` (per `GRAMPS_APP_ENV` bzw. Konstante änderbar); dann werden
   `display_errors`/`display_startup_errors` auf `Off` gesetzt und Fehler
@@ -446,7 +462,8 @@ grampsweb-php/
 ├── dna_test_edit.php       # DNA-Test anlegen/bearbeiten/löschen
 ├── dna_matches.php         # Match-Liste mit Suche, Filtern, gemeinsamen Vorfahren
 ├── dna_match_edit.php      # Match anlegen/bearbeiten/löschen + Vorfahren, Segmente, gemeinsame Matches
-├── dna_chromosomes.php     # Chromosomenbrowser, Match-Cluster, Segment-/Cluster-CSV-Export
+├── dna_chromosomes.php     # Chromosomenbrowser, Match-Cluster, Leeds-Gruppen, CSV-Exporte
+├── dna_import.php          # DNA-Match-CSV-Import mit Mapping, Vorschau, Duplikatpruefung
 ├── edit.php                # Objekt anlegen (?type=…)
 ├── delete.php              # Objekt in den Papierkorb verschieben (POST + CSRF)
 ├── trash.php               # Papierkorb (je Benutzer; Admin mit Benutzerfilter)
@@ -519,7 +536,7 @@ grampsweb-php/
 │   ├── fpdf.php            # PDF-Bibliothek für Berichte
 │   └── .htaccess           # Sperrt direkten Web-Zugriff auf Includes
 ├── logs/                   # Laufzeit-Fehlerlog (error.log + Rotation; .htaccess schützt)
-├── lang/                   # Sprachdateien de/en/it/fr/es (1955 Schlüssel je Sprache, UTF-8 ohne BOM, CRLF)
+├── lang/                   # Sprachdateien de/en/it/fr/es (2023 Schlüssel je Sprache, UTF-8 ohne BOM, CRLF)
 ├── assets/img/flags/       # Sprachflaggen (de, gb, it, fr, es)
 ├── assets/css/style.css    # Designsystem (Tokens, moderne Optik, Mobile, A11y)
 ├── assets/css/utilities.css # Utility-Klassen (Ersatz statischer Inline-Styles)
@@ -545,6 +562,7 @@ grampsweb-php/
 │   ├── error_handling_test.php # Produktionsmodus, Logrotation, Fehlerseiten, Hinweise
 │   ├── map_test.php        # Kartenfilter, Marker, DSGVO, Leaflet-Assets/CSP
 │   ├── dna_test.php        # DNA-Tests/Matches, gemeinsame Vorfahren, Filter, Zugriffsschutz
+│   ├── dna_import_test.php # DNA-CSV-Import (Anbieter, Mapping, Vorschau, Duplikate, Zuordnung), Leeds-Cluster
 │   ├── websync_test.php    # WebSync-API End-to-End (HTTP + DB, inkl. JSONL/Queue/Konflikte)
 │   ├── websync_queue_test.php # WebSync JSONL, Konfliktprotokoll, Queue/Resume (isoliert)
 │   ├── duplicates_test.php    # name_key-Migration, Dubletten-Pagination/Kategorie-Filter, Merge/Undo
@@ -926,7 +944,7 @@ entfernt, sofern sie nicht mehr referenziert ist.
   und Spanisch (`es`); umschaltbar über den Sprachumschalter im Kopfbereich
   (`lang_switch.php`, Session/Cookie sowie dauerhaft am Benutzerkonto), die
   Standardsprache wird im Admin-Bereich festgelegt. Jede Sprachdatei enthält
-  dieselben 1955 Schlüssel (UTF-8 ohne BOM, CRLF).
+  dieselben 2023 Schlüssel (UTF-8 ohne BOM, CRLF).
 - **Fallback:** `L()` sucht den Schlüssel in der aktuellen Sprache, danach auf
   Englisch, dann auf Deutsch und gibt zuletzt den Schlüssel selbst aus. Fehlende
   Übersetzungen fallen nicht auf leere Texte zurück.
@@ -1139,7 +1157,11 @@ php test/websync_test.php        # WebSync End-to-End gegen laufenden Server
   mit 60 Tabellen, Upgrade älterer Stände, name_key-Backfill), `map_test.php`
   (Kartenfilter/-marker, DSGVO, Leaflet/CSP), `dna_test.php` (DNA-Tests und
   Matches, Validierung, Personenauflösung, gemeinsame Vorfahren, Suche/Filter/
-  Pagination, Zugriffsschutz), `lang_test.php` (fünf Sprachen mit Parität,
+  Pagination, Zugriffsschutz), `dna_import_test.php` (CSV-Parser/Encoding,
+  Anbieter-Spaltenzuordnung für Ancestry/MyHeritage/FTDNA/23andMe/GEDmatch,
+  Vorschau mit Duplikatprüfung und automatischer Zuordnung, idempotenter
+  Import, Leeds-Gruppen inkl. manueller Korrektur und CSV-Exporte),
+  `lang_test.php` (fünf Sprachen mit Parität,
   Platzhalter-/HTML-Prüfung, Pluralformen inkl. französischer 0/1-Regel,
   Datums-/Monatsformate, Admin-Werkzeug, Flaggen, UTF-8/CRLF) und
   `backup_test.php` (Backup-ZIP mit DB-Dump/Medien/Konfiguration, Manifest,

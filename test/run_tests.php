@@ -26,6 +26,7 @@ $isolated = [
     'Fehlerbehandlungs-Test' => 'error_handling_test.php',
     'Karten-Test' => 'map_test.php',
     'DNA-Test' => 'dna_test.php',
+    'DNA-Import-/Leeds-Test' => 'dna_import_test.php',
     'WebSync-Queue-Test' => 'websync_queue_test.php',
     'Dubletten-Test' => 'duplicates_test.php',
     'Installer-Test' => 'install_test.php',
