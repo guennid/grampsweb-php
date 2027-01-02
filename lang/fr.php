@@ -1946,4 +1946,13 @@ return [
     'map.tree_scope_rel' => 'Famille proche',
     'map.person_not_found' => 'La personne sélectionnée est introuvable ou non visible ; veuillez vérifier la saisie.',
     'map.tree_filter_info' => 'Arbre généalogique de %s : %s personnes (filtre actif)',
+    'duplicates.context_summary' => 'Parents : %s · Enfants : %s · Événements : %s',
+    'duplicates.context_btn' => 'Afficher les détails',
+    'duplicates.context_heading' => 'Parents, enfants et événements',
+    'duplicates.context_parents' => 'Parents',
+    'duplicates.context_children' => 'Enfants',
+    'duplicates.context_events' => 'Événements',
+    'duplicates.context_none' => 'Aucune entrée',
+    'duplicates.context_open_person' => 'Ouvrir la personne',
+    'duplicates.context_close' => 'Fermer',
 ];

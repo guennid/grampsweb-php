@@ -1971,4 +1971,13 @@ return [
     'map.tree_scope_rel' => 'Close family',
     'map.person_not_found' => 'The selected person was not found or is not visible; please check your input.',
     'map.tree_filter_info' => 'Family tree of %s: %s people (filter active)',
+    'duplicates.context_summary' => 'Parents: %s · Children: %s · Events: %s',
+    'duplicates.context_btn' => 'Show details',
+    'duplicates.context_heading' => 'Parents, children and events',
+    'duplicates.context_parents' => 'Parents',
+    'duplicates.context_children' => 'Children',
+    'duplicates.context_events' => 'Events',
+    'duplicates.context_none' => 'No entries',
+    'duplicates.context_open_person' => 'Open person',
+    'duplicates.context_close' => 'Close',
 ];

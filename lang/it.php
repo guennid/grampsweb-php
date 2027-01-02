@@ -1946,4 +1946,13 @@ return [
     'map.tree_scope_rel' => 'Famiglia stretta',
     'map.person_not_found' => 'La persona selezionata non è stata trovata o non è visibile; controllare l’inserimento.',
     'map.tree_filter_info' => 'Albero genealogico di %s: %s persone (filtro attivo)',
+    'duplicates.context_summary' => 'Genitori: %s · Figli: %s · Eventi: %s',
+    'duplicates.context_btn' => 'Mostra dettagli',
+    'duplicates.context_heading' => 'Genitori, figli ed eventi',
+    'duplicates.context_parents' => 'Genitori',
+    'duplicates.context_children' => 'Figli',
+    'duplicates.context_events' => 'Eventi',
+    'duplicates.context_none' => 'Nessuna voce',
+    'duplicates.context_open_person' => 'Apri persona',
+    'duplicates.context_close' => 'Chiudi',
 ];

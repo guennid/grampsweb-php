@@ -298,6 +298,186 @@ function merge_item_meta(string $type, array $row): string
     return '';
 }
 
+/**
+ * Kontext fuer Personen-Dubletten: Eltern, Kinder und Ereignisse je Person
+ * gebuendelt (keine N+1-Abfragen). Rueckgabe: [person_id => [parents, children, events]].
+ */
+function merge_people_context(PDO $pdo, array $personIds): array
+{
+    $ids = [];
+    foreach ($personIds as $pid) {
+        $pid = (int)$pid;
+        if ($pid > 0) {
+            $ids[$pid] = true;
+        }
+    }
+    $ids = array_keys($ids);
+    $out = [];
+    foreach ($ids as $pid) {
+        $out[(int)$pid] = ['parents' => [], 'children' => [], 'events' => []];
+    }
+    if (!$ids) {
+        return $out;
+    }
+    $nameOf = static function (array $r): string {
+        $n = trim((string)($r['prefix'] ?? '') . ' ' . (string)($r['given_name'] ?? '') . ' ' . (string)($r['surname'] ?? ''));
+        return $n !== '' ? $n : (string)($r['gramps_id'] ?? '');
+    };
+
+    // Eltern (ueber family_children -> families -> husband/wife)
+    try {
+        foreach (array_chunk($ids, 400) as $chunk) {
+            $in = implode(',', array_fill(0, count($chunk), '?'));
+            $sql = 'SELECT DISTINCT fc.child_id, p.id, p.gramps_id, p.prefix, p.given_name, p.surname
+                      FROM family_children fc
+                      JOIN families f ON f.id = fc.family_id
+                      JOIN people p ON (p.id = f.husband_id OR p.id = f.wife_id)
+                     WHERE fc.child_id IN (' . $in . ')
+                     ORDER BY fc.child_id, p.surname, p.given_name, p.id';
+            $st = $pdo->prepare($sql);
+            $st->execute($chunk);
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                $cid = (int)$r['child_id'];
+                if (!isset($out[$cid])) {
+                    continue;
+                }
+                $pid = (int)$r['id'];
+                if (!isset($out[$cid]['parents'][$pid])) {
+                    $out[$cid]['parents'][$pid] = [
+                        'id' => $pid, 'gramps_id' => (string)$r['gramps_id'],
+                        'name' => $nameOf($r), 'url' => 'person.php?id=' . $pid,
+                    ];
+                }
+            }
+        }
+        foreach ($out as $pid => $ctx) {
+            $out[$pid]['parents'] = array_values($ctx['parents']);
+        }
+    } catch (Throwable $e) {
+    }
+
+    // Kinder (ueber families.husband_id/wife_id -> family_children -> child)
+    try {
+        $idSet = array_fill_keys($ids, true);
+        $families = [];
+        foreach (array_chunk($ids, 400) as $chunk) {
+            $in = implode(',', array_fill(0, count($chunk), '?'));
+            $st = $pdo->prepare(
+                'SELECT id, husband_id, wife_id FROM families
+                  WHERE husband_id IN (' . $in . ') OR wife_id IN (' . $in . ')'
+            );
+            $st->execute(array_merge($chunk, $chunk));
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $f) {
+                $families[(int)$f['id']] = [(int)$f['husband_id'], (int)$f['wife_id']];
+            }
+        }
+        if ($families) {
+            $famIds = array_keys($families);
+            foreach (array_chunk($famIds, 400) as $chunk) {
+                $in = implode(',', array_fill(0, count($chunk), '?'));
+                $st = $pdo->prepare(
+                    'SELECT fc.family_id, p.id, p.gramps_id, p.prefix, p.given_name, p.surname
+                       FROM family_children fc
+                       JOIN people p ON p.id = fc.child_id
+                      WHERE fc.family_id IN (' . $in . ')
+                      ORDER BY fc.family_id, p.birth_date IS NULL, p.birth_date, p.surname, p.given_name, p.id'
+                );
+                $st->execute($chunk);
+                foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                    $fid = (int)$r['family_id'];
+                    $childId = (int)$r['id'];
+                    foreach ((array)($families[$fid] ?? []) as $parentId) {
+                        if ($parentId <= 0 || !isset($idSet[$parentId]) || !isset($out[$parentId])) {
+                            continue;
+                        }
+                        if (!isset($out[$parentId]['children'][$childId])) {
+                            $out[$parentId]['children'][$childId] = [
+                                'id' => $childId, 'gramps_id' => (string)$r['gramps_id'],
+                                'name' => $nameOf($r), 'url' => 'person.php?id=' . $childId,
+                            ];
+                        }
+                    }
+                }
+            }
+        }
+        foreach ($out as $pid => $ctx) {
+            $out[$pid]['children'] = array_values($ctx['children']);
+        }
+    } catch (Throwable $e) {
+    }
+
+    // Ereignisse: Teilnahmen der Person + Familienereignisse (Ehe/Lebensgemeinschaft)
+    try {
+        $addEvent = static function (int $pid, array $r) use (&$out): void {
+            if (!isset($out[$pid])) {
+                return;
+            }
+            $eid = (int)$r['id'];
+            if (isset($out[$pid]['events'][$eid])) {
+                return;
+            }
+            $out[$pid]['events'][$eid] = [
+                'id' => $eid, 'gramps_id' => (string)$r['gramps_id'],
+                'event_type' => (string)$r['event_type'],
+                'description' => trim((string)($r['description'] ?? '')),
+                'date_val' => $r['date_val'] !== null ? (string)$r['date_val'] : null,
+                'date_raw' => (string)($r['date_raw'] ?? ''),
+                'place_name' => trim((string)($r['place_name'] ?? '')),
+            ];
+        };
+        foreach (array_chunk($ids, 400) as $chunk) {
+            $in = implode(',', array_fill(0, count($chunk), '?'));
+            $st = $pdo->prepare(
+                'SELECT ep.person_id, e.id, e.gramps_id, e.event_type, e.description,
+                        e.date_val, e.date_raw, pl.name AS place_name
+                   FROM event_participants ep
+                   JOIN events e ON e.id = ep.event_id
+                   LEFT JOIN places pl ON pl.id = e.place_id
+                  WHERE ep.person_id IN (' . $in . ')
+                  ORDER BY e.date_val IS NULL, e.date_val, e.id'
+            );
+            $st->execute($chunk);
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                $addEvent((int)$r['person_id'], $r);
+            }
+            $st = $pdo->prepare(
+                'SELECT f.husband_id, f.wife_id, e.id, e.gramps_id, e.event_type, e.description,
+                        e.date_val, e.date_raw, pl.name AS place_name
+                   FROM families f
+                   JOIN event_families ef ON ef.family_id = f.id
+                   JOIN events e ON e.id = ef.event_id
+                   LEFT JOIN places pl ON pl.id = e.place_id
+                  WHERE f.husband_id IN (' . $in . ') OR f.wife_id IN (' . $in . ')
+                  ORDER BY e.date_val IS NULL, e.date_val, e.id'
+            );
+            $st->execute(array_merge($chunk, $chunk));
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                $hid = (int)$r['husband_id'];
+                $wid = (int)$r['wife_id'];
+                if ($hid > 0) {
+                    $addEvent($hid, $r);
+                }
+                if ($wid > 0) {
+                    $addEvent($wid, $r);
+                }
+            }
+        }
+        foreach ($out as $pid => $ctx) {
+            $events = array_values($ctx['events']);
+            usort($events, static function (array $a, array $b): int {
+                $ad = (string)($a['date_val'] ?? '');
+                $bd = (string)($b['date_val'] ?? '');
+                if ($ad === '' && $bd !== '') { return 1; }
+                if ($ad !== '' && $bd === '') { return -1; }
+                return [$ad, (int)$a['id']] <=> [$bd, (int)$b['id']];
+            });
+            $out[$pid]['events'] = $events;
+        }
+    } catch (Throwable $e) {
+    }
+    return $out;
+}
+
 /** Zeile suchen ueber Spaltenbedingungen (null-sicher via <=>). */
 function merge_find_row(PDO $pdo, string $table, array $cond, array $exclude = []): ?array
 {

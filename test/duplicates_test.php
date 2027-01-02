@@ -109,6 +109,36 @@ test_ok('Namensschluessel gruppiert Gross-/Kleinschreibung zusammen',
     $gU !== null && count($gU['items']) === 2 && $gU['severity'] === 'identical');
 test_ok('Gruende vorhanden', $gA !== null && count($gA['reasons']) >= 4);
 
+// Kontext fuer Dubletten-Eintraege: Eltern, Kinder und Ereignisse
+$ctxDad = $mk($pdo, 'CTX-DAD', 'Vater', 'Mustermann', 'M', '1870-01-01', null, null, null);
+$ctxMom = $mk($pdo, 'CTX-MOM', 'Mutter', 'Mustermann', 'F', '1872-01-01', null, null, null);
+$ctxChild = $mk($pdo, 'CTX-KID', 'Kind', 'Mustermann', 'U', '1920-01-01', null, null, null);
+$pdo->exec("INSERT INTO families (gramps_id, husband_id, wife_id) VALUES ('CTX-F1', $ctxDad, $ctxMom)");
+$ctxFam1 = (int)$pdo->lastInsertId();
+$pdo->exec("INSERT INTO family_children (family_id, child_id) VALUES ($ctxFam1, $idA1), ($ctxFam1, $idA2)");
+$pdo->exec("INSERT INTO families (gramps_id, husband_id, wife_id) VALUES ('CTX-F2', $idA1, NULL)");
+$ctxFam2 = (int)$pdo->lastInsertId();
+$pdo->exec("INSERT INTO family_children (family_id, child_id) VALUES ($ctxFam2, $ctxChild)");
+$pdo->exec("INSERT INTO events (gramps_id, event_type, description, date_val) VALUES ('CTX-E1', 'Birth', 'Geburt Max', '1900-01-01')");
+$ctxEv1 = (int)$pdo->lastInsertId();
+$pdo->exec("INSERT INTO event_participants (event_id, person_id, role) VALUES ($ctxEv1, $idA1, 'Primary')");
+$pdo->exec("INSERT INTO events (gramps_id, event_type, description, date_val) VALUES ('CTX-E2', 'Marriage', 'Heirat Max', '1925-05-05')");
+$ctxEv2 = (int)$pdo->lastInsertId();
+$pdo->exec("INSERT INTO event_families (event_id, family_id) VALUES ($ctxEv2, $ctxFam2)");
+$ctxData = merge_people_context($pdo, [$idA1, $idA2]);
+$ctxA = $ctxData[$idA1] ?? null;
+$ctxA2 = $ctxData[$idA2] ?? null;
+$ctxEventGids = $ctxA ? array_column($ctxA['events'], 'gramps_id') : [];
+sort($ctxEventGids);
+test_ok('Dubletten-Kontext liefert Eltern, Kinder und Ereignisse je Person',
+    $ctxA !== null && $ctxA2 !== null
+    && count($ctxA['parents']) === 2 && count($ctxA['children']) === 1
+    && count($ctxA2['parents']) === 2 && count($ctxA2['children']) === 0
+    && $ctxEventGids === ['CTX-E1', 'CTX-E2']
+    && ($ctxA['children'][0]['name'] ?? '') === 'Kind Mustermann'
+    && ($ctxA['parents'][0]['url'] ?? '') === 'person.php?id=' . (int)$ctxA['parents'][0]['id'],
+    json_encode($ctxA));
+
 // Viele weitere Gruppen fuer Seitentests anlegen
 for ($i = 1; $i <= 18; $i++) {
     $gn = sprintf('Testperson%02d', $i);
@@ -226,5 +256,12 @@ test_ok('Kategorie-Filter ist ein Auswahlmenue mit Auto-Submit',
     strpos($dupUi, 'id="duplicates-category" name="category"') !== false
     && strpos($dupUi, 'data-auto-submit="1"') !== false
     && strpos($dupUi, "duplicates.filter_apply") !== false);
+test_ok('Dubletten-Eintraege bieten Kontextdialog mit Eltern/Kindern/Ereignissen',
+    strpos($dupUi, 'merge_people_context') !== false
+    && strpos($dupUi, 'data-open-dialog="dup-person-') !== false
+    && strpos($dupUi, 'dup-context-dialog') !== false
+    && strpos($dupUi, "duplicates.context_summary") !== false
+    && strpos($dupUi, "duplicates.context_events") !== false
+    && strpos($dupUi, 'evt_label(') !== false);
 
 test_finish();

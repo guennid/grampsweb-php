@@ -1973,4 +1973,13 @@ return [
     'map.tree_scope_rel' => 'Nähere Familie',
     'map.person_not_found' => 'Die gewählte Person wurde nicht gefunden oder ist nicht sichtbar; bitte Eingabe prüfen.',
     'map.tree_filter_info' => 'Stammbaum von %s: %s Personen (Filter aktiv)',
+    'duplicates.context_summary' => 'Eltern: %s · Kinder: %s · Ereignisse: %s',
+    'duplicates.context_btn' => 'Details anzeigen',
+    'duplicates.context_heading' => 'Eltern, Kinder und Ereignisse',
+    'duplicates.context_parents' => 'Eltern',
+    'duplicates.context_children' => 'Kinder',
+    'duplicates.context_events' => 'Ereignisse',
+    'duplicates.context_none' => 'Keine Einträge',
+    'duplicates.context_open_person' => 'Person öffnen',
+    'duplicates.context_close' => 'Schließen',
 ];
