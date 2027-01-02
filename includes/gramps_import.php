@@ -1759,6 +1759,16 @@ class GrampsImporter
         $this->ensureIndex('people', 'idx_people_death', 'KEY idx_people_death (death_date)');
         $this->ensureIndex('people', 'ft_people_name', 'FULLTEXT KEY ft_people_name (prefix, given_name, surname)');
         $this->ensureIndex('person_names', 'ft_person_names', 'FULLTEXT KEY ft_person_names (prefix, given_names, surname)');
+        // Weitere Volltext-Indizes fuer die Suche (Notizen, Zitate, Quellen, Orte, Medien)
+        $this->ensureIndex('notes', 'ft_notes_search', 'FULLTEXT KEY ft_notes_search (text, gramps_id, note_type)');
+        $this->ensureIndex('citations', 'ft_citations_search', 'FULLTEXT KEY ft_citations_search (page, text, gramps_id, date_raw)');
+        $this->ensureIndex('sources', 'ft_sources_search', 'FULLTEXT KEY ft_sources_search (title, author, publication, gramps_id, call_number, abbrev, medium)');
+        $this->ensureIndex('places', 'ft_places_search', 'FULLTEXT KEY ft_places_search (name, gramps_id, place_type, title, loc_city, loc_locality, loc_county, loc_state, loc_country, loc_street, loc_postal, loc_phone)');
+        $this->ensureIndex('place_alt_names', 'ft_place_alt_names_name', 'FULLTEXT KEY ft_place_alt_names_name (name)');
+        $stOcrCol = $this->pdo->query("SHOW COLUMNS FROM media LIKE 'ocr_text'");
+        if ($stOcrCol !== false && $stOcrCol->fetch() !== false) {
+            $this->ensureIndex('media', 'ft_media_search', 'FULLTEXT KEY ft_media_search (title, description, file_name, gramps_id, ocr_text)');
+        }
         $this->ensureIndex('events', 'idx_events_date', 'KEY idx_events_date (date_val)');
         $this->ensureIndex('events', 'idx_events_place_date', 'KEY idx_events_place_date (place_id, date_val)');
         $this->ensureIndex('families', 'idx_families_marriage', 'KEY idx_families_marriage (marriage_date)');

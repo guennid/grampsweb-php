@@ -31,6 +31,35 @@ test_ok('media_url ohne Thumbnail', media_url('Bild Ö.png') === 'media_file.php
 test_ok('media_url mit thumb=1',
     media_url('Bild Ö.png', true) === 'media_file.php?name=' . rawurlencode('Bild Ö.png') . '&thumb=1');
 
+echo "== Webserver-Offload (X-Sendfile / X-Accel-Redirect) ==\n";
+$offFile = $mediaDir . '/offload test ü.png';
+file_put_contents($offFile, 'x');
+$offBase = media_dir();
+$offExpect = (string)realpath($offFile);
+test_ok('Offload-Modus ohne Konfiguration deaktiviert', media_offload_mode() === ''
+    && media_offload_header($offFile) === null);
+test_ok('X-Sendfile liefert absoluten Dateipfad',
+    media_offload_target($offFile, 'x-sendfile', '', $offBase) === $offExpect);
+test_ok('X-Accel-Redirect liefert URI mit Praefix und URL-Kodierung',
+    media_offload_target($offFile, 'x-accel-redirect', '/_media/', $offBase)
+        === '/_media/' . rawurlencode('offload test ü.png'));
+test_ok('X-Accel-Redirect ohne Praefix faellt auf PHP zurueck',
+    media_offload_target($offFile, 'x-accel-redirect', '', $offBase) === null);
+test_ok('Unbekannter Modus faellt auf PHP zurueck',
+    media_offload_target($offFile, 'php', '', $offBase) === null);
+$outside = sys_get_temp_dir() . '/gramps_offload_outside_' . getmypid() . '.txt';
+file_put_contents($outside, 'x');
+test_ok('Offload lehnt Dateien ausserhalb des Medienordners ab',
+    media_offload_target($outside, 'x-sendfile', '', $offBase) === null);
+@unlink($outside);
+@unlink($offFile);
+$mediaFileSrc = (string)file_get_contents(__DIR__ . '/../media_file.php');
+test_ok('media_file nutzt Offload nur bei GET 200 und gibt Session frei',
+    str_contains($mediaFileSrc, "\$method === 'GET' && \$status === 200")
+    && str_contains($mediaFileSrc, 'media_offload_header($path)')
+    && str_contains($mediaFileSrc, 'session_write_close()')
+    && str_contains($mediaFileSrc, "header_remove('Content-Length')"));
+
 $src = $mediaDir . '/gross.png';
 if (function_exists('imagecreatetruecolor')) {
     $im = imagecreatetruecolor(800, 400);

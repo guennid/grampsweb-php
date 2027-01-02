@@ -13,7 +13,7 @@ Webspace oder mit XAMPP/LAMP läuft.
 | Registrierung (standardmäßig deaktiviert, im Admin-Bereich freischaltbar) | ✅ `register.php` |
 | Startseite (Hauptperson, Jahrestage, zuletzt geändert, Blog, Statistik) | ✅ |
 | Listen mit Suche, Sortierung und Blättern: Personen, Familien, Ereignisse, Orte, Quellen, Zitate, Archive, Notizen, Medien | ✅ `list.php?type=…` |
-| **Erweiterte Suche & globale Suche (Strg+K):** alle 9 Objekttypen, Filter nach Ort, Zeitraum, Tag und Quelle, gespeicherte Suchen je Benutzer; **FULLTEXT-Suche für Personennamen** (Prefix, Umlaut-Varianten) | ✅ `search.php`, `search_suggest.php`, `includes/search_lib.php` |
+| **Erweiterte Suche & globale Suche (Strg+K):** alle 9 Objekttypen, Filter nach Ort, Zeitraum, Tag und Quelle, gespeicherte Suchen je Benutzer; **FULLTEXT-Suche** für Personennamen, Notizen, Zitate, Quellen, Orte und Medien-OCR (Prefix, Umlaut-Varianten) | ✅ `search.php`, `search_suggest.php`, `includes/search_lib.php` |
 | **Performance in Listen/Detailseiten:** zusätzliche Indizes (Namen, Daten, Orte), aggregierte Sortierungen ohne korrelierte Subqueries, gebündelte Abfragen statt N+1, Lazy-Loading (`loading="lazy"`, `decoding="async"`) mit festen Bildmaßen | ✅ `list.php`, `note.php`, `family.php`, `bookmarks.php`, `tasks.php`, `includes/search_lib.php` |
 | Detailseiten für alle 9 Objekttypen inkl. Verknüpfungen, Medien, Quellen, Notizen, Attributen und Tags | ✅ `person.php`, `family.php`, `event.php`, `place.php`, `source.php`, `media.php`, `citation.php`, `repository.php`, `note.php` |
 | Bearbeiten/Anlegen/Löschen aller Objekttypen (nur Redakteure/Admins), Änderungsprotokoll | ✅ `edit.php`, `delete.php`, `includes/crud_form.php` |
@@ -39,7 +39,7 @@ Webspace oder mit XAMPP/LAMP läuft.
 | **Backups & Housekeeping:** manuelles Vollbackup per Button (DB-Dump als gzip, `assets/media`, Konfiguration als geschütztes ZIP); optional **AES-256-GCM-verschlüsselt mit Passwort** (`.gbak`); Download nur für Admins per POST-Button (CSRF); Restore-Test (Integritätsprüfung); **geführtes Restore-Assistent** (`restore.php`) für Datenbank, Medien und Konfiguration inkl. Sicherheitsbackup; Rotation; optionale nächtliche Automatik (auch ohne Cron beim ersten Admin-Aufruf des Tages oder per `backup_cron.php`); Housekeeping verschiebt alte `login_attempts`/`import_jobs`/`changes` in Archivtabellen | ✅ `includes/backup_lib.php`, `includes/backup_page.php`, `restore.php`, `backup_download.php`, `backup_cron.php` |
 | **Performance, Cache & Wartung:** Dateicache/APCu für Startseite, Baum und Statistiken (Invalidierung bei CRUD/Import/Merge/Trash/Sync), responsive Thumbnails (`240/480/960`, WebP/AVIF, `srcset`), Query-/Zeit-Monitor und Benchmark-Suite, WebSync-Export-Cache + ETag/304, bedingte Skripte + SVG-Icon-Sprite, Housekeeping mit Session-/Temp-/DB-Wartung, Rebuild-/Konsistenzwerkzeug für abgeleitete Tabellen | ✅ `includes/cache_lib.php`, `includes/derived_lib.php`, `includes/perf_lib.php`, `includes/maintenance_lib.php`, `maintenance_rebuild.php`, `benchmark.php` |
 | **Fehlerbehandlung & Produktionsmodus:** `display_errors` in Produktion aus, zentrales Fehlerlog (DB + rotierende Datei), saubere 403/404/500-Seiten, HTTPS-/Installer-Hinweise im Systemstatus und Installer | ✅ `error.php`, `.htaccess`, `includes/monitoring_lib.php`, `config.php` |
-| **Automatisierte Tests & CI:** `php -l` über alle Dateien, PHPStan (Level 3), isolierte Tests für Import (Gramps/GEDCOM), Medien-Dedup/Cleanup, CRUD/Papierkorb und WebSync; GitHub-Actions-Matrix PHP 7.4/8.2 mit MariaDB | ✅ `test/`, `composer.json`, `phpstan.neon`, `.github/workflows/ci.yml` |
+| **Automatisierte Tests & CI:** `php -l` über alle Dateien, PHPStan (Level 3), isolierte Tests für Import (Gramps/GEDCOM), Medien-Dedup/Cleanup, CRUD/Papierkorb und WebSync; GitHub-Actions-Matrix PHP 7.4/8.2/8.3/8.4/8.5 mit MariaDB, Deprecations sichtbar (E_ALL) und Composer-Plattformprüfung | ✅ `test/`, `composer.json`, `phpstan.neon`, `.github/workflows/ci.yml` |
 | **Sprachen Deutsch / Englisch / Italienisch / Französisch / Spanisch** (umschaltbar, Standardsprache im Admin-Bereich); sprachabhängige Datums- und Pluralformate | ✅ `lang/de.php`, `lang/en.php`, `lang/it.php`, `lang/fr.php`, `lang/es.php`, `includes/functions.php` |
 | **Übersetzungsverwaltung:** Admin-Reiter „Übersetzungen“ mit Schlüsselabdeckung, fehlenden/überzähligen Schlüsseln, Platzhalter- und Pluralprüfung je Sprache; `lang_audit()` | ✅ `admin.php?section=sprachen`, `includes/lang_page.php` |
 | **Modernes UI & Barrierefreiheit:** helles Designsystem mit Systemschriften, Sticky-Topbar, mobile Off-Canvas-Navigation, Skip-Link, Fokus-Indikatoren, Dialog-Fokusfallen, Touch-Ziele und `prefers-reduced-motion` | ✅ `assets/css/style.css`, `assets/js/ui.js`, `includes/header.php` |
@@ -53,7 +53,7 @@ Webspace oder mit XAMPP/LAMP läuft.
 ## Installation (z. B. mit XAMPP unter Windows)
 
 1. **Voraussetzungen:** PHP ≥ 7.4 (Polyfills für PHP 8-Funktionen sind in
-   `includes/functions.php` enthalten; entwickelt und getestet unter PHP 8.2, auf PHP 8.5 vorbereitet)
+   `includes/functions.php` enthalten; CI-getestet unter PHP 7.4 sowie PHP 8.2–8.5)
    sowie MySQL/MariaDB (z. B. XAMPP). Benötigte PHP-Erweiterungen:
    `pdo_mysql`, `zlib`; für `.gpkg`-ZIP-Pakete zusätzlich `zip`, für
    GEDCOM/XML `xmlreader`. Optional `gd` oder `imagick` für serverseitige
@@ -111,7 +111,7 @@ frische Installation enthält damit 60 Tabellen (u. a. `saved_searches`, `tree_v
 `dna_tests`, `dna_matches`, **`dna_segments`**, `sync_tasks`, `sync_conflicts`,
 `share_links`, **`user_sessions`**, **`login_history`**, **`password_resets`**,
 **`mail_queue`** sowie Archivtabellen), `people.name_key` samt Index, Rolle `viewer`
-im `users`-Enum, FULLTEXT-Indizes `ft_people_name`/`ft_person_names` und die neuen
+im `users`-Enum, FULLTEXT-Indizes `ft_people_name`/`ft_person_names` sowie `ft_notes_search`/`ft_citations_search`/`ft_sources_search`/`ft_places_search`/`ft_place_alt_names_name`/`ft_media_search` und die neuen
 Spalten für Aufgabenpriorität/-erinnerung, E-Mail/2FA am Benutzer sowie OCR am
 Medium. Anschließend prüft der Installer die zentralen Tabellen und
 `people.name_key` samt Index. Bestehende Installationen werden beim erneuten
@@ -228,7 +228,12 @@ auf SQL-Skripte bzw. Include-Dateien.
   Benutzer (bzw. gültige Lese-Links) über `media_file.php` mit
   Cache-/ETag-Headern und HTTP-Range-Unterstützung (206/416). Unbekannte
   Dateitypen werden nur als Download ausgeliefert; Vorschaubilder werden über
-  `media_file.php?name=…&thumb=1` bedient.
+  `media_file.php?name=…&thumb=1` bedient. Optional kann die Dateiauslieferung
+  nach der Rechteprüfung vom Webserver übernommen werden: `APP_MEDIA_OFFLOAD`
+  (`GRAMPS_MEDIA_OFFLOAD`) = `x-sendfile` (Apache `mod_xsendfile`) oder
+  `x-accel-redirect` (nginx, zusätzlich `APP_MEDIA_ACCEL_PREFIX` /
+  `GRAMPS_MEDIA_ACCEL_PREFIX`, z. B. `/_media/`); ohne Konfiguration bleibt der
+  PHP-Fallback aktiv. Range-Requests (206) streamt weiterhin PHP.
 
 ## Betrieb, Deployment und Coding-Standards
 
@@ -400,7 +405,7 @@ grampsweb-php/
 ├── config.php              # Einstellungen (DB-Werte in config.db.php)
 ├── composer.json / composer.lock # Dev-Abhaengigkeit PHPStan (platform PHP 7.4)
 ├── phpstan.neon            # PHPStan-Konfiguration (Level 3, inkl. FPDF-Scan)
-├── .github/workflows/ci.yml # CI-Matrix PHP 7.4/8.2 + MariaDB (Lint, PHPStan, Tests)
+├── .github/workflows/ci.yml # CI-Matrix PHP 7.4/8.2/8.3/8.4/8.5 + MariaDB (Lint, PHPStan, Tests, Composer-Plattform)
 ├── install.php             # Einmaliger Installer (danach löschen!)
 ├── login.php / logout.php  # Anmeldung
 ├── forgot_password.php / reset_password.php # Passwort-Reset per E-Mail
@@ -514,7 +519,7 @@ grampsweb-php/
 │   ├── fpdf.php            # PDF-Bibliothek für Berichte
 │   └── .htaccess           # Sperrt direkten Web-Zugriff auf Includes
 ├── logs/                   # Laufzeit-Fehlerlog (error.log + Rotation; .htaccess schützt)
-├── lang/                   # Sprachdateien de/en/it/fr/es (1927 Schlüssel je Sprache, UTF-8 ohne BOM, CRLF)
+├── lang/                   # Sprachdateien de/en/it/fr/es (1955 Schlüssel je Sprache, UTF-8 ohne BOM, CRLF)
 ├── assets/img/flags/       # Sprachflaggen (de, gb, it, fr, es)
 ├── assets/css/style.css    # Designsystem (Tokens, moderne Optik, Mobile, A11y)
 ├── assets/css/utilities.css # Utility-Klassen (Ersatz statischer Inline-Styles)
@@ -859,9 +864,16 @@ entfernt, sofern sie nicht mehr referenziert ist.
 - **Datenbank-Indizes:** `people(surname, given_name)`, Geburts-/Sterbedaten,
   `events(date_val)` und `events(place_id, date_val)`,
   `families(marriage_date)`, `places(name)`, `repositories(name)` sowie
-  FULLTEXT-Indizes auf `people(prefix, given_name, surname)` und
-  `person_names(prefix, given_names, surname)` (in `sql/schema.sql` und
-  `GrampsImporter::ensureSchema()`).
+  FULLTEXT-Indizes auf `people(prefix, given_name, surname)`,
+  `person_names(prefix, given_names, surname)`, `notes(text, gramps_id, note_type)`,
+  `citations(page, text, gramps_id, date_raw)`,
+  `sources(title, author, publication, gramps_id, call_number, abbrev, medium)`,
+  `places(name, gramps_id, place_type, title, loc_*)`,
+  `place_alt_names(name)` und `media(title, description, file_name, gramps_id, ocr_text)`
+  (`GrampsImporter::ensureSchema()`, `search_ensure_indexes()`; Altinstallationen
+  migrieren sich beim ersten Suchaufruf automatisch). Suchbegriffe mit Wörtern ab
+  4 Buchstaben nutzen FULLTEXT (Prefix + Umlaut-Varianten), kurze Begriffe,
+  Gramps-IDs und Sonderzeichen weiterhin LIKE.
 - **Dubletten:** Die Personendubletten laufen über den indexierten Namensschlüssel
   `people.name_key` (Migration/Backfill automatisch über `people_ensure_name_key()`
   bzw. `GrampsImporter::ensureSchema()`, Pflege bei CRUD, Import und Merge/Undo). Die
@@ -914,7 +926,7 @@ entfernt, sofern sie nicht mehr referenziert ist.
   und Spanisch (`es`); umschaltbar über den Sprachumschalter im Kopfbereich
   (`lang_switch.php`, Session/Cookie sowie dauerhaft am Benutzerkonto), die
   Standardsprache wird im Admin-Bereich festgelegt. Jede Sprachdatei enthält
-  dieselben 1927 Schlüssel (UTF-8 ohne BOM, CRLF).
+  dieselben 1955 Schlüssel (UTF-8 ohne BOM, CRLF).
 - **Fallback:** `L()` sucht den Schlüssel in der aktuellen Sprache, danach auf
   Englisch, dann auf Deutsch und gibt zuletzt den Schlüssel selbst aus. Fehlende
   Übersetzungen fallen nicht auf leere Texte zurück.
@@ -1058,11 +1070,16 @@ entfernt, sofern sie nicht mehr referenziert ist.
   Medienseite nutzen `srcset`/`sizes` (mit `<picture>`/WebP/AVIF-Quellen, wenn
   verfügbar), `media_file.php` akzeptiert `size`/`format` (ETag inklusive
   Variante), `media_warm_thumbs()` wärmt den Cache vor, `media_cleanup_thumbs()`
-  entfernt veraltete Varianten.
+  entfernt veraltete Varianten. Für die Auslieferung kann optional der Webserver
+  per `X-Sendfile`/`X-Accel-Redirect` übernehmen (siehe Medienzugriff); die
+  Session wird vor dem Streamen freigegeben, damit parallele Downloads nicht
+  blockieren.
 - **Performance-Monitoring & Benchmark:** Im Entwicklungsmodus (`APP_ENV=development`
   oder `GRAMPS_PERF=1`) liefert der Footer einen HTML-Kommentar mit Dauer,
   Query-Anzahl und Speicher; `php benchmark.php [--json] [--repeat=N]` misst
-  Startseiten-Cache, Suche, Baum-Suche, Dublettenseite, JSONL-Sample,
+  Startseiten-Cache, Suche (inkl. FULLTEXT-Fälle `search_ft_notes`,
+  `search_ft_citations`, `search_ft_sources`, `search_ft_places`,
+  `search_ft_media`), Baum-Suche, Dublettenseite, JSONL-Sample,
   Derived-Audit und DB-Ping. Optional `GRAMPS_BENCH_BUDGET_MS` für Exit-Code 1
   bei Überschreitung.
 - **WebSync:** Gramps-XML-Export wird pro Datenrevision gecacht und liefert
@@ -1143,11 +1160,14 @@ php test/websync_test.php        # WebSync End-to-End gegen laufenden Server
   (`config.php`, `media_dir()`); im Normalbetrieb bleiben sie ungesetzt.
   `GRAMPS_TEST_BASE` setzt die Server-Basis-URL fuer den WebSync-Test
   (Standard: `http://localhost/grampsweb-php/`).
-- **GitHub Actions (`.github/workflows/ci.yml`):** Matrix **PHP 7.4 und 8.2**
-  mit MariaDB 10.6; Ablauf: Composer-Install (Lock mit Platform PHP 7.4),
-  `php test/lint.php`, PHPStan, Testdatenbank via `test/ci_setup_db.php`,
-  PHP-Built-in-Server mit `test/server_router.php`, danach `php test/run_tests.php`
-  inklusive WebSync-Test.
+- **GitHub Actions (`.github/workflows/ci.yml`):** Matrix **PHP 7.4 und 8.2–8.5**
+  mit MariaDB 10.6; Ablauf: Composer-Validierung (`composer validate`,
+  `composer check-platform-reqs --lock`), Composer-Install (Lock mit Platform
+  PHP 7.4), `php test/lint.php`, PHPStan (2.2+), Testdatenbank via
+  `test/ci_setup_db.php`, PHP-Built-in-Server mit `test/server_router.php`,
+  danach `php test/run_tests.php` inklusive WebSync-Test. PHP läuft in der CI
+  mit `error_reporting=E_ALL` und `display_errors=On`, damit Deprecations in
+  PHP 8.3/8.4/8.5 sichtbar sind.
 - Weitere manuelle Tests: `php test/import_cli.php test/ingalls.gramps` und
   `python test/plugin_sim.py` (Plugin-Simulation mit TLS, Testkonto `ws_pytest`).
 

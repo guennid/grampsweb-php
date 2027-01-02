@@ -142,6 +142,23 @@ if ($method === 'HEAD') {
     exit;
 }
 
+// Session-Lock vor dem Streamen freigeben, damit parallele Medienabrufe
+// desselben Benutzers nicht auf den Abschluss des ersten Downloads warten.
+if (session_status() === PHP_SESSION_ACTIVE) {
+    session_write_close();
+}
+
+// Optional: Webserver uebernimmt die Auslieferung (X-Sendfile / X-Accel-Redirect).
+// Nur vollstaendige GET-Antworten (Status 200); Range-Requests (206) streamt PHP.
+if ($method === 'GET' && $status === 200) {
+    $offload = media_offload_header($path);
+    if ($offload !== null) {
+        header_remove('Content-Length');
+        header($offload['name'] . ': ' . $offload['value']);
+        exit;
+    }
+}
+
 $fh = fopen($path, 'rb');
 if ($fh === false) {
     exit;

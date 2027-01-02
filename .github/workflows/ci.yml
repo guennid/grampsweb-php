@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php: ['7.4', '8.2']
+        php: ['7.4', '8.2', '8.3', '8.4', '8.5']
     services:
       mariadb:
         image: mariadb:10.6
@@ -48,12 +48,19 @@ jobs:
           extensions: pdo_mysql, mbstring, xml, xmlreader, zip, curl, fileinfo, gd, iconv, openssl
           coverage: none
           tools: composer:v2
+          # Deprecations sichtbar machen (php.ini-production versteckt E_DEPRECATED)
+          ini-values: error_reporting=E_ALL, display_errors=On, log_errors=Off
 
       - name: Cache Composer packages
         uses: actions/cache@v4
         with:
           path: ~/.cache/composer/files
           key: composer-${{ matrix.php }}-${{ hashFiles('composer.json', 'composer.lock') }}
+
+      - name: Validate Composer configuration and platform requirements
+        run: |
+          composer validate --no-check-publish
+          composer check-platform-reqs --lock
 
       - name: Install Composer dependencies
         run: composer install --no-interaction --prefer-dist --no-progress

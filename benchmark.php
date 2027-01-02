@@ -52,6 +52,26 @@ $cases = [
         $r = search_run($pdo, $f, 5, 1, true);
         return (int)($r['total'] ?? 0);
     },
+    'search_ft_notes' => static function () use ($pdo) {
+        $f = search_filters_from_array(['q' => 'Personen', 'type' => 'notes']);
+        return (int)(search_run($pdo, $f, 10, 1, true)['total'] ?? 0);
+    },
+    'search_ft_citations' => static function () use ($pdo) {
+        $f = search_filters_from_array(['q' => 'Personen', 'type' => 'citations']);
+        return (int)(search_run($pdo, $f, 10, 1, true)['total'] ?? 0);
+    },
+    'search_ft_sources' => static function () use ($pdo) {
+        $f = search_filters_from_array(['q' => 'Personen', 'type' => 'sources']);
+        return (int)(search_run($pdo, $f, 10, 1, true)['total'] ?? 0);
+    },
+    'search_ft_places' => static function () use ($pdo) {
+        $f = search_filters_from_array(['q' => 'Berlin', 'type' => 'places']);
+        return (int)(search_run($pdo, $f, 10, 1, true)['total'] ?? 0);
+    },
+    'search_ft_media' => static function () use ($pdo) {
+        $f = search_filters_from_array(['q' => 'Taufeintrag', 'type' => 'media']);
+        return (int)(search_run($pdo, $f, 10, 1, true)['total'] ?? 0);
+    },
     'tree_search' => static function () use ($pdo) {
         return count(tree_search($pdo, 'a', 20));
     },

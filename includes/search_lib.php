@@ -6,7 +6,7 @@
 
 require_once __DIR__ . '/functions.php';
 
-/** Erzeugt die Tabelle fuer gespeicherte Suchen bei Bedarf. */
+/** Erzeugt Tabelle/Indizes fuer Suche und gespeicherte Suchen bei Bedarf. */
 function search_ensure_schema(?PDO $pdo = null): void
 {
     static $done = [];
@@ -27,7 +27,32 @@ function search_ensure_schema(?PDO $pdo = null): void
             KEY `idx_saved_search_user` (`user_id`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci'
     );
+    search_ensure_indexes($pdo);
     $done[$key] = true;
+}
+
+/**
+ * FULLTEXT-Indizes fuer die Suche ausserhalb der Personennamen (idempotent):
+ * Notizen, Zitate, Quellen, Orte + Alternativnamen sowie Medien inkl. OCR-Text.
+ * Bestehende Installationen werden beim ersten Suchaufruf automatisch migriert.
+ */
+function search_ensure_indexes(PDO $pdo): void
+{
+    // Medien-OCR-Spalten sicherstellen, bevor ocr_text im Index verwendet wird.
+    require_once __DIR__ . '/ocr_lib.php';
+    media_ensure_ocr_schema($pdo);
+
+    $indexes = [
+        ['notes', 'ft_notes_search', 'FULLTEXT KEY ft_notes_search (text, gramps_id, note_type)'],
+        ['citations', 'ft_citations_search', 'FULLTEXT KEY ft_citations_search (page, text, gramps_id, date_raw)'],
+        ['sources', 'ft_sources_search', 'FULLTEXT KEY ft_sources_search (title, author, publication, gramps_id, call_number, abbrev, medium)'],
+        ['places', 'ft_places_search', 'FULLTEXT KEY ft_places_search (name, gramps_id, place_type, title, loc_city, loc_locality, loc_county, loc_state, loc_country, loc_street, loc_postal, loc_phone)'],
+        ['place_alt_names', 'ft_place_alt_names_name', 'FULLTEXT KEY ft_place_alt_names_name (name)'],
+        ['media', 'ft_media_search', 'FULLTEXT KEY ft_media_search (title, description, file_name, gramps_id, ocr_text)'],
+    ];
+    foreach ($indexes as $idx) {
+        db_ensure_index($pdo, $idx[0], $idx[1], $idx[2]);
+    }
 }
 
 /** Alle durchsuchbaren Objekttypen in Anzeige-Reihenfolge. */
@@ -346,10 +371,18 @@ function search_build_type_query(string $type, array $f, array $placeIds, array 
         $select = 'p.id, p.gramps_id, p.name, p.place_type, p.loc_city, p.loc_country';
         $from = 'FROM places p';
         if ($q !== '') {
-            [$c1, $p1] = search_like_cond(['p.name', 'p.gramps_id', 'p.place_type', 'p.title', 'p.loc_city', 'p.loc_locality', 'p.loc_county', 'p.loc_state', 'p.loc_country', 'p.loc_street', 'p.loc_postal', 'p.loc_phone'], $q);
-            [$c2, $p2] = search_like_cond(['pa.name'], $q);
-            $conds[] = "(($c1) OR EXISTS (SELECT 1 FROM place_alt_names pa WHERE pa.place_id = p.id AND $c2))";
-            $params = array_merge($params, $p1, $p2);
+            $ft = search_fulltext_query($q);
+            if ($ft !== null) {
+                $conds[] = "(MATCH(p.name, p.gramps_id, p.place_type, p.title, p.loc_city, p.loc_locality, p.loc_county, p.loc_state, p.loc_country, p.loc_street, p.loc_postal, p.loc_phone) AGAINST (? IN BOOLEAN MODE)
+                    OR p.id IN (SELECT pa.place_id FROM place_alt_names pa WHERE MATCH(pa.name) AGAINST (? IN BOOLEAN MODE)))";
+                $params[] = $ft;
+                $params[] = $ft;
+            } else {
+                [$c1, $p1] = search_like_cond(['p.name', 'p.gramps_id', 'p.place_type', 'p.title', 'p.loc_city', 'p.loc_locality', 'p.loc_county', 'p.loc_state', 'p.loc_country', 'p.loc_street', 'p.loc_postal', 'p.loc_phone'], $q);
+                [$c2, $p2] = search_like_cond(['pa.name'], $q);
+                $conds[] = "(($c1) OR EXISTS (SELECT 1 FROM place_alt_names pa WHERE pa.place_id = p.id AND $c2))";
+                $params = array_merge($params, $p1, $p2);
+            }
         }
         if ($f['place'] !== '') {
             if (!$placeIds) {
@@ -379,9 +412,15 @@ function search_build_type_query(string $type, array $f, array $placeIds, array 
         $select = 's.id, s.gramps_id, s.title, s.author, s.publication';
         $from = 'FROM sources s';
         if ($q !== '') {
-            [$c1, $p1] = search_like_cond(['s.title', 's.author', 's.publication', 's.gramps_id', 's.call_number', 's.abbrev', 's.medium'], $q);
-            $conds[] = $c1;
-            $params = array_merge($params, $p1);
+            $ft = search_fulltext_query($q);
+            if ($ft !== null) {
+                $conds[] = 'MATCH(s.title, s.author, s.publication, s.gramps_id, s.call_number, s.abbrev, s.medium) AGAINST (? IN BOOLEAN MODE)';
+                $params[] = $ft;
+            } else {
+                [$c1, $p1] = search_like_cond(['s.title', 's.author', 's.publication', 's.gramps_id', 's.call_number', 's.abbrev', 's.medium'], $q);
+                $conds[] = $c1;
+                $params = array_merge($params, $p1);
+            }
         }
         if ($f['place'] !== '') {
             $supported = false;
@@ -408,10 +447,18 @@ function search_build_type_query(string $type, array $f, array $placeIds, array 
             (SELECT s.title FROM sources s WHERE s.id = c.source_id) AS source_title';
         $from = 'FROM citations c';
         if ($q !== '') {
-            [$c1, $p1] = search_like_cond(['c.page', 'c.text', 'c.gramps_id', 'c.date_raw'], $q);
-            [$c2, $p2] = search_like_cond(['s.title', 's.author', 's.gramps_id'], $q);
-            $conds[] = "(($c1) OR EXISTS (SELECT 1 FROM sources s WHERE s.id = c.source_id AND $c2))";
-            $params = array_merge($params, $p1, $p2);
+            $ft = search_fulltext_query($q);
+            if ($ft !== null) {
+                $conds[] = "(MATCH(c.page, c.text, c.gramps_id, c.date_raw) AGAINST (? IN BOOLEAN MODE)
+                    OR c.source_id IN (SELECT s.id FROM sources s WHERE MATCH(s.title, s.author, s.publication, s.gramps_id, s.call_number, s.abbrev, s.medium) AGAINST (? IN BOOLEAN MODE)))";
+                $params[] = $ft;
+                $params[] = $ft;
+            } else {
+                [$c1, $p1] = search_like_cond(['c.page', 'c.text', 'c.gramps_id', 'c.date_raw'], $q);
+                [$c2, $p2] = search_like_cond(['s.title', 's.author', 's.gramps_id'], $q);
+                $conds[] = "(($c1) OR EXISTS (SELECT 1 FROM sources s WHERE s.id = c.source_id AND $c2))";
+                $params = array_merge($params, $p1, $p2);
+            }
         }
         if ($f['place'] !== '') {
             if (!$placeIds) {
@@ -471,9 +518,15 @@ function search_build_type_query(string $type, array $f, array $placeIds, array 
         $select = 'n.id, n.gramps_id, n.note_type, n.text';
         $from = 'FROM notes n';
         if ($q !== '') {
-            [$c1, $p1] = search_like_cond(['n.text', 'n.gramps_id', 'n.note_type'], $q);
-            $conds[] = $c1;
-            $params = array_merge($params, $p1);
+            $ft = search_fulltext_query($q);
+            if ($ft !== null) {
+                $conds[] = 'MATCH(n.text, n.gramps_id, n.note_type) AGAINST (? IN BOOLEAN MODE)';
+                $params[] = $ft;
+            } else {
+                [$c1, $p1] = search_like_cond(['n.text', 'n.gramps_id', 'n.note_type'], $q);
+                $conds[] = $c1;
+                $params = array_merge($params, $p1);
+            }
         }
         if ($f['place'] !== '') {
             $supported = false;
@@ -499,9 +552,15 @@ function search_build_type_query(string $type, array $f, array $placeIds, array 
         $select = 'm.id, m.gramps_id, m.title, m.description, m.file_name, m.date_val, m.ocr_text';
         $from = 'FROM media m';
         if ($q !== '') {
-            [$c1, $p1] = search_like_cond(['m.title', 'm.description', 'm.file_name', 'm.gramps_id', 'm.ocr_text'], $q);
-            $conds[] = $c1;
-            $params = array_merge($params, $p1);
+            $ft = search_fulltext_query($q);
+            if ($ft !== null) {
+                $conds[] = 'MATCH(m.title, m.description, m.file_name, m.gramps_id, m.ocr_text) AGAINST (? IN BOOLEAN MODE)';
+                $params[] = $ft;
+            } else {
+                [$c1, $p1] = search_like_cond(['m.title', 'm.description', 'm.file_name', 'm.gramps_id', 'm.ocr_text'], $q);
+                $conds[] = $c1;
+                $params = array_merge($params, $p1);
+            }
         }
         if ($f['place'] !== '') {
             $supported = false;
@@ -662,6 +721,8 @@ function search_run(PDO $pdo, array $filters, int $perType = 10, int $page = 1, 
     if (!search_has_criteria($filters)) {
         return $out;
     }
+    // Indizes/Tabellen sicherstellen (z. B. fuer CLI/Benchmark oder Altinstallationen)
+    search_ensure_schema($pdo);
     $placeIds  = $filters['place'] !== '' ? search_resolve_place_ids($pdo, $filters['place']) : [];
     $sourceIds = $filters['source'] !== '' ? search_resolve_source_ids($pdo, $filters['source']) : [];
     $types = $filters['type'] === 'all' ? search_type_keys() : [$filters['type']];

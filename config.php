@@ -71,4 +71,21 @@ if (!defined('APP_BACKUP_DIR')) {
         : APP_LOG_DIR . '/backups');
 }
 
+// Optionale Webserver-Uebernahme fuer Mediendateien:
+//   ''                 = PHP-Fallback (Standard, unveraendert)
+//   'x-sendfile'       = Apache mod_xsendfile (X-Sendfile: /absoluter/pfad)
+//   'x-accel-redirect' = nginx X-Accel-Redirect (benoetigt APP_MEDIA_ACCEL_PREFIX)
+// Per Umgebungsvariablen GRAMPS_MEDIA_OFFLOAD / GRAMPS_MEDIA_ACCEL_PREFIX
+// oder direkt per define() in config.db.php ueberschreibbar.
+if (!defined('APP_MEDIA_OFFLOAD')) {
+    $appMediaOffload = getenv('GRAMPS_MEDIA_OFFLOAD');
+    define('APP_MEDIA_OFFLOAD', ($appMediaOffload !== false && trim((string)$appMediaOffload) !== '')
+        ? strtolower(trim((string)$appMediaOffload)) : '');
+}
+if (!defined('APP_MEDIA_ACCEL_PREFIX')) {
+    $appMediaAccelPrefix = getenv('GRAMPS_MEDIA_ACCEL_PREFIX');
+    define('APP_MEDIA_ACCEL_PREFIX', ($appMediaAccelPrefix !== false && trim((string)$appMediaAccelPrefix) !== '')
+        ? trim((string)$appMediaAccelPrefix) : '');
+}
+
 date_default_timezone_set('Europe/Berlin');

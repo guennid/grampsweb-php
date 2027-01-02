@@ -250,4 +250,20 @@ test_ok('Wartungsskript bietet Audit/Rebuild/Wartung/Hygiene',
     str_contains($maint, '--audit') && str_contains($maint, '--rebuild')
     && str_contains($maint, '--db-maintenance') && str_contains($maint, '--warm-thumbs'));
 
+echo "== CI-Matrix, Composer-Plattform und Benchmark ==\n";
+$ciYaml = (string)file_get_contents(__DIR__ . '/../.github/workflows/ci.yml');
+test_ok('CI-Matrix testet PHP 7.4, 8.2, 8.3, 8.4 und 8.5',
+    preg_match("/php:\s*\[\s*'7\.4'\s*,\s*'8\.2'\s*,\s*'8\.3'\s*,\s*'8\.4'\s*,\s*'8\.5'\s*\]/", $ciYaml) === 1);
+test_ok('CI macht Deprecations sichtbar (E_ALL, display_errors=On)',
+    str_contains($ciYaml, 'error_reporting=E_ALL') && str_contains($ciYaml, 'display_errors=On'));
+test_ok('CI prueft Composer-Validierung und Plattformanforderungen',
+    str_contains($ciYaml, 'composer validate') && str_contains($ciYaml, 'composer check-platform-reqs'));
+$composerJson = json_decode((string)file_get_contents(__DIR__ . '/../composer.json'), true);
+test_ok('Composer-Plattform bleibt auf PHP 7.4.33 fixiert',
+    is_array($composerJson) && (string)($composerJson['config']['platform']['php'] ?? '') === '7.4.33');
+test_ok('Benchmark deckt FULLTEXT-Suche ab',
+    str_contains($bench, 'search_ft_notes') && str_contains($bench, 'search_ft_citations')
+    && str_contains($bench, 'search_ft_sources') && str_contains($bench, 'search_ft_places')
+    && str_contains($bench, 'search_ft_media'));
+
 test_finish();

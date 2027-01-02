@@ -5,7 +5,7 @@ laufenden Betrieb des Gramps-Web-Nachbaus (PHP/MySQL).
 
 ## 1. Voraussetzungen
 
-- **PHP 7.4 bis 8.5** (getestet mit PHP 8.2; die Codebasis ist auf PHP 7.4
+- **PHP 7.4 bis 8.5** (CI-getestet mit PHP 7.4 und 8.2–8.5; die Codebasis bleibt PHP-7.4-kompatibel)
   ausgelegt, Polyfills für `str_contains`, `str_starts_with`, `str_ends_with`
   stehen in `includes/functions.php`).
   Benötigte Erweiterungen: `pdo_mysql`, `mbstring`, `zlib`, `fileinfo`
@@ -89,6 +89,22 @@ beim Import und beim Bearbeiten von Personen).
   oder Imagick nach `.thumbs/` gecacht; ohne Erweiterung wird die Originaldatei
   ausgeliefert. Der Ordner `.thumbs/` wird wie die Medien gesichert und von
   `media_cleanup_orphans()` mit aufgeräumt.
+  **Optionaler Webserver-Offload:** Nach der Rechteprüfung kann Apache/nginx
+  die Bytes selbst senden (PHP-Fallback bleibt Standard). In `config.db.php`
+  oder per Umgebungsvariable setzen:
+  - Apache `mod_xsendfile`: `APP_MEDIA_OFFLOAD` / `GRAMPS_MEDIA_OFFLOAD` =
+    `x-sendfile` (Header `X-Sendfile: /absoluter/pfad`). Apache-Konfiguration:
+    `XSendFile On`, `XSendFilePath /pfad/zu/grampsweb-php/assets/media`.
+  - nginx: `APP_MEDIA_OFFLOAD` / `GRAMPS_MEDIA_OFFLOAD` =
+    `x-accel-redirect` und `APP_MEDIA_ACCEL_PREFIX` /
+    `GRAMPS_MEDIA_ACCEL_PREFIX` = `/_media/` (interner URI-Prefix). Dazu in
+    nginx einen **internen** Location-Block anlegen:
+    `location ^~ /_media/ { internal; alias /pfad/zu/grampsweb-php/assets/media/; }`.
+  Ohne Konfiguration oder bei fehlender Voraussetzung (z. B. leerer Nginx-
+  Präfix, Datei außerhalb von `assets/media/`) streamt `media_file.php` wie
+  bisher per PHP. Range-Requests (HTTP 206) werden immer von PHP bedient.
+  Der Offload muss nach Konfigurationsänderung mit einem Medienabruf geprüft
+  werden; `assets/media/` bleibt in jedem Fall direkt gesperrt.
 - **Geschützte Bereiche:** Die DNA-Verwaltung (`dna.php` und Folgeseiten)
   enthält genetische Daten und ist nur für `admin`, `editor` und `viewer`
   sichtbar; Gäste und öffentliche Lese-Links haben keinen Zugriff.
@@ -175,12 +191,16 @@ beim Import und beim Bearbeiten von Personen).
 
 ## 7. Betriebshinweise und Tuning
 
-- **PHP/DB tunen:** OPcache aktivieren, InnoDB-Bufferpool auf 25–50 % des RAM
+- **PHP/DB tunen:** OPcache aktivieren, InnoDB-Bufferpool auf 25-50 % des RAM
   setzen, Slow-Query-Log bei Bedarf einschalten. Nach Updates einmal
   `GrampsImporter::ensureSchema()` (z. B. über einen Import oder `install.php`)
   laufen lassen, damit neue Performance- und FULLTEXT-Indizes angelegt werden;
-  auf MariaDB/MySQL unterstützt InnoDB FULLTEXT standardmäßig ab 3 Zeichen
-  Tokengröße (die App nutzt FULLTEXT für Personennamen ab 4 Zeichen).
+  die Suchindizes (`ft_notes_search`, `ft_citations_search`, `ft_sources_search`,
+  `ft_places_search`, `ft_place_alt_names_name`, `ft_media_search`) werden
+  zusätzlich beim ersten Suchaufruf automatisch ergänzt. Auf MariaDB/MySQL
+  unterstützt InnoDB FULLTEXT standardmäßig ab 3 Zeichen Tokengröße (die App
+  nutzt FULLTEXT für reine Buchstaben-Tokens ab 4 Zeichen; kurze Begriffe,
+  Gramps-IDs und Sonderzeichen nutzen weiterhin LIKE).
 - **Upload-/Importgrenzen:** `upload_max_filesize`, `post_max_size`,
   `max_execution_time` und `memory_limit` in `php.ini` passend wählen; die App
   zeigt die Grenzen im Import-/Upload-Bereich an.

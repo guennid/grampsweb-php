@@ -30,6 +30,10 @@ function media_ensure_ocr_schema(?PDO $pdo = null): void
         if (!isset($cols['ocr_error'])) {
             $pdo->exec('ALTER TABLE media ADD COLUMN ocr_error VARCHAR(255) NULL');
         }
+        if (function_exists('db_ensure_index')) {
+            db_ensure_index($pdo, 'media', 'ft_media_search',
+                'FULLTEXT KEY ft_media_search (title, description, file_name, gramps_id, ocr_text)');
+        }
     } catch (Throwable $e) {
         // Tabelle fehlt in sehr alten Installationen
     }

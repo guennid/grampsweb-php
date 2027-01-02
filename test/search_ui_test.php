@@ -42,6 +42,23 @@ foreach ($pdo->query('SHOW INDEX FROM person_names') as $r) {
     $pnIdx[$r['Key_name']] = true;
 }
 test_ok('person_names: FULLTEXT-Index vorhanden', isset($pnIdx['ft_person_names']));
+foreach ([
+    'notes' => 'ft_notes_search',
+    'citations' => 'ft_citations_search',
+    'sources' => 'ft_sources_search',
+    'places' => 'ft_places_search',
+    'place_alt_names' => 'ft_place_alt_names_name',
+    'media' => 'ft_media_search',
+] as $ftTable => $ftIndex) {
+    $ftFound = false;
+    foreach ($pdo->query("SHOW INDEX FROM `$ftTable`") as $fr) {
+        if ((string)$fr['Key_name'] === $ftIndex && strtoupper((string)$fr['Index_type']) === 'FULLTEXT') {
+            $ftFound = true;
+            break;
+        }
+    }
+    test_ok("$ftTable: FULLTEXT-Index $ftIndex vorhanden", $ftFound);
+}
 $evIdx = [];
 foreach ($pdo->query('SHOW INDEX FROM events') as $r) {
     $evIdx[$r['Key_name']] = true;
@@ -98,6 +115,60 @@ test_ok('Familiensuche ohne korreliertes EXISTS auf people',
 $qinfo = search_build_type_query('families', search_filters_from_array(['q' => 'Ch']), [], []);
 test_ok('Familiensuche mit kurzem Begriff nutzt LIKE-Fallback',
     str_contains(implode(' AND ', $qinfo['conditions']), 'LIKE'));
+
+echo "== FULLTEXT weitere Objekttypen ==\n";
+$pdo->exec("INSERT INTO notes (gramps_id, note_type, text) VALUES ('N9001', 'Forschungsnotiz', 'Taufeintrag aus Musterhausen mit Hinweis auf Müller.')");
+$pdo->exec("INSERT INTO sources (gramps_id, title, author, publication) VALUES ('S9001', 'Chronikband Musterhausen', 'Forschungsverein', 'Archivausgabe')");
+$srcId = (int)$pdo->lastInsertId();
+$pdo->exec("INSERT INTO citations (gramps_id, source_id, page, text) VALUES ('C9001', $srcId, 'Chronikband Seite', 'Taufeintrag aus Musterhausen')");
+$pdo->exec("INSERT INTO places (gramps_id, name, place_type, title, loc_city) VALUES ('P9001', 'Musterhausen', 'Stadt', 'Chronikort', 'Musterhausen')");
+$placeId = (int)$pdo->lastInsertId();
+$pdo->exec("INSERT INTO place_alt_names (place_id, name) VALUES ($placeId, 'Alternativhausen')");
+$pdo->exec("INSERT INTO media (gramps_id, title, description, file_name, mime_type, ocr_text) VALUES ('O9001', 'OCRtranskript', 'Scan', 'scan.jpg', 'image/jpeg', 'Taufeintrag aus Musterhausen mit Müller')");
+
+$res = search_run($pdo, search_filters_from_array(['q' => 'Taufeintrag', 'type' => 'notes']), 10, 1, true);
+test_ok('FULLTEXT findet Notiz ueber Text', $res['total'] === 1);
+$res = search_run($pdo, search_filters_from_array(['q' => 'Forschungsnotiz', 'type' => 'notes']), 10, 1, true);
+test_ok('FULLTEXT findet Notiz ueber note_type', $res['total'] === 1);
+$res = search_run($pdo, search_filters_from_array(['q' => 'Tauf', 'type' => 'notes']), 10, 1, true);
+test_ok('Notizsuche mit kurzem Begriff nutzt LIKE-Fallback', $res['total'] === 1);
+$res = search_run($pdo, search_filters_from_array(['q' => 'Mueller', 'type' => 'notes']), 10, 1, true);
+test_ok('FULLTEXT Notiz findet Umlaut-Variante Mueller -> Müller', $res['total'] === 1);
+
+$res = search_run($pdo, search_filters_from_array(['q' => 'Chronikband', 'type' => 'sources']), 10, 1, true);
+test_ok('FULLTEXT findet Quelle ueber Titel', $res['total'] === 1);
+$res = search_run($pdo, search_filters_from_array(['q' => 'Forschungsverein', 'type' => 'sources']), 10, 1, true);
+test_ok('FULLTEXT findet Quelle ueber Autor', $res['total'] === 1);
+$res = search_run($pdo, search_filters_from_array(['q' => 'Forschungsverein', 'type' => 'citations']), 10, 1, true);
+test_ok('FULLTEXT findet Zitat ueber Quellenfeld', $res['total'] === 1);
+$res = search_run($pdo, search_filters_from_array(['q' => 'Taufeintrag', 'type' => 'citations']), 10, 1, true);
+test_ok('FULLTEXT findet Zitat ueber Text', $res['total'] === 1);
+
+$res = search_run($pdo, search_filters_from_array(['q' => 'Musterhausen', 'type' => 'places']), 10, 1, true);
+test_ok('FULLTEXT findet Ort ueber Name', $res['total'] === 1);
+$res = search_run($pdo, search_filters_from_array(['q' => 'Chronikort', 'type' => 'places']), 10, 1, true);
+test_ok('FULLTEXT findet Ort ueber Titel', $res['total'] === 1);
+$res = search_run($pdo, search_filters_from_array(['q' => 'Alternativhausen', 'type' => 'places']), 10, 1, true);
+test_ok('FULLTEXT findet Ort ueber Alternativnamen', $res['total'] === 1);
+$res = search_run($pdo, search_filters_from_array(['q' => 'Musterhausen', 'type' => 'citations']), 10, 1, true);
+test_ok('FULLTEXT findet Zitat ueber Text Musterhausen', $res['total'] === 1);
+
+$res = search_run($pdo, search_filters_from_array(['q' => 'Taufeintrag', 'type' => 'media']), 10, 1, true);
+test_ok('FULLTEXT findet Medium ueber OCR-Text', $res['total'] === 1);
+$res = search_run($pdo, search_filters_from_array(['q' => 'Mueller', 'type' => 'media']), 10, 1, true);
+test_ok('FULLTEXT Medium findet Umlaut-Variante im OCR-Text', $res['total'] === 1);
+$res = search_run($pdo, search_filters_from_array(['q' => 'OCR', 'type' => 'media']), 10, 1, true);
+test_ok('Mediensuche mit kurzem Begriff nutzt LIKE-Fallback', $res['total'] === 1);
+
+foreach (['notes', 'citations', 'sources', 'places', 'media'] as $ftType) {
+    $longInfo = search_build_type_query($ftType, search_filters_from_array(['q' => 'Taufeintrag']), [], []);
+    $longSql = implode(' AND ', $longInfo['conditions']);
+    test_ok("$ftType: langer Begriff nutzt FULLTEXT statt LIKE",
+        str_contains($longSql, 'MATCH(') && !str_contains($longSql, ' LIKE '));
+    $shortInfo = search_build_type_query($ftType, search_filters_from_array(['q' => 'Tau']), [], []);
+    $shortSql = implode(' AND ', $shortInfo['conditions']);
+    test_ok("$ftType: kurzer Begriff nutzt LIKE-Fallback", str_contains($shortSql, ' LIKE '));
+}
 
 echo "== Gebuendeltes Laden (bm_fetch_objects) ==\n";
 $famId = (int)$pdo->query('SELECT id FROM families LIMIT 1')->fetchColumn();

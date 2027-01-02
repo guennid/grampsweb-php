@@ -164,6 +164,24 @@ function people_ensure_name_key(?PDO $pdo = null, bool $force = false): void
 }
 
 /**
+ * Legt einen Index idempotent an (z. B. FULLTEXT fuer die Suche).
+ * Tabellen-/Indexnamen stammen aus dem Code; die Definition wird unveraendert
+ * an ALTER TABLE ADD ... uebergeben.
+ */
+function db_ensure_index(PDO $pdo, string $table, string $index, string $definition): void
+{
+    $st = $pdo->prepare(
+        'SELECT COUNT(*) FROM information_schema.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?'
+    );
+    $st->execute([$table, $index]);
+    if ((int)$st->fetchColumn() === 0) {
+        $safeTable = str_replace('`', '', $table);
+        $pdo->exec('ALTER TABLE `' . $safeTable . '` ADD ' . $definition);
+    }
+}
+
+/**
  * SQL-Bedingung fuer die Suche: Jedes Suchwort (max. 8) muss in einem der
  * uebergebenen SQL-Ausdruecke vorkommen (Reihenfolge egal); Umlaute werden
  * auch als ae/oe/ue bzw. ue/ae/oe gefunden. Liefert [Bedingung, Parameter].
@@ -194,8 +212,9 @@ function search_like_cond(array $exprs, string $q): array
  * LIKE-Fallback noetig ist (kurze Tokens < 4 Zeichen, Ziffern wie Gramps-IDs,
  * Sonderzeichen). Jedes Suchwort muss als Wortanfang vorkommen; Umlaut-
  * Varianten werden wie bei search_like_cond() beruecksichtigt.
- * Erwartet FULLTEXT-Indizes auf people(prefix, given_name, surname) bzw.
- * person_names(prefix, given_names, surname).
+ * Erwartet FULLTEXT-Indizes auf people(prefix, given_name, surname),
+ * person_names(prefix, given_names, surname) sowie auf den weiteren
+ * durchsuchbaren Tabellen (siehe search_ensure_indexes()).
  */
 function search_fulltext_query(string $q): ?string
 {
@@ -1560,6 +1579,75 @@ function media_path(string $fileName, ?string $dir = null): ?string
     }
     $base = ($dir !== null && $dir !== '') ? rtrim($dir, '/\\') : media_dir();
     return $base . DIRECTORY_SEPARATOR . trim($fileName);
+}
+
+/** Konfigurierter Webserver-Offload fuer Mediendateien ('', 'x-sendfile', 'x-accel-redirect'). */
+function media_offload_mode(): string
+{
+    $mode = defined('APP_MEDIA_OFFLOAD') ? strtolower(trim((string)APP_MEDIA_OFFLOAD)) : '';
+    if ($mode === 'sendfile' || $mode === 'x-sendfile') {
+        return 'x-sendfile';
+    }
+    if ($mode === 'accel' || $mode === 'x-accel-redirect') {
+        return 'x-accel-redirect';
+    }
+    return '';
+}
+
+/**
+ * Ziel fuer X-Sendfile/X-Accel-Redirect berechnen oder null (PHP-Fallback):
+ * deaktiviert, unbekannter Modus, Datei ausserhalb des Medienordners oder
+ * fehlender interner Nginx-Praefix. Der Offload gilt nur fuer Dateien innerhalb
+ * von $baseDir (Medienordner inkl. .thumbs/).
+ */
+function media_offload_target(string $path, string $mode, string $prefix = '', ?string $baseDir = null): ?string
+{
+    if ($mode !== 'x-sendfile' && $mode !== 'x-accel-redirect') {
+        return null;
+    }
+    $base = rtrim(($baseDir !== null && $baseDir !== '') ? $baseDir : media_dir(), '/\\');
+    $baseReal = realpath($base);
+    $fullReal = realpath($path);
+    if ($baseReal === false || $fullReal === false) {
+        return null;
+    }
+    $baseNorm = rtrim(str_replace('\\', '/', $baseReal), '/');
+    $fullNorm = str_replace('\\', '/', $fullReal);
+    if ($fullNorm === $baseNorm || strpos($fullNorm, $baseNorm . '/') !== 0) {
+        return null;
+    }
+    if ($mode === 'x-sendfile') {
+        return $fullReal;
+    }
+    $prefix = trim($prefix);
+    if ($prefix === '') {
+        return null;
+    }
+    $rel = ltrim(substr($fullNorm, strlen($baseNorm)), '/');
+    $segments = array_map('rawurlencode', explode('/', $rel));
+    return '/' . trim($prefix, '/') . '/' . implode('/', $segments);
+}
+
+/**
+ * Header fuer den optionalen Webserver-Offload gemaess Konfiguration oder
+ * null, wenn PHP die Datei selbst streamen soll (Fallback).
+ * Rueckgabe: ['name' => 'X-Sendfile'|'X-Accel-Redirect', 'value' => string]
+ */
+function media_offload_header(string $path, ?string $baseDir = null): ?array
+{
+    $mode = media_offload_mode();
+    if ($mode === '') {
+        return null;
+    }
+    $prefix = defined('APP_MEDIA_ACCEL_PREFIX') ? (string)APP_MEDIA_ACCEL_PREFIX : '';
+    $target = media_offload_target($path, $mode, $prefix, $baseDir);
+    if ($target === null) {
+        return null;
+    }
+    return [
+        'name'  => $mode === 'x-sendfile' ? 'X-Sendfile' : 'X-Accel-Redirect',
+        'value' => $target,
+    ];
 }
 
 /**

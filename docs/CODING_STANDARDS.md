@@ -2,7 +2,7 @@
 
 ## 1. PHP-Version und Kompatibilität
 
-- Zielbasis ist **PHP 7.4**; entwickelt und getestet wird mit PHP 8.2. Keine
+- Zielbasis ist **PHP 7.4**; CI-getestet wird mit PHP 7.4 sowie PHP 8.2–8.5. Keine
   PHP-8-only-Syntax (`match`, Named Arguments, Union Types, `?->`, Enums,
   Readonly Properties, Constructor Promotion) verwenden. Polyfills für
   `str_contains`, `str_starts_with`, `str_ends_with` stehen in
@@ -88,11 +88,14 @@
   `uq_*`, Foreign Keys `fk_*`, FULLTEXT-Indizes `ft_*`.
 - Performance-Indizes und FULLTEXT-Indizes (`ft_people_name` auf
   `people(prefix, given_name, surname)`, `ft_person_names` auf
-  `person_names(prefix, given_names, surname)`) in `sql/schema.sql` und über
-  `ensureIndex()` in `GrampsImporter::ensureSchema()` pflegen. Die
-  FULLTEXT-Bedingung (`search_fulltext_query()`) nur für reine Buchstaben-Tokens
-  ab 4 Zeichen verwenden; kurze Begriffe, Gramps-IDs und Sonderzeichen fallen
-  auf `search_like_cond()` zurück.
+  `person_names(prefix, given_names, surname)` sowie `ft_notes_search`,
+  `ft_citations_search`, `ft_sources_search`, `ft_places_search`,
+  `ft_place_alt_names_name`, `ft_media_search`) über `ensureIndex()` in
+  `GrampsImporter::ensureSchema()` und `search_ensure_indexes()` pflegen.
+  Die FULLTEXT-Bedingung (`search_fulltext_query()`) nur für reine
+  Buchstaben-Tokens ab 4 Zeichen verwenden; kurze Begriffe, Gramps-IDs und
+  Sonderzeichen fallen auf `search_like_cond()` zurück. Bei neuen FULLTEXT-
+  Indizes immer die Spaltenliste im `MATCH(...)` exakt gleich halten.
 - Keine `db()`-Aufrufe in Funktionen, die mit einer abweichenden PDO-Instanz
   arbeiten sollen (z. B. Import/WebSync/Tests).
 
@@ -100,7 +103,7 @@
 
 - Jeder neue UI-Text in **allen fünf** Sprachdateien `lang/de.php`,
   `lang/en.php`, `lang/it.php`, `lang/fr.php` und `lang/es.php`; UTF-8 ohne BOM,
-  CRLF-Zeilenenden, identische Schlüssel in gleicher Reihenfolge (1927 Schlüssel).
+  CRLF-Zeilenenden, identische Schlüssel in gleicher Reihenfolge (1955 Schlüssel).
 - Ausgabe im PHP-Code über `L('schluessel', ...)`; Platzhalter mit `%s`/`%d` und
   `vsprintf`-sicheren Argumenten. Platzhalter und HTML-Auszeichnungen
   (`<strong>`, `<code>`, `&rarr;` …) müssen in allen Übersetzungen unverändert
@@ -145,7 +148,7 @@
   Sprachschlüssel-Parität prüfen.
 - **PHPStan (Level 3):** `composer install` und
   `vendor/bin/phpstan analyse --no-progress` (Konfiguration `phpstan.neon`,
-  Dev-Abhängigkeit `phpstan/phpstan` 1.12 für PHP 7.4/8.2).
+  Dev-Abhängigkeit `phpstan/phpstan` 2.2+ mit Plattform PHP 7.4.33).
 - **Automatisierte Tests** (`test/run_tests.php`):
   - `import_test.php`: Gramps-XML/-GPKG (ingalls/periodical), Ersetzen/Wipe,
     GEDCOM-5.5.1-Import, Basisschema (55 Tabellen)
@@ -155,8 +158,9 @@
   - `crud_test.php`: Validierung, Anlegen/Bearbeiten/Löschen aller
     Objekttypen, Referenzauflösung, `person_names`-Spiegelung,
     Änderungsprotokoll, Papierkorb/Wiederherstellen/endgültig Löschen
-  - `search_ui_test.php`: FULLTEXT-Indizes und Personensuche inkl.
-    Umlaut-Varianten, LIKE-Fallback, Familiensuche ohne korreliertes `EXISTS`,
+  - `search_ui_test.php`: FULLTEXT-Indizes (Personen, Notizen, Zitate, Quellen,
+    Orte, Medien-OCR) und Suche inkl. Umlaut-Varianten, LIKE-Fallback,
+    Familiensuche ohne korreliertes `EXISTS`,
     gebündeltes Laden (`bm_fetch_objects`), Lazy-Loading-Attribute
   - `privacy_test.php`: Rolle `viewer`, Lebend-Regel (PHP + SQL), Sichtbarkeit
     von Personen/Familien/Ereignissen/Notizen/Medien/Zitaten für Gäste,
@@ -227,10 +231,13 @@
   - Die isolierten Tests legen temporäre Datenbanken und Medienordner an
     (Umgebungsvariablen `GRAMPS_TEST_DB_*` und `GRAMPS_TEST_MEDIA_DIR`) und
     löschen sie am Ende wieder; sie berühren nie den Live-Bestand.
-- **CI (GitHub Actions, `.github/workflows/ci.yml`):** Matrix PHP 7.4 und 8.2
-  mit MariaDB 10.6; Schritte: Composer-Install, `php test/lint.php`,
-  PHPStan, `test/ci_setup_db.php`, PHP-Built-in-Server mit
-  `test/server_router.php`, `php test/run_tests.php`. Die Test-Basis-URL wird
+- **CI (GitHub Actions, `.github/workflows/ci.yml`):** Matrix PHP 7.4 und
+  8.2–8.5 mit MariaDB 10.6; Schritte: Composer-Validierung
+  (`composer validate`, `composer check-platform-reqs --lock`), Composer-Install,
+  `php test/lint.php`, PHPStan, `test/ci_setup_db.php`, PHP-Built-in-Server mit
+  `test/server_router.php`, `php test/run_tests.php`. PHP läuft mit
+  `error_reporting=E_ALL` und `display_errors=On`, damit Deprecations sichtbar
+  sind. Die Test-Basis-URL wird
   über `GRAMPS_TEST_BASE` gesetzt (lokal Standard: Apache unter
   `http://localhost/grampsweb-php/`).
 - Weitere manuelle Tests: `python test/plugin_sim.py` (Plugin-Simulation mit

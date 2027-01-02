@@ -99,4 +99,23 @@ function install_apply_schema(PDO $pdo, string $schemaFile): void
             }
         }
     }
+    // FULLTEXT-Indizes der Suche verifizieren (Migration via ensureSchema/OCR)
+    $requiredFulltext = [
+        'notes' => 'ft_notes_search',
+        'citations' => 'ft_citations_search',
+        'sources' => 'ft_sources_search',
+        'places' => 'ft_places_search',
+        'place_alt_names' => 'ft_place_alt_names_name',
+        'media' => 'ft_media_search',
+    ];
+    $ftSt = $pdo->prepare(
+        'SELECT COUNT(*) FROM information_schema.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?'
+    );
+    foreach ($requiredFulltext as $table => $index) {
+        $ftSt->execute([$table, $index]);
+        if ((int)$ftSt->fetchColumn() === 0) {
+            throw new RuntimeException(L('install.schema_incomplete'));
+        }
+    }
 }
