@@ -1980,4 +1980,6 @@ return [
     'duplicates.context_none' => 'No entries',
     'duplicates.context_open_person' => 'Open person',
     'duplicates.context_close' => 'Close',
+    'duplicates.compare_btn' => 'Compare details (parents, children, events)',
+    'duplicates.compare_col' => 'Field',
 ];

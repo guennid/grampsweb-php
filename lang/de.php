@@ -1982,4 +1982,6 @@ return [
     'duplicates.context_none' => 'Keine Einträge',
     'duplicates.context_open_person' => 'Person öffnen',
     'duplicates.context_close' => 'Schließen',
+    'duplicates.compare_btn' => 'Details vergleichen (Eltern, Kinder, Ereignisse)',
+    'duplicates.compare_col' => 'Merkmal',
 ];

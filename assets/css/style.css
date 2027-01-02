@@ -1995,12 +1995,13 @@ a.media-gallery-title:hover { color: var(--primary); }
 .u-max-width-420px { max-width:420px !important; }
 .u-max-width-520px { max-width:520px !important; }
 .u-padding-10px { padding:10px !important; }
-/* Dubletten: Kontextdialog je Person */
-.dup-context-actions { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:5px; }
-.dup-context-summary { font-size:11px; color:var(--text-dim); }
-.dup-context-dialog { max-width:720px; width:94%; max-height:85vh; overflow:auto; }
-.dup-context-dialog .dup-context-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:12px 16px; }
-.dup-context-dialog .dup-context-events { grid-column:1 / -1; }
-.dup-context-dialog h4 { margin:0 0 4px; font-size:13px; color:var(--text-dim); }
-.dup-context-list { margin:0; padding-left:18px; max-height:170px; overflow:auto; font-size:13px; }
-.dup-context-list li { margin:2px 0; }
+/* Dubletten: Vergleichstabelle je Gruppe */
+.dup-context-summary { font-size:11px; color:var(--text-dim); margin-top:4px; }
+.dup-compare { margin:8px 0 10px; border:1px solid var(--border); border-radius:8px; padding:6px 10px; background:#fafafa; }
+.dup-compare > summary { cursor:pointer; font-size:13px; font-weight:600; color:var(--primary); }
+.dup-compare-table { margin-top:4px; font-size:12px; }
+.dup-compare-table th { vertical-align:top; }
+.dup-compare-table > thead th:first-child, .dup-compare-table > tbody th { min-width:110px; }
+.dup-compare-list { margin:0; padding-left:16px; font-size:12px; line-height:1.35; }
+.dup-compare-list li { margin:2px 0; }
+.dup-compare-events li { margin-bottom:4px; }

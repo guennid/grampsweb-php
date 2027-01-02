@@ -1955,4 +1955,6 @@ return [
     'duplicates.context_none' => 'Nessuna voce',
     'duplicates.context_open_person' => 'Apri persona',
     'duplicates.context_close' => 'Chiudi',
+    'duplicates.compare_btn' => 'Confronta dettagli (genitori, figli, eventi)',
+    'duplicates.compare_col' => 'Caratteristica',
 ];

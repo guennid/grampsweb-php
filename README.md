@@ -18,7 +18,7 @@ Webspace oder mit XAMPP/LAMP läuft.
 | Detailseiten für alle 9 Objekttypen inkl. Verknüpfungen, Medien, Quellen, Notizen, Attributen und Tags | ✅ `person.php`, `family.php`, `event.php`, `place.php`, `source.php`, `media.php`, `citation.php`, `repository.php`, `note.php` |
 | Bearbeiten/Anlegen/Löschen aller Objekttypen (nur Redakteure/Admins), Änderungsprotokoll | ✅ `edit.php`, `delete.php`, `includes/crud_form.php` |
 | **Papierkorb** je Benutzer; Admins sehen und verwalten alle Benutzer (Filter, Wiederherstellen, endgültig löschen) | ✅ `trash.php`, `includes/trash_lib.php` |
-| **Dubletten & Merge** für Personen/Familien/Orte: Vergleich, Feldwahl, Vorschau, vollständiges Rückgängigmachen, Merge-Verlauf; je Personen-Eintrag ein kompakter Kontextdialog mit Eltern, Kindern und allen Ereignissen (gebündelt geladen); Einstieg über das Datenqualitätszentrum (`quality.php`) | ✅ `duplicates.php`, `merge.php`, `includes/merge_lib.php` |
+| **Dubletten & Merge** für Personen/Familien/Orte: Vergleich, Feldwahl, Vorschau, vollständiges Rückgängigmachen, Merge-Verlauf; je Dubletten-Gruppe eine aufklappbare Vergleichstabelle mit Eltern, Kindern und allen Ereignissen aller Personen nebeneinander (gebündelt geladen); Einstieg über das Datenqualitätszentrum (`quality.php`) | ✅ `duplicates.php`, `merge.php`, `includes/merge_lib.php` |
 | **Massenbearbeitung** in Listen: Löschen in den Papierkorb, Tags, Privat-Status, Zusammenführen | ✅ `list.php` |
 | Blog (Übersicht, Eintragsseite, Anlegen/Bearbeiten/Löschen für Redakteure) | ✅ `blog.php`, `blog_post.php`, `blog_edit.php` |
 | Verlauf und Änderungsprotokoll | ✅ `verlauf.php`, `revisions.php` |

@@ -256,12 +256,14 @@ test_ok('Kategorie-Filter ist ein Auswahlmenue mit Auto-Submit',
     strpos($dupUi, 'id="duplicates-category" name="category"') !== false
     && strpos($dupUi, 'data-auto-submit="1"') !== false
     && strpos($dupUi, "duplicates.filter_apply") !== false);
-test_ok('Dubletten-Eintraege bieten Kontextdialog mit Eltern/Kindern/Ereignissen',
+test_ok('Dubletten-Gruppen bieten aufklappbaren direkten Vergleich mit Eltern/Kindern/Ereignissen',
     strpos($dupUi, 'merge_people_context') !== false
-    && strpos($dupUi, 'data-open-dialog="dup-person-') !== false
-    && strpos($dupUi, 'dup-context-dialog') !== false
+    && strpos($dupUi, '<details class="dup-compare">') !== false
+    && strpos($dupUi, 'dup-compare-table') !== false
+    && strpos($dupUi, 'data-open-dialog="dup-person-') === false
+    && strpos($dupUi, 'dup-context-dialog') === false
     && strpos($dupUi, "duplicates.context_summary") !== false
-    && strpos($dupUi, "duplicates.context_events") !== false
+    && strpos($dupUi, "duplicates.compare_btn") !== false
     && strpos($dupUi, 'evt_label(') !== false);
 
 test_finish();

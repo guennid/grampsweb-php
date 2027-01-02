@@ -174,17 +174,11 @@ include __DIR__ . '/includes/header.php';
                                         <?php if ($type === 'people'):
                                             $ctx = $personContext[(int)$it['id']] ?? ['parents' => [], 'children' => [], 'events' => []];
                                         ?>
-                                            <div class="dup-context-actions">
-                                                <span class="dup-context-summary">
-                                                    <?= e(L('duplicates.context_summary',
-                                                        (string)count($ctx['parents']),
-                                                        (string)count($ctx['children']),
-                                                        (string)count($ctx['events']))) ?>
-                                                </span>
-                                                <button type="button" class="btn btn-sm btn-outline"
-                                                        data-open-dialog="dup-person-<?= (int)$it['id'] ?>">
-                                                    <?= e(L('duplicates.context_btn')) ?>
-                                                </button>
+                                            <div class="dup-context-summary">
+                                                <?= e(L('duplicates.context_summary',
+                                                    (string)count($ctx['parents']),
+                                                    (string)count($ctx['children']),
+                                                    (string)count($ctx['events']))) ?>
                                             </div>
                                         <?php endif; ?>
                                     </td>
@@ -193,6 +187,85 @@ include __DIR__ . '/includes/header.php';
                         </tbody>
                     </table>
                 </div>
+                <?php if ($type === 'people' && count($items) >= 2): ?>
+                    <details class="dup-compare">
+                        <summary><?= e(L('duplicates.compare_btn')) ?></summary>
+                        <div class="table-wrap u-margin-top-8px">
+                            <table class="data dup-compare-table">
+                                <thead>
+                                    <tr>
+                                        <th><?= e(L('duplicates.compare_col')) ?></th>
+                                        <?php foreach ($items as $it): ?>
+                                            <th>
+                                                <?= e((string)$it['label']) ?><br>
+                                                <span class="u-font-size-11px u-color-text-dim"><?= e((string)$it['gramps_id']) ?></span>
+                                            </th>
+                                        <?php endforeach; ?>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <?php foreach ([
+                                        ['key' => 'parents', 'label' => L('duplicates.context_parents')],
+                                        ['key' => 'children', 'label' => L('duplicates.context_children')],
+                                    ] as $row): ?>
+                                        <tr>
+                                            <th><?= e($row['label']) ?></th>
+                                            <?php foreach ($items as $it):
+                                                $ctx = $personContext[(int)$it['id']] ?? ['parents' => [], 'children' => [], 'events' => []];
+                                                $list = (array)($ctx[$row['key']] ?? []);
+                                            ?>
+                                                <td>
+                                                    <?php if (!$list): ?>
+                                                        <span class="u-color-text-dim u-font-size-12px"><?= e(L('duplicates.context_none')) ?></span>
+                                                    <?php else: ?>
+                                                        <ul class="dup-compare-list">
+                                                            <?php foreach ($list as $rel): ?>
+                                                                <li>
+                                                                    <a href="person.php?id=<?= (int)$rel['id'] ?>"><?= e((string)$rel['name']) ?></a>
+                                                                    <span class="u-color-text-dim u-font-size-11px"><?= e((string)$rel['gramps_id']) ?></span>
+                                                                </li>
+                                                            <?php endforeach; ?>
+                                                        </ul>
+                                                    <?php endif; ?>
+                                                </td>
+                                            <?php endforeach; ?>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                    <tr>
+                                        <th><?= e(L('duplicates.context_events')) ?></th>
+                                        <?php foreach ($items as $it):
+                                            $ctx = $personContext[(int)$it['id']] ?? ['parents' => [], 'children' => [], 'events' => []];
+                                            $list = (array)($ctx['events'] ?? []);
+                                        ?>
+                                            <td>
+                                                <?php if (!$list): ?>
+                                                    <span class="u-color-text-dim u-font-size-12px"><?= e(L('duplicates.context_none')) ?></span>
+                                                <?php else: ?>
+                                                    <ul class="dup-compare-list dup-compare-events">
+                                                        <?php foreach ($list as $ev):
+                                                            $evDate = $ev['date_val'] !== null ? fmt_date((string)$ev['date_val']) : (string)$ev['date_raw'];
+                                                            $evMeta = trim(implode(' · ', array_filter([$evDate, (string)$ev['place_name']])));
+                                                        ?>
+                                                            <li>
+                                                                <a href="event.php?id=<?= (int)$ev['id'] ?>"><?= e(evt_label((string)$ev['event_type']) . ' (' . (string)$ev['gramps_id'] . ')') ?></a>
+                                                                <?php if ($evMeta !== ''): ?>
+                                                                    <span class="u-color-text-dim u-font-size-11px">· <?= e($evMeta) ?></span>
+                                                                <?php endif; ?>
+                                                                <?php if ((string)$ev['description'] !== ''): ?>
+                                                                    <br><span class="u-font-size-11px"><?= e(mb_strimwidth((string)$ev['description'], 0, 100, '…')) ?></span>
+                                                                <?php endif; ?>
+                                                            </li>
+                                                        <?php endforeach; ?>
+                                                    </ul>
+                                                <?php endif; ?>
+                                            </td>
+                                        <?php endforeach; ?>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </details>
+                <?php endif; ?>
                 <?php if ($canEdit && count($items) >= 2): ?>
                     <form class="u-display-flex u-flex-wrap-wrap u-gap-8px u-align-items-center u-margin-0" method="get" action="merge.php">
                         <input type="hidden" name="type" value="<?= e($type) ?>">
@@ -225,88 +298,6 @@ include __DIR__ . '/includes/header.php';
         }) ?>
     <?php endif; ?>
 </div>
-
-<?php if ($type === 'people' && $personContext): ?>
-    <?php $dupDialogsRendered = []; ?>
-    <?php foreach ($visible as $g): ?>
-        <?php foreach ((array)($g['items'] ?? []) as $it):
-            $dpid = (int)($it['id'] ?? 0);
-            if ($dpid <= 0 || isset($dupDialogsRendered[$dpid])) {
-                continue;
-            }
-            $dupDialogsRendered[$dpid] = true;
-            $ctx = $personContext[$dpid] ?? ['parents' => [], 'children' => [], 'events' => []];
-        ?>
-            <dialog id="dup-person-<?= $dpid ?>" class="crud-dialog dup-context-dialog"
-                    aria-labelledby="dup-person-title-<?= $dpid ?>">
-                <h3 id="dup-person-title-<?= $dpid ?>" class="u-margin-top-0"><?= e(L('duplicates.context_heading')) ?></h3>
-                <p class="u-margin-0-0-10px u-font-size-13px">
-                    <strong><?= e((string)$it['label']) ?></strong>
-                    <span class="u-color-text-dim">(<?= e((string)$it['gramps_id']) ?>)</span>
-                </p>
-                <div class="dup-context-grid">
-                    <section class="dup-context-section">
-                        <h4><?= e(L('duplicates.context_parents')) ?> (<?= count($ctx['parents']) ?>)</h4>
-                        <?php if (!$ctx['parents']): ?>
-                            <p class="u-margin-0 u-color-text-dim u-font-size-13px"><?= e(L('duplicates.context_none')) ?></p>
-                        <?php else: ?>
-                            <ul class="dup-context-list">
-                                <?php foreach ($ctx['parents'] as $rel): ?>
-                                    <li>
-                                        <a href="person.php?id=<?= (int)$rel['id'] ?>"><?= e((string)$rel['name']) ?></a>
-                                        <span class="u-color-text-dim u-font-size-11px"><?= e((string)$rel['gramps_id']) ?></span>
-                                    </li>
-                                <?php endforeach; ?>
-                            </ul>
-                        <?php endif; ?>
-                    </section>
-                    <section class="dup-context-section">
-                        <h4><?= e(L('duplicates.context_children')) ?> (<?= count($ctx['children']) ?>)</h4>
-                        <?php if (!$ctx['children']): ?>
-                            <p class="u-margin-0 u-color-text-dim u-font-size-13px"><?= e(L('duplicates.context_none')) ?></p>
-                        <?php else: ?>
-                            <ul class="dup-context-list">
-                                <?php foreach ($ctx['children'] as $rel): ?>
-                                    <li>
-                                        <a href="person.php?id=<?= (int)$rel['id'] ?>"><?= e((string)$rel['name']) ?></a>
-                                        <span class="u-color-text-dim u-font-size-11px"><?= e((string)$rel['gramps_id']) ?></span>
-                                    </li>
-                                <?php endforeach; ?>
-                            </ul>
-                        <?php endif; ?>
-                    </section>
-                    <section class="dup-context-section dup-context-events">
-                        <h4><?= e(L('duplicates.context_events')) ?> (<?= count($ctx['events']) ?>)</h4>
-                        <?php if (!$ctx['events']): ?>
-                            <p class="u-margin-0 u-color-text-dim u-font-size-13px"><?= e(L('duplicates.context_none')) ?></p>
-                        <?php else: ?>
-                            <ul class="dup-context-list">
-                                <?php foreach ($ctx['events'] as $ev):
-                                    $evDate = $ev['date_val'] !== null ? fmt_date((string)$ev['date_val']) : (string)$ev['date_raw'];
-                                    $evMeta = trim(implode(' · ', array_filter([$evDate, (string)$ev['place_name']])));
-                                ?>
-                                    <li>
-                                        <a href="event.php?id=<?= (int)$ev['id'] ?>"><?= e(evt_label((string)$ev['event_type']) . ' (' . (string)$ev['gramps_id'] . ')') ?></a>
-                                        <?php if ($evMeta !== ''): ?>
-                                            <span class="u-color-text-dim u-font-size-12px">· <?= e($evMeta) ?></span>
-                                        <?php endif; ?>
-                                        <?php if ((string)$ev['description'] !== ''): ?>
-                                            <br><span class="u-font-size-12px"><?= e(mb_strimwidth((string)$ev['description'], 0, 120, '…')) ?></span>
-                                        <?php endif; ?>
-                                    </li>
-                                <?php endforeach; ?>
-                            </ul>
-                        <?php endif; ?>
-                    </section>
-                </div>
-                <p class="u-margin-14px-0-0 u-display-flex u-flex-wrap-wrap u-gap-8px u-justify-content-flex-end">
-                    <a class="btn btn-sm btn-outline" href="person.php?id=<?= $dpid ?>"><?= e(L('duplicates.context_open_person')) ?></a>
-                    <button type="button" class="btn btn-sm" data-close-dialog="1"><?= e(L('duplicates.context_close')) ?></button>
-                </p>
-            </dialog>
-        <?php endforeach; ?>
-    <?php endforeach; ?>
-<?php endif; ?>
 
 <div class="card">
     <h3 class="u-margin-0-0-10px u-font-size-16px"><?= e(L('duplicates.history')) ?></h3>
