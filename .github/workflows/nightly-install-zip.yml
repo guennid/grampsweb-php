@@ -5,6 +5,9 @@ on:
     # Jede Nacht ca. 02:15 UTC (03:15/04:15 deutscher Zeit)
     - cron: '15 2 * * *'
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/nightly-install-zip.yml'
 
 permissions:
   contents: write
