@@ -467,6 +467,7 @@ grampsweb-php/
 │   ├── install_test.php       # Installer-Schema (55 Tabellen), Upgrade/Migration, name_key
 │   ├── lang_test.php          # Sprachen/Parität, Platzhalter, Pluralformen, Datumsformate, Admin-Werkzeug
 │   ├── backup_test.php        # Backup/ZIP, Restore-Test, Rotation, Housekeeping-Archive, Automatik
+│   ├── sync_handles_test.php  # sync_handles-Migration/Index, Waisenbereinigung, Merge/Trash/WebSync/Import
 │   ├── lint.php / run_tests.php / ci_setup_db.php / server_router.php
 │   └── ingalls.gramps / periodical.gramps / ... (Fixtures)
 
@@ -891,6 +892,9 @@ entfernt, sofern sie nicht mehr referenziert ist.
   Tage, einstellbar). Bei `import_jobs` werden nur abgeschlossene oder
   fehlgeschlagene Jobs verschoben; wartende/laufende bleiben erhalten.
   Zugehörige temporäre Importdateien werden nach dem Verschieben entfernt.
+  Zusätzlich bereinigt das Housekeeping verwaiste/doppelte `sync_handles`-Zuordnungen
+  (Papierkorb-Objekte und ID-lose Events werden geschont); die Tabelle nutzt einen
+  deckenden Index `(gramps_id, handle)` und eine kompakte `ref_type`-Spalte.
 - **Optionale Automatik:** Die Checkbox „Automatisch jede Nacht (Backup +
   Housekeeping + Restore-Test)“ ist standardmäßig **aus**. Ist sie aktiv,
   läuft der Lauf einmal pro Kalendertag: ohne Cron beim ersten Admin-Aufruf
@@ -938,7 +942,9 @@ php test/websync_test.php        # WebSync End-to-End gegen laufenden Server
   Datums-/Monatsformate, Admin-Werkzeug, Flaggen, UTF-8/CRLF) und
   `backup_test.php` (Backup-ZIP mit DB-Dump/Medien/Konfiguration, Manifest,
   Restore-Test inkl. Erkennung manipulierter Archive, Rotation,
-  Housekeeping-Archivtabellen, optionaler nächtlicher Lauf).
+  Housekeeping-Archivtabellen, optionaler nächtlicher Lauf) sowie
+  `sync_handles_test.php` (Handle-Migration/Index, Waisenbereinigung,
+  Papierkorb-/Merge-/WebSync-/Import-Bereinigung).
   Sie legen temporaere Datenbanken und Medienordner an und raeumen sie am Ende
   vollstaendig auf; Live-Daten und `assets/media/` werden nie beruehrt.
 - **Testkonfiguration:** Fuer CI/Testlaeufe werden `GRAMPS_TEST_DB_NAME`,

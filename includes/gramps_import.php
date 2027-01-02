@@ -791,6 +791,15 @@ class GrampsImporter
             } catch (Throwable $e) {
                 $this->logStep('Medien-Aufraeumen fehlgeschlagen: ' . $e->getMessage());
             }
+            // Verwaiste/alte Handle-Zuordnungen nach dem Import bereinigen.
+            try {
+                $hs = sync_handles_cleanup($this->pdo);
+                if ((int)($hs['removed'] ?? 0) > 0) {
+                    $this->logStep(sprintf('Veraltete Handle-Zuordnungen entfernt: %d.', (int)$hs['removed']));
+                }
+            } catch (Throwable $e) {
+                $this->logStep('Handle-Bereinigung fehlgeschlagen: ' . $e->getMessage());
+            }
         }
 
         return $this->stats;
@@ -1718,7 +1727,6 @@ class GrampsImporter
             // (FamilySearch); kuerzeres Feld => Kollisionsverlust beim
             // Handle-Mapping (falsche eventref-Handles im Export).
             'ALTER TABLE events MODIFY gramps_id VARCHAR(100) NOT NULL',
-            'ALTER TABLE sync_handles MODIFY gramps_id VARCHAR(100) NOT NULL',
             // Freitexte koennen laenger sein als varchar(255)
             'ALTER TABLE events MODIFY description TEXT NOT NULL',
             'ALTER TABLE citations MODIFY date_raw VARCHAR(255) NULL',
@@ -1730,6 +1738,7 @@ class GrampsImporter
         foreach ($modDefs as $sql) {
             try { $this->pdo->exec($sql); } catch (PDOException $e) { /* schon so */ }
         }
+        sync_handles_ensure_schema($this->pdo);
 
         // Performance-Indizes fuer Listen und Suche (idempotent).
         // FULLTEXT-Indizes beschleunigen die Personensuche (search_fulltext_query()).
@@ -1814,6 +1823,12 @@ class GrampsImporter
         foreach ($tables as $t) {
             $this->pdo->exec("TRUNCATE TABLE `$t`");
         }
+        // Beim Komplett-Wipe sind auch alle alten Handle-Zuordnungen hinfaellig.
+        try {
+            $this->pdo->exec('TRUNCATE TABLE `sync_handles`');
+        } catch (Throwable $e) {
+            // Tabelle fehlt in sehr alten Installationen
+        }
         $this->pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
         // Kontakte der DNA-Verwaltung auf geloeschte Personen loesen (Tabellen optional)
         foreach (['dna_tests', 'dna_matches'] as $dnaTable) {
@@ -1844,22 +1859,28 @@ class GrampsImporter
         // lokale und remote Objekte zuordnen kann. Nur echte Fremd-Handles
         // speichern (nicht das Konventions-Handle "_" + gramps_id).
         $stored = str_replace('_', '', $handle);
-        if (!$this->syncHandlesMissing && $stored !== '' && $stored !== $grampsId) {
+        if (!$this->syncHandlesMissing && $stored !== '') {
             try {
-                // Aeltere Handles desselben Objekts entfernen und das neue
-                // Handle aufzeichnen, damit pro gramps_id nur ein Handle bleibt.
-                // Bei id-losen Objekten (grampsId='') das Loeschen ueberspringen:
-                // ein DELETE mit gramps_id='' wuerde die Zuordnung anderer
-                // ID-los-Objekte vernichten.
-                $old = $this->stmt('DELETE FROM sync_handles WHERE gramps_id = ? AND handle <> ?');
-                $st = $this->stmt(
-                    'INSERT INTO sync_handles (handle, gramps_id, ref_type) VALUES (?, ?, ?)
-                     ON DUPLICATE KEY UPDATE gramps_id = VALUES(gramps_id), ref_type = VALUES(ref_type)'
-                );
-                if ($grampsId !== '') {
-                    $old->execute([$grampsId, $stored]);
+                if ($grampsId !== '' && $stored === $grampsId) {
+                    // Neues Objekt nutzt wieder die Konvention "_" + gramps_id:
+                    // alte fremde Handle-Zuordnungen derselben gramps_id entfernen.
+                    $this->stmt('DELETE FROM sync_handles WHERE gramps_id = ?')->execute([$grampsId]);
+                } else {
+                    // Aeltere Handles desselben Objekts entfernen und das neue
+                    // Handle aufzeichnen, damit pro gramps_id nur ein Handle bleibt.
+                    // Bei id-losen Objekten (grampsId='') das Loeschen ueberspringen:
+                    // ein DELETE mit gramps_id='' wuerde die Zuordnung anderer
+                    // ID-los-Objekte vernichten.
+                    $old = $this->stmt('DELETE FROM sync_handles WHERE gramps_id = ? AND handle <> ?');
+                    $st = $this->stmt(
+                        'INSERT INTO sync_handles (handle, gramps_id, ref_type) VALUES (?, ?, ?)
+                         ON DUPLICATE KEY UPDATE gramps_id = VALUES(gramps_id), ref_type = VALUES(ref_type)'
+                    );
+                    if ($grampsId !== '') {
+                        $old->execute([$grampsId, $stored]);
+                    }
+                    $st->execute([$stored, $grampsId, self::REFTYPES[$element]]);
                 }
-                $st->execute([$stored, $grampsId, self::REFTYPES[$element]]);
             } catch (Throwable $e) {
                 // Tabelle sync_handles fehlt (alte Installation) — merken
                 $this->syncHandlesMissing = true;

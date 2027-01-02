@@ -172,6 +172,14 @@ class GedcomImporter
             } catch (Throwable $e) {
                 $this->logStep('Medien-Aufraeumen fehlgeschlagen: ' . $e->getMessage());
             }
+            try {
+                $hs = sync_handles_cleanup($this->pdo);
+                if ((int)($hs['removed'] ?? 0) > 0) {
+                    $this->logStep(sprintf('Veraltete Handle-Zuordnungen entfernt: %d.', (int)$hs['removed']));
+                }
+            } catch (Throwable $e) {
+                $this->logStep('Handle-Bereinigung fehlgeschlagen: ' . $e->getMessage());
+            }
         }
 
         return $this->stats;
@@ -897,6 +905,11 @@ class GedcomImporter
         $this->pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
         foreach ($tables as $t) {
             $this->pdo->exec("TRUNCATE TABLE `$t`");
+        }
+        try {
+            $this->pdo->exec('TRUNCATE TABLE `sync_handles`');
+        } catch (Throwable $e) {
+            // Tabelle fehlt in sehr alten Installationen
         }
         $this->pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
         $this->logStep('Vorhandene Daten wurden geloescht.');

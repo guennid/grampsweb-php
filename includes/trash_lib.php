@@ -700,6 +700,14 @@ function trash_purge(PDO $pdo, int $trashId, array $user, ?string $mediaDir = nu
         if (isset(crud_types()[$type])) {
             trash_delete_loose_refs($pdo, $type, $objectId);
         }
+        // Endgueltig geloeschtes Objekt: verwaiste WebSync-Handle-Zuordnung entfernen.
+        $gid = (string)($entry['gramps_id'] ?? '');
+        if ($gid === '' && is_array($payload) && isset($payload['main']) && is_array($payload['main'])) {
+            $gid = (string)($payload['main']['gramps_id'] ?? '');
+        }
+        if ($gid !== '') {
+            sync_handles_delete_for_object($pdo, $type, $gid);
+        }
         trash_log_change($pdo, $type, $objectId, $label, 'Endgueltig geloescht', trash_user_name($user));
         if ($ownTx) {
             $pdo->commit();

@@ -196,6 +196,10 @@
     beschädigter/manipulierter Archive, Rotation, Housekeeping in die
     Archivtabellen (`login_attempts_archive`, `import_jobs_archive`,
     `changes_archive`), optionaler nächtlicher Lauf (deaktiviert / einmal pro Tag)
+  - `sync_handles_test.php`: `sync_handles`-Migration (`ref_type` VARCHAR(16),
+    deckender Index `idx_gid (gramps_id, handle)`), Waisen-/Duplikat-/Unbekannt-
+    Bereinigung, Papierkorb- und ID-los-Schutz, Merge/Undo, WebSync-Delete,
+    Import-Wipe und Import-Abschlussbereinigung
 - **Backups/Secrets:** Backups enthalten `config.db.php` und ggf.
   `includes/websync_jwt.key` und dürfen niemals öffentlich erreichbar sein.
   Ablage nur im geschützten Backup-Ordner (`logs/backups/`, `.htaccess`-Deny);

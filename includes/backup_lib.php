@@ -1201,12 +1201,29 @@ function housekeeping_run_unlocked(PDO $pdo, array $opts = []): array
         $out['errors'][] = 'import_jobs: ' . $e->getMessage();
     }
 
+    // Verwaiste/alte WebSync-Handle-Zuordnungen bereinigen.
+    $out['sync_handles'] = 0;
+    try {
+        $hs = sync_handles_cleanup($pdo);
+        if (!empty($hs['ok']) || !empty($hs['removed'])) {
+            $out['sync_handles'] = (int)($hs['removed'] ?? 0);
+        }
+        if (empty($hs['ok'])) {
+            foreach ((array)($hs['errors'] ?? []) as $err) {
+                $out['errors'][] = 'sync_handles: ' . $err;
+            }
+        }
+    } catch (Throwable $e) {
+        $out['errors'][] = 'sync_handles: ' . $e->getMessage();
+    }
+
     $out['ok'] = $out['errors'] === [];
     setting_set('housekeeping_last_run', $now);
     setting_set('housekeeping_last_result', json_encode([
         'login_attempts' => $out['login_attempts'],
         'import_jobs' => $out['import_jobs'],
         'changes' => $out['changes'],
+        'sync_handles' => $out['sync_handles'],
         'files_removed' => $out['files_removed'],
         'errors' => $out['errors'],
     ], JSON_UNESCAPED_UNICODE));

@@ -2301,6 +2301,272 @@ function pager_nav(int $page, int $pageCount, callable $href): string
 
 /* ------------------------------------------------------------- Security-Header */
 
+/* ============================================================
+ * sync_handles: WebSync-Handle-Zuordnungen pflegen und aufraeumen
+ * ============================================================ */
+
+/** Bekannte ref_type-Werte und zugehoerige Objekttabellen. */
+function sync_handles_ref_types(): array
+{
+    return [
+        'person'     => 'people',
+        'family'     => 'families',
+        'event'      => 'events',
+        'place'      => 'places',
+        'citation'   => 'citations',
+        'source'     => 'sources',
+        'repository' => 'repositories',
+        'note'       => 'notes',
+        'media'      => 'media',
+        'tag'        => 'tags',
+    ];
+}
+
+/** ref_type fuer einen Tabellennamen (z. B. people => person). */
+function sync_handles_ref_type_for_table(string $table): string
+{
+    $map = array_flip(sync_handles_ref_types());
+    $key = strtolower(trim($table));
+    return isset($map[$key]) ? (string)$map[$key] : '';
+}
+
+/** ref_type oder Tabellenname auf einen gueltigen ref_type normalisieren. */
+function sync_handles_normalize_ref_type(string $value): string
+{
+    $v = strtolower(trim($value));
+    if ($v === '') {
+        return '';
+    }
+    $types = sync_handles_ref_types();
+    if (isset($types[$v])) {
+        return $v;
+    }
+    return sync_handles_ref_type_for_table($v);
+}
+
+/**
+ * Schema und Index von sync_handles sicherstellen:
+ * - kompaktere ref_type-Spalte (VARCHAR(16))
+ * - gramps_id mindestens VARCHAR(100) (Events erlauben lange IDs)
+ * - deckender Index idx_gid (gramps_id, handle) fuer WebSync-/JSONL-Lookups
+ * Idempotent; DDL laeuft nur, wenn etwas fehlt.
+ */
+function sync_handles_ensure_schema(?PDO $pdo = null, bool $force = false): void
+{
+    static $done = [];
+    $pdo = $pdo ?: db();
+    $key = spl_object_id($pdo);
+    if (!$force && !empty($done[$key])) {
+        return;
+    }
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS `sync_handles` (
+            `handle` varchar(64) NOT NULL,
+            `gramps_id` varchar(100) NOT NULL,
+            `ref_type` varchar(16) NOT NULL DEFAULT \'\',
+            `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+            PRIMARY KEY (`handle`),
+            KEY `idx_gid` (`gramps_id`, `handle`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci'
+    );
+
+    $clauses = [];
+    $col = $pdo->query("SHOW COLUMNS FROM `sync_handles` LIKE 'gramps_id'")->fetch(PDO::FETCH_ASSOC);
+    if ($col && preg_match('/^varchar\((\d+)\)/i', (string)$col['Type'], $m) && (int)$m[1] < 100) {
+        $clauses[] = 'MODIFY `gramps_id` VARCHAR(100) NOT NULL';
+    }
+    $col = $pdo->query("SHOW COLUMNS FROM `sync_handles` LIKE 'ref_type'")->fetch(PDO::FETCH_ASSOC);
+    if ($col && preg_match('/^varchar\((\d+)\)/i', (string)$col['Type'], $m) && (int)$m[1] > 16) {
+        $maxRef = (int)$pdo->query('SELECT COALESCE(MAX(CHAR_LENGTH(`ref_type`)), 0) FROM `sync_handles`')->fetchColumn();
+        if ($maxRef <= 16) {
+            $clauses[] = 'MODIFY `ref_type` VARCHAR(16) NOT NULL DEFAULT \'\'';
+        }
+    }
+
+    $indexRows = $pdo->query('SHOW INDEX FROM `sync_handles`')->fetchAll(PDO::FETCH_ASSOC);
+    $byName = [];
+    foreach ($indexRows as $r) {
+        $byName[(string)$r['Key_name']][(int)$r['Seq_in_index']] = (string)$r['Column_name'];
+    }
+    $hasCovering = false;
+    foreach ($byName as $cols) {
+        ksort($cols);
+        if (array_values($cols) === ['gramps_id', 'handle']) {
+            $hasCovering = true;
+            break;
+        }
+    }
+    if (!$hasCovering) {
+        if (isset($byName['idx_gid'])) {
+            $clauses[] = 'DROP INDEX `idx_gid`';
+            $clauses[] = 'ADD INDEX `idx_gid` (`gramps_id`, `handle`)';
+        } else {
+            $clauses[] = 'ADD INDEX `idx_gid` (`gramps_id`, `handle`)';
+        }
+    }
+    if ($clauses !== []) {
+        $pdo->exec('ALTER TABLE `sync_handles` ' . implode(', ', $clauses));
+    }
+    $done[$key] = true;
+}
+
+/** Handle-Zuordnungen fuer eine Menge gramps_ids eines Objekttyps entfernen. */
+function sync_handles_delete_many(PDO $pdo, string $typeOrTable, array $grampsIds): int
+{
+    $gids = [];
+    foreach ($grampsIds as $g) {
+        $g = (string)$g;
+        if ($g !== '') {
+            $gids[$g] = true;
+        }
+    }
+    $gids = array_keys($gids);
+    if ($gids === []) {
+        return 0;
+    }
+    $refType = sync_handles_normalize_ref_type($typeOrTable);
+    $total = 0;
+    try {
+        foreach (array_chunk($gids, 400) as $chunk) {
+            $in = implode(',', array_fill(0, count($chunk), '?'));
+            if ($refType !== '') {
+                $st = $pdo->prepare('DELETE FROM `sync_handles` WHERE `ref_type` = ? AND `gramps_id` IN (' . $in . ')');
+                $st->execute(array_merge([$refType], $chunk));
+            } else {
+                $st = $pdo->prepare('DELETE FROM `sync_handles` WHERE `gramps_id` IN (' . $in . ')');
+                $st->execute($chunk);
+            }
+            $total += $st->rowCount();
+        }
+    } catch (Throwable $e) {
+        return 0;
+    }
+    return $total;
+}
+
+/** Handle-Zuordnung fuer ein einzelnes Objekt entfernen. */
+function sync_handles_delete_for_object(PDO $pdo, string $typeOrTable, string $grampsId): int
+{
+    return sync_handles_delete_many($pdo, $typeOrTable, [$grampsId]);
+}
+
+/**
+ * Verwaiste, doppelte und unbekannte Handle-Zuordnungen bereinigen.
+ * Objekte im Papierkorb werden geschont, damit ein Wiederherstellen das
+ * urspruengliche Handle behaelt; endgueltiges Loeschen entfernt es gezielt.
+ * Rueckgabe: removed, orphans, duplicates, unknown, empty_kept, by_type, errors.
+ */
+function sync_handles_cleanup(?PDO $pdo = null): array
+{
+    $pdo = $pdo ?: db();
+    $out = [
+        'ok' => true, 'removed' => 0, 'orphans' => 0, 'duplicates' => 0,
+        'unknown' => 0, 'empty_kept' => 0, 'by_type' => [], 'errors' => [],
+        'ran_at' => date('Y-m-d H:i:s'),
+    ];
+    if (!$pdo->inTransaction()) {
+        try {
+            sync_handles_ensure_schema($pdo);
+        } catch (Throwable $e) {
+            $out['ok'] = false;
+            $out['errors'][] = 'schema: ' . $e->getMessage();
+            return $out;
+        }
+    }
+    $refTypes = sync_handles_ref_types();
+    $hasTrash = false;
+    try {
+        $pdo->query('SELECT 1 FROM `trash` LIMIT 0');
+        $hasTrash = true;
+    } catch (Throwable $e) {
+        $hasTrash = false;
+    }
+
+    foreach ($refTypes as $rt => $table) {
+        try {
+            $sql = 'DELETE sh FROM `sync_handles` sh
+                    LEFT JOIN `' . $table . '` t ON t.`gramps_id` = sh.`gramps_id`
+                    WHERE sh.`ref_type` = ? AND sh.`gramps_id` <> \'\' AND t.`gramps_id` IS NULL';
+            if ($hasTrash) {
+                $sql .= ' AND NOT EXISTS (SELECT 1 FROM `trash` tr
+                             WHERE tr.`gramps_id` = sh.`gramps_id` AND tr.`gramps_id` <> \'\')';
+            }
+            $st = $pdo->prepare($sql);
+            $st->execute([$rt]);
+            $n = $st->rowCount();
+            if ($n > 0) {
+                $out['by_type'][$rt] = ($out['by_type'][$rt] ?? 0) + $n;
+                $out['orphans'] += $n;
+            }
+            // ID-lose Objekte (z. B. Events mit gramps_id='') sind ueber
+            // gramps_id nicht zuordenbar: Zeilen behalten, solange es
+            // mindestens ein solches Objekt in der Tabelle gibt.
+            $hasEmpty = (bool)$pdo->query(
+                'SELECT 1 FROM `' . $table . '` WHERE `gramps_id` = \'\' LIMIT 1'
+            )->fetchColumn();
+            if ($hasEmpty) {
+                $cnt = (int)$pdo->query(
+                    'SELECT COUNT(*) FROM `sync_handles` WHERE `ref_type` = ' . $pdo->quote($rt)
+                    . ' AND `gramps_id` = \'\''
+                )->fetchColumn();
+                $out['empty_kept'] += $cnt;
+            } else {
+                $st = $pdo->prepare('DELETE FROM `sync_handles` WHERE `ref_type` = ? AND `gramps_id` = \'\'');
+                $st->execute([$rt]);
+                $n = $st->rowCount();
+                if ($n > 0) {
+                    $out['by_type'][$rt] = ($out['by_type'][$rt] ?? 0) + $n;
+                    $out['orphans'] += $n;
+                }
+            }
+        } catch (Throwable $e) {
+            $out['errors'][] = $rt . ': ' . $e->getMessage();
+        }
+    }
+
+    // Unbekannte/leere ref_type-Werte sind nicht aufloesbar und werden entfernt.
+    try {
+        $ph = implode(',', array_fill(0, count($refTypes), '?'));
+        $st = $pdo->prepare('DELETE FROM `sync_handles` WHERE `ref_type` NOT IN (' . $ph . ')');
+        $st->execute(array_keys($refTypes));
+        $out['unknown'] = $st->rowCount();
+    } catch (Throwable $e) {
+        $out['errors'][] = 'unknown: ' . $e->getMessage();
+    }
+
+    // Mehrere Handles fuer dieselbe gramps_id: neuestes Handle behalten.
+    try {
+        $dupGids = $pdo->query(
+            'SELECT `gramps_id` FROM `sync_handles` WHERE `gramps_id` <> \'\'
+              GROUP BY `gramps_id` HAVING COUNT(*) > 1'
+        )->fetchAll(PDO::FETCH_COLUMN);
+        if ($dupGids !== []) {
+            $del = $pdo->prepare('DELETE FROM `sync_handles` WHERE `handle` = ?');
+            foreach ($dupGids as $gid) {
+                $st = $pdo->prepare(
+                    'SELECT `handle` FROM `sync_handles` WHERE `gramps_id` = ?
+                      ORDER BY `updated_at` DESC, `handle` DESC'
+                );
+                $st->execute([$gid]);
+                $handles = $st->fetchAll(PDO::FETCH_COLUMN);
+                array_shift($handles);
+                foreach ($handles as $h) {
+                    $del->execute([(string)$h]);
+                    if ($del->rowCount() > 0) {
+                        $out['duplicates']++;
+                    }
+                }
+            }
+        }
+    } catch (Throwable $e) {
+        $out['errors'][] = 'duplicates: ' . $e->getMessage();
+    }
+
+    $out['removed'] = $out['orphans'] + $out['unknown'] + $out['duplicates'];
+    $out['ok'] = $out['errors'] === [];
+    return $out;
+}
+
 /**
  * Setzt die HTTP-Security-Header fuer alle Web-Antworten.
  * Wird beim Laden dieser Datei automatisch aufgerufen (nicht bei CLI).

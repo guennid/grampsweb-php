@@ -637,10 +637,10 @@ CREATE TABLE IF NOT EXISTS `sources` (
 CREATE TABLE IF NOT EXISTS `sync_handles` (
   `handle` varchar(64) NOT NULL,
   `gramps_id` varchar(100) NOT NULL,
-  `ref_type` varchar(20) NOT NULL DEFAULT '',
+  `ref_type` varchar(16) NOT NULL DEFAULT '',
   `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   PRIMARY KEY (`handle`),
-  KEY `idx_gid` (`gramps_id`)
+  KEY `idx_gid` (`gramps_id`,`handle`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- ------------------------------------------------------------

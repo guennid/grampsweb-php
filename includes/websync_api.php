@@ -192,13 +192,14 @@ function ws_ensure_schema(PDO $pdo): void
     $pdo->exec(
         'CREATE TABLE IF NOT EXISTS sync_handles (
             handle      VARCHAR(64) NOT NULL,
-            gramps_id   VARCHAR(20) NOT NULL,
-            ref_type    VARCHAR(20) NOT NULL DEFAULT \'\',
+            gramps_id   VARCHAR(100) NOT NULL,
+            ref_type    VARCHAR(16) NOT NULL DEFAULT \'\',
             updated_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             PRIMARY KEY (handle),
-            KEY idx_gid (gramps_id)
+            KEY idx_gid (gramps_id, handle)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'
     );
+    sync_handles_ensure_schema($pdo);
     $pdo->exec(
         'CREATE TABLE IF NOT EXISTS sync_tasks (
             id              VARCHAR(36) NOT NULL,
@@ -808,6 +809,7 @@ function ws_apply_transactions(PDO $pdo, array $items, array $user, bool $force 
     // --- Items sammeln ----------------------------------------------
     $buckets = [];        // Section-Name =>Xml[]
     $deletes = [];        // Tabelle => gramps_id[]
+    $missingDeletes = []; // Tabelle => gramps_id[] (force-delete fehlender Objekte: nur Handle aufraeumen)
     $handlePairs = [];    // [handle, gramps_id, ref_type]
     $affectedGids = [];   // Tabelle => [gramps_id => true] (nur Batch-Objekte)
 
@@ -910,9 +912,10 @@ function ws_apply_transactions(PDO $pdo, array $items, array $user, bool $force 
                             ? 'Objekt fehlt bereits; Loeschung mit force als erledigt behandelt.'
                             : 'Objekt fehlt auf dem Server; mit force neu angelegt/ersetzt.', $details);
                     if ($type === 'delete') {
-                        // Nichts zu loeschen; Handle-Zuordnung wie bisher uebernehmen
-                        $handlePairs[] = [$handle, $gid, $info['ref']];
+                        // Nichts zu loeschen (zaehlt nicht als applied); eine
+                        // eventuell verwaiste Handle-Zuordnung wird bereinigt.
                         $affectedGids[$info['table']][$gid] = true;
+                        $missingDeletes[$info['table']][] = $gid;
                         continue;
                     }
                 } else {
@@ -929,13 +932,15 @@ function ws_apply_transactions(PDO $pdo, array $items, array $user, bool $force 
             }
         }
 
-        $handlePairs[] = [$handle, $gid, $info['ref']];
         $affectedGids[$info['table']][$gid] = true;
 
         if ($type === 'delete') {
+            // Geloeschte Objekte bekommen keine neue Handle-Zuordnung; eine
+            // bestehende wird in der Transaktion entfernt.
             $deletes[$info['table']][] = $gid;
             continue;
         }
+        $handlePairs[] = [$handle, $gid, $info['ref']];
         $xml = ws_to_xml($class, $obj, $pdo, $batchEvents);
         if ($xml === null) {
             $msg = "Item $i (" . $class . ' ' . $gid . '): konnte nicht konvertiert werden';
@@ -1041,6 +1046,10 @@ function ws_apply_transactions(PDO $pdo, array $items, array $user, bool $force 
             $in = implode(',', array_fill(0, count($gids), '?'));
             $pdo->prepare('DELETE FROM `' . $table . '` WHERE gramps_id IN (' . $in . ')')
                 ->execute($gids);
+            sync_handles_delete_many($pdo, (string)$table, $gids);
+        }
+        foreach ($missingDeletes as $table => $gids) {
+            sync_handles_delete_many($pdo, (string)$table, $gids);
         }
 
         if ($importer !== null) {
