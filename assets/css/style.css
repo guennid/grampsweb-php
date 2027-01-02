@@ -1203,8 +1203,6 @@ ul.chg-list li.chg-item:last-child { border-bottom:none; }
 
 /* ---- Benutzerverwaltung ---- */
 .success-box { background:#e8f5e9; border:1px solid #a5d6a7; color:#1b5e20; border-radius:6px; padding:9px 12px; font-size:14px; }
-.user-create-form input[type=text], .user-create-form input[type=password], .user-create-form select { padding:7px 9px; border:1px solid var(--border); border-radius:8px; font:inherit; width:100%; max-width:220px; }
-.user-create-form label { font-size:13px; color:var(--text-dim); }
 
 /* ---- Passwort Ã¤ndern ---- */
 .pw-card { max-width: 560px; }
